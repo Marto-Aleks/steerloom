@@ -97,11 +97,25 @@ export class JiraBoardDataSource implements BoardDataSource {
         ...(issue.hierarchy ? { hierarchy: issue.hierarchy } : {}),
         ...(issue.assignee ? { assignee: issue.assignee } : {}),
         ...(issue.ownerKnown ? { ownerKnown: true } : {}),
+        ...(issue.flagged === true ? { flagged: true } : {}),
+        ...blockerKeys(issue.blockedBy),
       })),
       transitions,
       loadedAt: new Date().toISOString(),
     }
   }
+}
+
+/** Item keys only, as the server sends them, at most ten. */
+function blockerKeys(value: unknown): { blockedBy?: string[] } {
+  if (!Array.isArray(value)) return {}
+  const keys = value
+    .filter(
+      (key): key is string =>
+        typeof key === 'string' && /^[A-Za-z][A-Za-z0-9_]*-\d+$/.test(key),
+    )
+    .slice(0, 10)
+  return keys.length ? { blockedBy: keys } : {}
 }
 
 function uniqueIssuesById(issues: JiraIssueRecord[]): JiraIssueRecord[] {

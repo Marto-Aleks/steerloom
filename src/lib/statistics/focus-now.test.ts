@@ -4,7 +4,9 @@ import {
   buildFocusNowSummary,
   focusSignalAgentPrompt,
   focusSignalActionLabel,
+  rankSignals,
   selectTodaySignals,
+  type FocusSignal,
 } from './focus-now'
 
 const snapshot: FlowBoardSnapshot = {
@@ -131,7 +133,7 @@ describe('Focus now summary', () => {
     expect(summary.delayedWorkInProgress).toEqual([])
     expect(summary.reenteredWorkInProgress).toHaveLength(1)
   })
-  it('prioritizes delayed WIP, starting over finishing, concentration, re-entry, and throughput decline', () => {
+  it('ranks late work first, then work in progress now, then patterns, then information', () => {
     const summary = buildFocusNowSummary({
       snapshot,
       selectedColumnIds: ['progress-column', 'review-column'],
@@ -141,10 +143,10 @@ describe('Focus now summary', () => {
 
     expect(summary.signals.map(({ id }) => id)).toEqual([
       'delayed-wip',
-      'start-finish',
       'wip-concentration',
-      'active-reentry',
+      'start-finish',
       'throughput-drop',
+      'active-reentry',
     ])
     expect(summary.delayedWorkInProgress.map(({ item }) => item)).toEqual([
       'DEMO-1',
@@ -153,33 +155,37 @@ describe('Focus now summary', () => {
     expect(summary.reenteredWorkInProgress).toEqual([
       { item: 'DEMO-3', currentStatus: 'Code Review' },
     ])
-    expect(summary.signals[1]?.evidence).toBe(
+    const byId = (id: FocusSignal['id']) =>
+      summary.signals.find((signal) => signal.id === id)
+    expect(byId('start-finish')?.evidence).toBe(
       '3 items started and 0 finished in the last two complete weeks. Active work grew from 1 to 5.',
     )
-    expect(summary.signals[2]?.title).toBe('Work is piling up in “Code Review”')
-    expect(summary.signals[2]?.evidence).toBe(
+    expect(byId('wip-concentration')?.title).toBe(
+      'Work is piling up in “Code Review”',
+    )
+    expect(byId('wip-concentration')?.evidence).toBe(
       'Finished items spent 89% of their time in Code Review, and 4 of 5 active items sit there now.',
     )
-    expect(summary.signals[2]?.meta).toBe('4 items in Code Review')
-    expect(summary.signals[4]?.evidence).toContain(
+    expect(byId('wip-concentration')?.meta).toBe('4 items in Code Review')
+    expect(byId('throughput-drop')?.evidence).toContain(
       '1 item finished in the last two complete weeks, down from 4',
     )
-    const delayedFilter = summary.signals[0]?.jiraFilter
+    const delayedFilter = byId('delayed-wip')?.jiraFilter
     const delayedUrl = new URL(delayedFilter?.href ?? '')
     expect(delayedFilter?.label).toBe('Open the delayed items in Jira')
     expect(delayedUrl.pathname).toBe('/jira/issues/')
     expect(delayedUrl.searchParams.get('jql')).toBe('key in (DEMO-1, DEMO-3)')
-    expect(summary.signals[2]?.jiraFilter).toBeUndefined()
-    expect(summary.signals[0]?.meta).toBe('DEMO-1, DEMO-3')
-    expect(summary.signals[0]?.evidence).toMatch(/^Oldest: DEMO-\d+, /)
-    expect(summary.signals[0]?.evidence).toContain('already late')
+    expect(byId('wip-concentration')?.jiraFilter).toBeUndefined()
+    expect(byId('delayed-wip')?.meta).toBe('DEMO-1, DEMO-3')
+    expect(byId('delayed-wip')?.evidence).toMatch(/^Oldest: DEMO-\d+, /)
+    expect(byId('delayed-wip')?.evidence).toContain('already late')
 
-    const reentryFilter = summary.signals[3]?.jiraFilter
+    const reentryFilter = byId('active-reentry')?.jiraFilter
     const reentryUrl = new URL(reentryFilter?.href ?? '')
     expect(reentryFilter?.label).toBe('Open the re-entered items in Jira')
     expect(reentryUrl.pathname).toBe('/jira/issues/')
     expect(reentryUrl.searchParams.get('jql')).toBe('key in (DEMO-3)')
-    expect(summary.signals[4]?.jiraFilter).toBeUndefined()
+    expect(byId('throughput-drop')?.jiraFilter).toBeUndefined()
   })
 
   it('grounds investigations in the selected signal, and leaves how to answer to the assistant', () => {
@@ -200,10 +206,10 @@ describe('Focus now summary', () => {
     }
     expect(summary.signals.map(focusSignalActionLabel)).toEqual([
       'Investigate aging items',
-      'Investigate what was started',
       'Investigate work concentration',
-      'Review re-entered items',
+      'Investigate what was started',
       'Investigate throughput drop',
+      'Review re-entered items',
     ])
   })
 
@@ -282,12 +288,12 @@ describe('Focus now summary', () => {
 
     expect(selection.priorities.map(({ id }) => id)).toEqual([
       'delayed-wip',
-      'start-finish',
       'wip-concentration',
+      'start-finish',
     ])
     expect(selection.additional.map(({ id }) => id)).toEqual([
-      'active-reentry',
       'throughput-drop',
+      'active-reentry',
     ])
     expect(focusSignalAgentPrompt(selection.priorities[0]!)).toContain(
       'age alone is not a cause',
@@ -408,5 +414,104 @@ describe('Ownership signals', () => {
         ownedBoard(['Dana', null, 'Priya', null, 'Sam', 'Ana', 'Lee', 'Ana']),
       ),
     ).not.toContain('no-owner')
+  })
+})
+
+describe('Blocked work', () => {
+  /** Eight items in progress; the given ones flagged or waiting on others. */
+  function blockedBoard(
+    marks: Record<number, { flagged?: boolean; blockedBy?: string[] }>,
+  ): FlowBoardSnapshot {
+    const board = ownedBoard(Array(8).fill('Dana'))
+    return {
+      ...board,
+      issues: board.issues.map((issue, index) => ({
+        ...issue,
+        ...(marks[index] ?? {}),
+      })),
+    }
+  }
+
+  it('names blocked items with what each waits on, and ranks them first', () => {
+    const signals = signalsFor(
+      blockedBoard({
+        1: { blockedBy: ['OPS-4'] },
+        3: { flagged: true },
+        5: { blockedBy: ['API-2', 'API-3', 'API-9'] },
+        6: { flagged: true, blockedBy: ['OPS-4'] },
+      }),
+    )
+    const signal = signals.find(({ id }) => id === 'blocked-work')
+    expect(signal).toMatchObject({
+      severity: 'warning',
+      title: '4 active items are blocked',
+      evidence:
+        'DEMO-12 waits on OPS-4; DEMO-14 is flagged; DEMO-16 waits on API-2 and API-3 and 1 more; 1 more. They cannot move until what they wait on is cleared, so they need the most lead time.',
+      meta: 'DEMO-12, DEMO-14, DEMO-16, DEMO-17',
+      itemCount: 4,
+    })
+    expect(signal?.jiraFilter?.href).toContain('DEMO-17')
+    expect(focusSignalActionLabel(signal!)).toBe('Review the blocked items')
+    expect(focusSignalAgentPrompt(signal!)).toContain(
+      'keep the direction of each link',
+    )
+    // Blocked work leads the other warnings.
+    expect(signals.map(({ id }) => id)).toEqual([
+      'blocked-work',
+      'throughput-drop',
+    ])
+  })
+
+  it('stays quiet when nothing is flagged or waits on an open item', () => {
+    expect(signalsFor(blockedBoard({})).map(({ id }) => id)).not.toContain(
+      'blocked-work',
+    )
+  })
+})
+
+describe('rankSignals', () => {
+  const signal = (
+    id: FocusSignal['id'],
+    severity: FocusSignal['severity'],
+    itemCount?: number,
+  ): FocusSignal => ({
+    id,
+    severity,
+    title: id,
+    evidence: id,
+    action: id,
+    ...(itemCount === undefined ? {} : { itemCount }),
+  })
+
+  it('puts board and code signals in one order: severity, then kind, then size', () => {
+    const ranked = rankSignals([
+      signal('review-wait', 'warning'),
+      signal('large-pull-requests', 'info'),
+      signal('merged-not-done', 'info', 4),
+      signal('start-finish', 'warning'),
+      signal('approved-not-merged', 'warning', 2),
+      signal('checks-failing', 'warning', 3),
+      signal('blocked-work', 'warning', 1),
+    ])
+    expect(ranked.map(({ id }) => id)).toEqual([
+      'blocked-work',
+      'checks-failing',
+      'approved-not-merged',
+      'review-wait',
+      'start-finish',
+      'merged-not-done',
+      'large-pull-requests',
+    ])
+  })
+
+  it('keeps the rules’ own order when nothing else tells two signals apart', () => {
+    const ranked = rankSignals([
+      signal('throughput-drop', 'warning'),
+      signal('start-finish', 'warning'),
+    ])
+    expect(ranked.map(({ id }) => id)).toEqual([
+      'throughput-drop',
+      'start-finish',
+    ])
   })
 })

@@ -251,7 +251,21 @@ from**. The briefing does not use them yet.
 
 ## Today signals
 
-**Today** signals are rule-based and never score people. Each signal card offers
+**Today** signals are rule-based and never score people. They are shown most
+important first, board and code signals in one list: by severity first (late
+work is critical), then, among signals of the same severity, blocked work and a
+board with no finished history, then signals about items in progress now, then
+patterns in finished work (more started than finished, fewer finished,
+review wait, large pull requests). A signal that names more items comes before
+one of the same kind that names fewer. The first three show; the rest sit under
+"lower-priority signals". Steerloom AI gets them in the same order.
+
+**N active items are blocked** (Jira) fires when an item in progress is flagged
+as an impediment, or is linked as "is blocked by" or "depends on" an item that
+is still open. It names up to three of them with what each waits on. Jira keeps
+no history Steerloom reads for flags or links, so this is about now only.
+
+Each signal card offers
 a single, signal-specific Steerloom AI investigation action. Selecting it opens
 chat and starts a read-only investigation using the active report context and
 signal evidence. Existing provider evidence confirmations still apply. If AI is
@@ -448,6 +462,17 @@ history. The result is a range with confidence levels:
 
 The AI states the basis it used: the sampled dates, the number of days, and the
 number of finished items. The same board data always gives the same forecast.
+
+**Has it been right on this board?** Steerloom makes the same forecast again at
+up to twelve earlier dates, a week apart, from the board history as it was
+then, and checks both 85% claims against what happened next: did at least that
+many items finish in the following 14 days, and was all the work in progress
+then finished by the 85% date. An 85% claim should hold about 85% of the time.
+Ask Steerloom AI whether the forecast can be trusted and it answers with these
+counts. When either claim held less than 70% of the time, it says the forecast
+has been too hopeful on this board; with fewer than six checks it says there is
+not enough history to judge. The checked periods overlap, so the result is a
+direction, not a precise rate. Nothing on the dashboard changes because of it.
 
 What it means and what it does not:
 

@@ -7,8 +7,11 @@
  * when a change is worth installing, and say what is new in plain words.
  */
 export const RELEASE = {
-  version: '2026.11.20.5',
+  version: '2026.11.28',
   notes: [
+    'Flow briefing: the signals under “Needs a decision today” come most important first, board and code together. Blocked work and work in progress now come before patterns in finished work; the first three are the ones that matter most',
+    'Flow briefing on Jira: a new signal, “N active items are blocked”, for work in progress that is flagged in Jira or linked as blocked by an item that is still open, with what each one waits on',
+    'Steerloom AI can say whether the forecast has been right on your board: the same forecast made again at earlier dates and checked against what happened next',
     'Steerloom AI keeps story points and items apart. It gets each sprint’s planned points beside its finished points, and no longer sets points against a number of items',
     'Steerloom AI reads work carried into a later sprint as a plan larger than what gets finished, and recommends a smaller plan. It used to call it churn and recommend a scope freeze',
     'Answers use plain words where the AI copied Steerloom’s internal names, such as “carried over” for carriedOver, in plain answers as well as in cards. Times under a day read as hours',

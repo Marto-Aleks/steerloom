@@ -38,6 +38,7 @@ const statusLabel: Record<BriefingStatus, string> = {
 }
 
 const signalStatus: Record<FocusSignal['id'], BriefingStatus> = {
+  'blocked-work': 'risk',
   'delayed-wip': 'risk',
   'wip-concentration': 'bottleneck',
   'owner-concentration': 'bottleneck',

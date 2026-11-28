@@ -84,6 +84,10 @@ export interface FlowIssue {
   resolution?: string
   /** Set for items that are parts or containers of other work. */
   hierarchy?: 'subtask' | 'epic'
+  /** Jira: flagged as an impediment now. */
+  flagged?: boolean
+  /** Jira: keys of the open items this one is blocked by or depends on now. */
+  blockedBy?: string[]
 }
 
 export interface FlowTransition {

@@ -18,6 +18,7 @@ export type FocusSignalSeverity = 'critical' | 'warning' | 'info' | 'healthy'
 
 export interface FocusSignal {
   id:
+    | 'blocked-work'
     | 'delayed-wip'
     | 'wip-concentration'
     | 'owner-concentration'
@@ -40,6 +41,8 @@ export interface FocusSignal {
   action: string
   /** Short meta line for the card: the affected items or the time range. */
   meta?: string
+  /** How many items the signal names; ranks signals of the same kind. */
+  itemCount?: number
   jiraFilter?: JiraFilterLink
 }
 
@@ -88,6 +91,58 @@ export interface CurrentWorkItem {
   selectedVisitCount: number
   assignee?: string
   ownerKnown?: boolean
+  flagged?: boolean
+  blockedBy?: string[]
+}
+
+/*
+ * Which signals come first. Severity, as each rule sets it, decides first.
+ * Among signals of the same severity, the ones the team cannot clear alone
+ * or cannot read the board without come first (blocked work, no finished
+ * history), then the ones about items in progress now, then patterns in
+ * finished work. Within a group, the signal that names more items comes
+ * first; otherwise the order the rules ran in stays.
+ */
+const SEVERITY_RANK: Record<FocusSignalSeverity, number> = {
+  critical: 0,
+  warning: 1,
+  info: 2,
+  healthy: 3,
+}
+
+const SIGNAL_GROUP: Record<FocusSignal['id'], number> = {
+  'blocked-work': 0,
+  'insufficient-history': 0,
+  'delayed-wip': 1,
+  'no-owner': 1,
+  'merged-not-done': 1,
+  'checks-failing': 1,
+  'approved-not-merged': 1,
+  'wip-concentration': 1,
+  'owner-concentration': 1,
+  'active-reentry': 1,
+  'sprint-scope': 1,
+  'sprint-carry-over': 1,
+  'start-finish': 2,
+  'throughput-drop': 2,
+  'review-wait': 2,
+  'large-pull-requests': 2,
+  healthy: 3,
+}
+
+/** Signals, most important first (see SIGNAL_GROUP). */
+export function rankSignals(signals: FocusSignal[]): FocusSignal[] {
+  return signals
+    .map((signal, index) => ({ signal, index }))
+    .sort(
+      (left, right) =>
+        SEVERITY_RANK[left.signal.severity] -
+          SEVERITY_RANK[right.signal.severity] ||
+        SIGNAL_GROUP[left.signal.id] - SIGNAL_GROUP[right.signal.id] ||
+        (right.signal.itemCount ?? 0) - (left.signal.itemCount ?? 0) ||
+        left.index - right.index,
+    )
+    .map(({ signal }) => signal)
 }
 
 export function selectTodaySignals(
@@ -103,6 +158,8 @@ export function selectTodaySignals(
 
 export function focusSignalActionLabel(signal: FocusSignal): string {
   switch (signal.id) {
+    case 'blocked-work':
+      return 'Review the blocked items'
     case 'delayed-wip':
       return 'Investigate aging items'
     case 'wip-concentration':
@@ -144,6 +201,8 @@ export function focusSignalAgentPrompt(signal: FocusSignal): string {
 
 function focusSignalInvestigationPrompt(signal: FocusSignal): string {
   switch (signal.id) {
+    case 'blocked-work':
+      return 'These items are blocked: flagged in Jira, or linked as blocked by an item that is still open. Read each one and what it waits on to find who has to act, keep the direction of each link exactly as given, and propose who raises it with them today, with a checkpoint for the next refresh.'
     case 'delayed-wip':
       return 'Help me decide what to address first in the late work. Read the oldest of these items to see what each waits on: age alone is not a cause.'
     case 'wip-concentration':
@@ -218,6 +277,7 @@ export function buildFocusNowSummary({
       title: `${formatCount(delayedWorkInProgress.length, 'item')} past the usual ${formatDayCount(usual)}`,
       evidence: `${oldestPhrase}85% of finished items were done within ${formatDayCount(usual)}, so these are already late.`,
       action: 'Review the delayed items and agree what to unblock first.',
+      itemCount: delayedWorkInProgress.length,
       meta: itemList(
         [...delayedWorkInProgress]
           .sort(
@@ -230,6 +290,22 @@ export function buildFocusNowSummary({
         delayedWorkInProgress,
         'Open the delayed items in Jira',
       ),
+    })
+  }
+
+  const blocked = currentWork.filter(
+    ({ flagged, blockedBy }) => flagged || blockedBy?.length,
+  )
+  if (blocked.length) {
+    signals.push({
+      id: 'blocked-work',
+      severity: 'warning',
+      title: `${formatCount(blocked.length, 'active item')} ${blocked.length === 1 ? 'is' : 'are'} blocked`,
+      evidence: `${blockedExamples(blocked)}. ${blocked.length === 1 ? 'It cannot' : 'They cannot'} move until what ${blocked.length === 1 ? 'it waits' : 'they wait'} on is cleared, so ${blocked.length === 1 ? 'it needs' : 'they need'} the most lead time.`,
+      meta: itemList(blocked.map(({ item }) => item)),
+      itemCount: blocked.length,
+      action: 'Raise these first and agree who chases each one today.',
+      jiraFilter: buildJiraFilter(blocked, 'Open the blocked items in Jira'),
     })
   }
 
@@ -258,6 +334,7 @@ export function buildFocusNowSummary({
       title: `Work is piling up in “${pile.column}”`,
       evidence: `Finished items spent ${formatPercentage(pile.share)} of their time in ${pile.column}, and ${pile.count} of ${currentWork.length} active items sit there now.`,
       meta: `${formatCount(pile.count, 'item')} in ${pile.column}`,
+      itemCount: pile.count,
       action:
         'Review capacity, handoffs, and pull policy at this workflow step.',
     })
@@ -271,6 +348,7 @@ export function buildFocusNowSummary({
       title: 'Work piles on one person',
       evidence: `${load.owner} holds ${load.items.length} of ${currentWork.length} active items (${formatPercentage(load.items.length / currentWork.length)}). If ${load.owner} is out, no one else holds them.`,
       meta: `${formatCount(load.items.length, 'item')} with ${load.owner}`,
+      itemCount: load.items.length,
       action: `Spread the load: agree what ${load.owner} hands over this week.`,
       jiraFilter: buildJiraFilter(
         load.items,
@@ -287,6 +365,7 @@ export function buildFocusNowSummary({
       title: `${formatCount(unowned.length, 'active item')} have no owner`,
       evidence: `${formatCount(unowned.length, 'item')} ${unowned.length === 1 ? 'is' : 'are'} in progress but assigned to nobody.`,
       meta: itemList(unowned.map(({ item }) => item)),
+      itemCount: unowned.length,
       action: 'Give each one an owner today, or move it back to the backlog.',
       jiraFilter: buildJiraFilter(unowned, 'Open the unowned items in Jira'),
     })
@@ -300,6 +379,7 @@ export function buildFocusNowSummary({
       title: `${formatCount(reentered.length, 'active item')} re-entered the flow`,
       evidence: `${formatCount(reentered.length, 'item')} came back after leaving the measured stages: often rework or an unclear done policy.`,
       meta: itemList(reentered.map(({ item }) => item)),
+      itemCount: reentered.length,
       action:
         'Review the re-entered items and check whether rework or an unclear exit policy caused the return.',
       jiraFilter: buildJiraFilter(
@@ -329,7 +409,7 @@ export function buildFocusNowSummary({
   }
 
   return {
-    signals,
+    signals: rankSignals(signals),
     delayedWorkInProgress,
     reenteredWorkInProgress: reentered.map(({ item, column }) => ({
       item,
@@ -378,6 +458,8 @@ function currentWorkItems(
           ...(issue.title ? { title: issue.title } : {}),
           ...(issue.assignee ? { assignee: issue.assignee } : {}),
           ...(issue.ownerKnown ? { ownerKnown: true } : {}),
+          ...(issue.flagged ? { flagged: true } : {}),
+          ...(issue.blockedBy?.length ? { blockedBy: issue.blockedBy } : {}),
           column:
             columnByStatus.get(journey.currentStatusId) ??
             journey.currentStatusId,
@@ -511,6 +593,21 @@ function formatDayCount(days: number) {
 
 function formatMultiple(value: number) {
   return `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })}×`
+}
+
+/** Up to three blocked items, each with what it waits on. */
+function blockedExamples(items: CurrentWorkItem[]) {
+  const shown = items
+    .slice(0, 3)
+    .map(({ item, flagged, blockedBy }) =>
+      blockedBy?.length
+        ? `${item} waits on ${blockedBy.slice(0, 2).join(' and ')}${blockedBy.length > 2 ? ` and ${blockedBy.length - 2} more` : ''}`
+        : flagged
+          ? `${item} is flagged`
+          : item,
+    )
+  const rest = items.length - shown.length
+  return `${shown.join('; ')}${rest > 0 ? `; ${rest} more` : ''}`
 }
 
 // Up to six item keys, then a count of the rest.

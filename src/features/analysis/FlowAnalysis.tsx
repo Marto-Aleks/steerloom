@@ -13,6 +13,7 @@ import {
   StatusMessage,
 } from '../../components/ui'
 import { buildSprintBriefing } from '../../lib/statistics/sprint'
+import { rankSignals } from '../../lib/statistics/focus-now'
 import { NotYet, SprintView } from './SprintView'
 import {
   activeItemsWithCode,
@@ -342,12 +343,13 @@ export function FlowAnalysis({
   const heroSignal = focusNow.signals.find(
     (signal) => signal.id === 'delayed-wip',
   )
-  const otherSignals = [
+  // Board and code signals in one order, most important first.
+  const otherSignals = rankSignals([
     ...(heroSignal
       ? focusNow.signals.filter((signal) => signal !== heroSignal)
       : focusNow.signals),
     ...(review?.signals ?? []),
-  ]
+  ])
   const forecastStep = heroSignal ? 2 + Math.min(otherSignals.length, 3) : 0
   const metricsBase = forecastStep + 1
   const finishedCount = metrics.workItemCount

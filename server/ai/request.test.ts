@@ -336,6 +336,54 @@ describe('on-prem AI request validation', () => {
     invalid.forEach((value) => expect(withForecast(value)).toBeNull())
   })
 
+  it('accepts the forecast’s replay on earlier dates, counts only', () => {
+    const forecast = {
+      basis: {
+        sampleStart: '2026-07-16',
+        sampleEndExclusive: '2026-09-10',
+        sampledDays: 56,
+        completedItems: 31,
+      },
+      finishCurrentWork: null,
+      nextTwoWeeks: { atLeastItemsP85: 5, itemsP50: 8 },
+    }
+    const backtest = {
+      from: '2026-06-01',
+      to: '2026-08-17',
+      nextTwoWeeks: { checked: 12, held: 10 },
+      finishCurrentWork: { checked: 9, held: 5 },
+      verdict: 'optimistic',
+      items: ['DEMO-SECRET'],
+    }
+    const withBacktest = (value: unknown) =>
+      parseAiChatRequest({
+        ...validRequest,
+        context: {
+          ...validRequest.context,
+          forecast: { ...forecast, backtest: value },
+        },
+      })
+
+    const parsed = withBacktest(backtest)?.context.forecast
+    expect(parsed).toMatchObject({
+      backtest: {
+        from: '2026-06-01',
+        to: '2026-08-17',
+        nextTwoWeeks: { checked: 12, held: 10 },
+        finishCurrentWork: { checked: 9, held: 5 },
+        verdict: 'optimistic',
+      },
+    })
+    expect(JSON.stringify(parsed)).not.toContain('DEMO-SECRET')
+    ;[
+      { ...backtest, verdict: 'great' },
+      { ...backtest, nextTwoWeeks: { checked: 3, held: 4 } },
+      { ...backtest, from: '2026-09-01' },
+      { ...backtest, finishCurrentWork: { checked: 1e6, held: 0 } },
+      'fine',
+    ].forEach((value) => expect(withBacktest(value)).toBeNull())
+  })
+
   it('accepts a valid Jira scope and rejects unsafe scope values', () => {
     expect(
       parseAiChatRequest({

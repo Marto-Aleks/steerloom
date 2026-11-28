@@ -31,6 +31,7 @@ import {
 } from '../../lib/statistics/flagged-replay'
 import { buildFocusNowSummary } from '../../lib/statistics/focus-now'
 import { forecastThroughput } from '../../lib/statistics/forecast'
+import { backtestForecast } from '../../lib/statistics/forecast-backtest'
 import { pullRequestInsight } from '../../lib/statistics/pull-requests'
 import {
   filterBoardSnapshot,
@@ -153,6 +154,17 @@ export function computeReport(
     currentWorkInProgress: agingWork.length,
     historyStart: earliestTransition(workInProgressSnapshot),
   })
+  // Would that forecast have been right on this board? The same forecast,
+  // made again at earlier dates and checked against what happened next.
+  const forecastCheck =
+    'forecast' in forecast
+      ? backtestForecast(
+          workInProgressSnapshot,
+          filters.selectedColumnIds,
+          reportNow,
+          earliestTransition(workInProgressSnapshot),
+        )
+      : null
   const dataQuality = assessDataQuality(
     snapshot,
     filters,
@@ -244,6 +256,7 @@ export function computeReport(
     agingWork,
     beyondLimit,
     forecast,
+    forecastCheck,
     dataQuality,
     flagged,
     briefing,
@@ -405,6 +418,7 @@ export function dashboardAiContext({
     focusNow,
     agingWork,
     forecast,
+    forecastCheck,
     dataQuality,
     loads,
     flagged,
@@ -428,6 +442,7 @@ export function dashboardAiContext({
     reenteredWorkInProgress: focusNow.reenteredWorkInProgress,
     periodComparison,
     forecast,
+    forecastCheck,
     currentWork: agingWork,
     dataQuality,
     stageLoads: loads,

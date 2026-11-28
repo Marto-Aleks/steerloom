@@ -593,6 +593,7 @@ function parseForecast(value: unknown): ParsedForecast | null | undefined {
   )
   const itemsP50 = boundedInteger(nextTwoWeeks.itemsP50, FORECAST_MAX_ITEMS)
   const finishCurrentWork = parseFinishForecast(value.finishCurrentWork)
+  const backtest = parseBacktest(value.backtest)
   if (
     !sampleStart ||
     !sampleEndExclusive ||
@@ -602,7 +603,8 @@ function parseForecast(value: unknown): ParsedForecast | null | undefined {
     atLeastItemsP85 === null ||
     itemsP50 === null ||
     atLeastItemsP85 > itemsP50 ||
-    finishCurrentWork === undefined
+    finishCurrentWork === undefined ||
+    backtest === null
   ) {
     return null
   }
@@ -610,7 +612,41 @@ function parseForecast(value: unknown): ParsedForecast | null | undefined {
     basis: { sampleStart, sampleEndExclusive, sampledDays, completedItems },
     finishCurrentWork,
     nextTwoWeeks: { atLeastItemsP85, itemsP50 },
+    ...(backtest ? { backtest } : {}),
   }
+}
+
+/** Replayed forecasts are a few a week over months, never thousands. */
+const BACKTEST_MAX_CHECKS = 100
+
+function parseBacktest(
+  value: unknown,
+): AvailableForecast['backtest'] | null | undefined {
+  if (value === undefined) return undefined
+  if (!isRecord(value)) return null
+  const from = isoDay(value.from)
+  const to = isoDay(value.to)
+  const claim = (entry: unknown) => {
+    if (!isRecord(entry)) return null
+    const checked = boundedInteger(entry.checked, BACKTEST_MAX_CHECKS)
+    const held = boundedInteger(entry.held, BACKTEST_MAX_CHECKS)
+    return checked !== null && held !== null && held <= checked
+      ? { checked, held }
+      : null
+  }
+  const nextTwoWeeks = claim(value.nextTwoWeeks)
+  const finishCurrentWork = claim(value.finishCurrentWork)
+  const verdict = value.verdict
+  if (
+    !from ||
+    !to ||
+    from > to ||
+    !nextTwoWeeks ||
+    !finishCurrentWork ||
+    (verdict !== 'holds' && verdict !== 'optimistic' && verdict !== 'too-few')
+  )
+    return null
+  return { from, to, nextTwoWeeks, finishCurrentWork, verdict }
 }
 
 function parseFinishForecast(

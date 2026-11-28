@@ -406,4 +406,47 @@ describe('Jira AI investigation normalisation', () => {
       { assignee: undefined, ownerKnown: undefined },
     ])
   })
+
+  it('reads whether each item is flagged and which open items it waits on', () => {
+    const base = {
+      created: '2026-09-01T00:00:00Z',
+      status: { id: '3' },
+      issuetype: { id: '10', name: 'Story' },
+    }
+    const blocks = {
+      name: 'Blocks',
+      inward: 'is blocked by',
+      outward: 'blocks',
+    }
+    // The Flagged field is a custom field, so it is not part of the type.
+    const flaggedFields = {
+      ...base,
+      customfield_10021: [{ value: 'Impediment' }],
+      issuelinks: [
+        {
+          type: blocks,
+          inwardIssue: {
+            key: 'OPS-4',
+            fields: { status: { statusCategory: { key: 'new' } } },
+          },
+        },
+      ],
+    }
+    const clearFields = { ...base, customfield_10021: null }
+    const { issues } = normaliseIssues(
+      [
+        { id: '1', key: 'DEMO-1', fields: flaggedFields },
+        { id: '2', key: 'DEMO-2', fields: clearFields },
+      ],
+      undefined,
+      undefined,
+      'customfield_10021',
+    )
+    expect(
+      issues.map(({ flagged, blockedBy }) => ({ flagged, blockedBy })),
+    ).toEqual([
+      { flagged: true, blockedBy: ['OPS-4'] },
+      { flagged: undefined, blockedBy: undefined },
+    ])
+  })
 })

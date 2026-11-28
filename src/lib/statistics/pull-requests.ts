@@ -368,6 +368,7 @@ export function pullRequestInsight({
         keys.length > 3
           ? `${keys.slice(0, 3).join(', ')} and ${keys.length - 3} more`
           : keys.join(', '),
+      itemCount: stale.length,
       action:
         'Move what is finished, or make testing after the merge its own step.',
     })
@@ -395,6 +396,7 @@ export function pullRequestInsight({
             : ` ${listKeys(held)} ${held.length === 1 ? 'is' : 'are'} already approved, so only the checks stand in the way.`
       }`,
       meta: shortList(keys),
+      itemCount: failing.length,
       action:
         'Fix or rerun the failing checks before more review or new work; a red build blocks the merge.',
     })
@@ -410,6 +412,7 @@ export function pullRequestInsight({
       title: `${approved.length} approved pull requests wait to be merged`,
       evidence: `${listKeys(keys)} ${approved.length === 2 ? 'were' : 'were all'} approved ${low === high ? `${count(low, 'day')}` : `${low} to ${high} days`} ago and their checks do not fail, yet nobody merged them. The work is done; it just does not ship.`,
       meta: shortList(keys),
+      itemCount: approved.length,
       action:
         'Merge approved work first each morning, or agree who merges once a pull request is approved.',
     })

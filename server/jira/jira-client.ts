@@ -30,6 +30,7 @@ import {
   type JiraFieldResponse,
   type JiraSprintResponse,
 } from './sprints'
+import { flaggedFieldId, isFlagged, openBlockers } from './blockers'
 import type { JiraServerConfig } from './config'
 import {
   filterItems,
@@ -103,7 +104,7 @@ interface JiraRelatedIssueResponse {
   key?: string
   fields?: {
     summary?: string
-    status?: { name?: string }
+    status?: { name?: string; statusCategory?: { key?: string } }
     issuetype?: { name?: string }
   }
 }
@@ -371,8 +372,11 @@ export class JiraClient {
     // Scrum boards, and team-managed boards that run sprints.
     const sprintBoard =
       selectedBoard.type === 'scrum' || selectedBoard.type === 'simple'
-    const [configuration, statuses, issueKeys, sprintSetup] = await Promise.all(
-      [
+    // The site's fields: the Flagged field on every board, the Sprint and
+    // points fields on sprint boards. Without them the board still loads.
+    const siteFields = this.siteFields(signal)
+    const [configuration, statuses, issueKeys, sprintSetup, fields] =
+      await Promise.all([
         this.get<JiraBoardConfiguration>(
           `/rest/agile/1.0/board/${encodeURIComponent(boardId)}/configuration`,
           signal,
@@ -380,10 +384,15 @@ export class JiraClient {
         this.get<JiraStatusRecord[]>('/rest/api/2/status', signal),
         this.getBoardKeysWithinLimit(boardId, signal, onProgress),
         sprintBoard
-          ? this.sprintSetup(boardId, selectedBoard.type === 'scrum', signal)
+          ? this.sprintSetup(
+              boardId,
+              selectedBoard.type === 'scrum',
+              siteFields,
+              signal,
+            )
           : undefined,
-      ],
-    )
+        siteFields,
+      ])
     const points =
       sprintSetup && 'sprintField' in sprintSetup
         ? pointsField(configuration.estimation, sprintSetup.fields)
@@ -392,6 +401,12 @@ export class JiraClient {
       sprintSetup && 'sprintField' in sprintSetup
         ? [sprintSetup.sprintField, ...(points ? [points.id] : [])]
         : []
+    const flaggedField = flaggedFieldId(fields)
+    // Read as they are now; their history is not needed.
+    const currentFields = [
+      'issuelinks',
+      ...(flaggedField ? [flaggedField] : []),
+    ]
     const statusLookup = new Map<string, FlowStatus>()
     statuses.forEach((status) => {
       if (status.id && status.name) {
@@ -408,6 +423,7 @@ export class JiraClient {
       signal,
       onProgress,
       extraFields,
+      currentFields,
     )
     onProgress?.(BOARD_PROGRESS.done)
     const board = normaliseBoard(
@@ -418,7 +434,12 @@ export class JiraClient {
     )
     // Everything on the board, whichever project it belongs to: a board's
     // filter may span projects, and its sprints do too.
-    const { issues, changes } = normaliseIssues(issueResponses, statusLookup)
+    const { issues, changes } = normaliseIssues(
+      issueResponses,
+      statusLookup,
+      undefined,
+      flaggedField,
+    )
     const linkedIssues = issues.map((issue) => ({
       ...issue,
       browseUrl: `${this.config.siteUrl ?? this.root}/browse/${encodeURIComponent(issue.key)}`,
@@ -452,9 +473,24 @@ export class JiraClient {
    * out to have no sprints gets none; one whose sprints this connection may
    * not read says so, and the briefing loads without them.
    */
+  /** The site's field list; empty when Jira does not give it. */
+  private async siteFields(signal?: AbortSignal): Promise<JiraFieldResponse[]> {
+    try {
+      const fields = await this.get<JiraFieldResponse[]>(
+        '/rest/api/2/field',
+        signal,
+      )
+      return Array.isArray(fields) ? fields : []
+    } catch (caught) {
+      if (signal?.aborted) throw caught
+      return []
+    }
+  }
+
   private async sprintSetup(
     boardId: string,
     scrum: boolean,
+    siteFields: Promise<JiraFieldResponse[]>,
     signal?: AbortSignal,
   ): Promise<
     | {
@@ -490,16 +526,13 @@ export class JiraClient {
         startAt = (page.startAt ?? startAt) + (page.maxResults ?? found.length)
       }
       if (!scrum && !values.length) return undefined
-      const fields = await this.get<JiraFieldResponse[]>(
-        '/rest/api/2/field',
-        signal,
-      )
-      const sprintField = sprintFieldId(Array.isArray(fields) ? fields : [])
+      const fields = await siteFields
+      const sprintField = sprintFieldId(fields)
       if (!sprintField) return undefined
       return {
         sprints: keptSprints(values),
         sprintField,
-        fields: Array.isArray(fields) ? fields : [],
+        fields,
       }
     } catch (caught) {
       if (signal?.aborted) throw caught
@@ -814,8 +847,10 @@ export class JiraClient {
     onProgress?: ProgressReporter,
     /** Fields beyond the snapshot's own, whose history is needed too. */
     extraFields: string[] = [],
+    /** Fields beyond the snapshot's own, read as they are now only. */
+    currentFields: string[] = [],
   ): Promise<JiraIssueResponse[]> {
-    const fields = [SNAPSHOT_FIELDS, ...extraFields].join(',')
+    const fields = [SNAPSHOT_FIELDS, ...extraFields, ...currentFields].join(',')
     const issues: JiraIssueResponse[] = []
     const total = issueKeys.length
     const every = progressInterval(total)
@@ -1344,6 +1379,8 @@ export function normaliseIssues(
   rawIssues: JiraIssueResponse[],
   statusLookup = new Map<string, FlowStatus>(),
   projectKey?: string,
+  /** The site's Flagged field, when it has one. */
+  flaggedField?: string,
 ): {
   issues: JiraIssueRecord[]
   changes: JiraStatusChangeRecord[]
@@ -1384,6 +1421,7 @@ export function normaliseIssues(
         : {}),
       ...issueHierarchy(fields.issuetype),
       ...snapshotOwner(fields),
+      ...snapshotBlockers(fields, flaggedField),
     })
 
     const histories = [...(issue.changelog?.histories ?? [])].sort(
@@ -1658,6 +1696,21 @@ function snapshotOwner(fields: NonNullable<JiraIssueResponse['fields']>): {
   return fields.assignee
     ? { assignee: displayName(fields.assignee), ownerKnown: true }
     : { ownerKnown: true }
+}
+
+/** Whether the item is flagged now, and the open items it waits on. */
+function snapshotBlockers(
+  fields: NonNullable<JiraIssueResponse['fields']>,
+  flaggedField: string | undefined,
+): { flagged?: true; blockedBy?: string[] } {
+  const flagged =
+    flaggedField !== undefined &&
+    isFlagged((fields as Record<string, unknown>)[flaggedField])
+  const blockedBy = openBlockers(fields.issuelinks)
+  return {
+    ...(flagged ? { flagged: true as const } : {}),
+    ...(blockedBy.length ? { blockedBy } : {}),
+  }
 }
 
 function displayName(value: JiraAssigneeResponse | undefined): string {

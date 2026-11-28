@@ -156,6 +156,13 @@ remain transient; Cloud and Data Center use the same browser calculations. Cloud
 descriptions/comments are converted from Atlassian Document Format to bounded
 plain text, excluding document attributes.
 
+For the blocked-work signal, each board load also reads the site's field list
+(`/rest/api/2/field`, to find the Flagged field) and, per item, its current
+Flagged value and issue links. Only whether the item is flagged and the keys of
+open items it is blocked by or depends on (at most ten) reach the browser; link
+titles and the linked items' other fields do not. No new scope is needed:
+`read:jira-work` already covers both.
+
 Reference: https://developer.atlassian.com/cloud/jira/software/oauth-2-3lo-apps/
 
 ## Trello

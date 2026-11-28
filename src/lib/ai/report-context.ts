@@ -19,6 +19,7 @@ import type {
   ThroughputForecast,
   ThroughputForecastResult,
 } from '../statistics/forecast'
+import type { ForecastBacktest } from '../statistics/forecast-backtest'
 import type { AiJiraEvidenceBundle } from './jira-evidence'
 
 export interface AiStageWork {
@@ -187,7 +188,7 @@ export interface AiSprintContext {
   }>
 }
 
-/** "Flagged last week" on the briefing, as keys and numbers. */
+/** "Needed attention last week" on the briefing, as keys and numbers. */
 export interface AiFlaggedLastWeek {
   daysAgo: number
   /** Items that changed column within quickDays of being flagged. */
@@ -216,7 +217,9 @@ export interface AiDataChecks {
  * Monte Carlo forecast computed by Steerloom from sampled daily throughput.
  * Dates are yyyy-mm-dd; a null finish date means beyond a year.
  */
-export type AiForecast = ThroughputForecast | { unavailable: string }
+export type AiForecast =
+  | (ThroughputForecast & { backtest?: ForecastBacktest })
+  | { unavailable: string }
 
 interface AiPeriodSummary {
   start: string
@@ -248,6 +251,8 @@ interface BuildAiReportContextInput {
   }>
   periodComparison?: FlowPeriodComparison | null
   forecast?: ThroughputForecastResult | null
+  /** The same forecast replayed at earlier dates on this board. */
+  forecastCheck?: ForecastBacktest | null
   /** Every active item with its current stage (the aging work list) */
   currentWork?: Array<{
     item: string
@@ -286,6 +291,7 @@ export function buildAiReportContext({
   reenteredWorkInProgress,
   periodComparison,
   forecast,
+  forecastCheck,
   currentWork,
   dataQuality,
   stageLoads,
@@ -400,7 +406,7 @@ export function buildAiReportContext({
           },
         }
       : {}),
-    ...(forecast ? { forecast: toAiForecast(forecast) } : {}),
+    ...(forecast ? { forecast: toAiForecast(forecast, forecastCheck) } : {}),
     ...(dataQuality
       ? {
           dataChecks: {
@@ -418,13 +424,27 @@ export function buildAiReportContext({
   }
 }
 
-function toAiForecast(result: ThroughputForecastResult): AiForecast {
+function toAiForecast(
+  result: ThroughputForecastResult,
+  check?: ForecastBacktest | null,
+): AiForecast {
   if ('unavailable' in result) return { unavailable: result.unavailable }
   const { basis, finishCurrentWork, nextTwoWeeks } = result.forecast
   return {
     basis: { ...basis },
     finishCurrentWork: finishCurrentWork ? { ...finishCurrentWork } : null,
     nextTwoWeeks: { ...nextTwoWeeks },
+    ...(check
+      ? {
+          backtest: {
+            from: check.from,
+            to: check.to,
+            nextTwoWeeks: { ...check.nextTwoWeeks },
+            finishCurrentWork: { ...check.finishCurrentWork },
+            verdict: check.verdict,
+          },
+        }
+      : {}),
   }
 }
 
