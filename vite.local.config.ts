@@ -1,12 +1,14 @@
 import { defineConfig } from 'vite'
 
-// The packaged local server: one self-contained file that runs on plain
-// Node 22 with no node_modules. Every dependency is bundled in.
+// The packaged local server: self-contained files that run on plain Node 22
+// with no node_modules. Every dependency is bundled in. server.mjs is the
+// small supervisor the launcher starts (entry.ts); it loads the server, in
+// app.mjs, only in the process it starts for it.
 export default defineConfig({
   publicDir: false,
   ssr: { noExternal: true, target: 'node' },
   build: {
-    ssr: 'server/local/main.ts',
+    ssr: 'server/local/entry.ts',
     outDir: 'dist-local',
     emptyOutDir: true,
     sourcemap: false,
@@ -17,6 +19,15 @@ export default defineConfig({
     rollupOptions: {
       output: {
         entryFileNames: 'server.mjs',
+        chunkFileNames: '[name].mjs',
+        // The supervisor's own code in a small file of its own; everything
+        // else in app.mjs, which only the server process loads.
+        manualChunks: (id) =>
+          /server\/local\/entry\.ts$/.test(id)
+            ? undefined
+            : /server\/local\/(?:supervisor|app-update|tar)\.ts$/.test(id)
+              ? 'supervisor'
+              : 'app',
         format: 'es',
         banner:
           "import { createRequire as __steerloomRequire } from 'node:module';\nconst require = __steerloomRequire(import.meta.url);",

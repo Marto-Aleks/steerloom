@@ -9,12 +9,13 @@ import { GlassButton, GlassModal } from '../../components/ui'
  * only reads its answer. Never shown on the hosted site, which is always
  * current, or when the check could not reach steerloom.app.
  *
- * "Update now" asks the local server to run the installer itself
- * (server/local/self-update.ts). Steerloom closes for a moment and reopens
- * in its own window, signed in. The pasted command stays one click away, and is
- * what the sheet falls back to when the update cannot start or finish. Where
- * "Update now" cannot run (STEERLOOM_SELF_UPDATE=off), the command is all the
- * sheet offers.
+ * "Update now" asks the local server to download and check the new version
+ * and restart with it (server/local/self-update.ts, supervisor.ts), with no
+ * shell. This page waits for the new version to answer, then offers a
+ * reload. The pasted command stays one click away, and is what the sheet
+ * falls back to when the update cannot start or the new version did not
+ * start. Where "Update now" cannot run (STEERLOOM_SELF_UPDATE=off, or a copy
+ * the installer did not set up), the command is all the sheet offers.
  */
 export interface LocalUpdate {
   current: string
@@ -28,6 +29,8 @@ export interface LocalUpdate {
    * the command. Older servers do not send it; they can.
    */
   selfUpdate?: boolean
+  /** How the last "Update now" ended on this computer. */
+  lastUpdate?: { version: string; result: 'applied' | 'rolled-back' }
 }
 
 interface UpdateCommand {
@@ -117,6 +120,7 @@ export function UpdateNotice() {
   useEffect(() => {
     if (phase !== 'updating') return
     const started = Date.now()
+    const target = update?.latest
     const timer = window.setInterval(() => {
       if (Date.now() - started > GIVE_UP_AFTER) {
         setPhase('failed')
@@ -125,11 +129,17 @@ export function UpdateNotice() {
       readUpdate(false)
         .then((value) => {
           if (value && !value.available) setPhase('done')
+          // The new version did not start and the previous one is back.
+          else if (
+            value?.lastUpdate?.result === 'rolled-back' &&
+            value.lastUpdate.version === target
+          )
+            setPhase('failed')
         })
         .catch(() => undefined)
     }, ASK_EVERY)
     return () => window.clearInterval(timer)
-  }, [phase])
+  }, [phase, update?.latest])
 
   if (!update?.latest || hidden) return null
   const latest = update.latest
@@ -185,12 +195,14 @@ export function UpdateSheet({
   onUpdate,
   onLater,
   onClose,
+  onReload = () => window.location.reload(),
 }: {
   update: LocalUpdate
   phase: UpdatePhase
   onUpdate: () => void
   onLater: () => void
   onClose: () => void
+  onReload?: () => void
 }) {
   const failed = phase === 'failed'
   const oneClick = update.selfUpdate !== false
@@ -228,8 +240,8 @@ export function UpdateSheet({
         {phase === 'updating' && (
           <p className="update-sheet__status" role="status">
             <span className="update-sheet__spinner" aria-hidden="true" />
-            Steerloom closes for a moment, then reopens by itself. It takes
-            about a minute.
+            Steerloom downloads the new version and restarts. This page
+            reconnects by itself.
           </p>
         )}
         {phase === 'done' && (
@@ -239,7 +251,7 @@ export function UpdateSheet({
               size={20}
               className="update-sheet__done"
             />
-            Steerloom has reopened. You can close this window.
+            Reload the page to use it.
           </p>
         )}
         {failed && (
@@ -260,7 +272,7 @@ export function UpdateSheet({
         {phase === 'ready' && (
           <p className="metadata-copy">
             {oneClick
-              ? 'Your boards, dashboards and settings are kept, and a copy is saved first.'
+              ? 'Steerloom restarts by itself. Your boards, dashboards and settings are kept, and a copy is saved first.'
               : 'Your boards, dashboards and settings are kept.'}
           </p>
         )}
@@ -278,7 +290,12 @@ export function UpdateSheet({
                 )}
               </>
             )}
-            {phase !== 'ready' && (
+            {phase === 'done' && (
+              <GlassButton variant="primary" onClick={onReload}>
+                Reload
+              </GlassButton>
+            )}
+            {phase === 'failed' && (
               <GlassButton variant="quiet" onClick={onClose}>
                 Close
               </GlassButton>

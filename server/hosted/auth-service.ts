@@ -210,10 +210,24 @@ export function createHostedAuthServices(
     countedLinks.add(link)
     return true
   }
+  const archivePath = resolve('dist', 'downloads', 'steerloom-local.tar.gz')
+  // The package's size and SHA-256, published with the version so an
+  // installed copy can check the download it makes for "Update now". The
+  // package only changes with a deploy, so it is read once.
+  let archiveInfo: Promise<{ sha256: string; bytes: number } | null> | null =
+    null
+  const packageInfo = () =>
+    (archiveInfo ??= readFile(archivePath)
+      .then((archive) => ({
+        sha256: createHash('sha256').update(archive).digest('hex'),
+        bytes: archive.length,
+      }))
+      .catch(() => {
+        archiveInfo = null
+        return null
+      }))
   const sendArchive = async (response: ServerResponse) => {
-    const archive = await readFile(
-      resolve('dist', 'downloads', 'steerloom-local.tar.gz'),
-    ).catch(() => null)
+    const archive = await readFile(archivePath).catch(() => null)
     if (!archive) {
       json(response, 503, { error: 'Local package is unavailable.' })
       return
@@ -568,9 +582,14 @@ export function createHostedAuthServices(
         // One install = one script fetch (the package download follows it);
         // the command from an installed copy counts as an update. A link
         // fetched again is the same install, counted once.
+        // "Update now" in an installed copy downloads the package itself,
+        // with u=1: that download is the update.
+        const updateDownload =
+          url.pathname.endsWith('/download/local') &&
+          url.searchParams.get('u') === '1'
         if (
           installs.valid(linkToken) &&
-          !url.pathname.endsWith('/download/local') &&
+          (!url.pathname.endsWith('/download/local') || updateDownload) &&
           firstUse(linkToken!)
         )
           usage?.count(
@@ -618,7 +637,11 @@ export function createHostedAuthServices(
       // an update. Public and anonymous: the request carries nothing.
       if (url.pathname === '/api/hosted/version' && request.method === 'GET') {
         response.setHeader('Cache-Control', 'public, max-age=300')
-        json(response, 200, RELEASE)
+        const archive = await packageInfo()
+        json(response, 200, {
+          ...RELEASE,
+          ...(archive ? { package: archive } : {}),
+        })
         return
       }
       // The command that updates an installed copy, shown in the app's

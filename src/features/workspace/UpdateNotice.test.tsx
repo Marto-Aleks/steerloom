@@ -106,7 +106,7 @@ it('updates in place: asks the local server, waits, and says when it is done', a
   expect(started?.init?.method).toBe('POST')
   expect(started?.init?.headers).toMatchObject({ 'X-Steerloom-Update': '1' })
   expect(screen.getByRole('dialog')).toHaveTextContent('Updating Steerloom')
-  expect(screen.getByRole('status')).toHaveTextContent('reopens by itself')
+  expect(screen.getByRole('status')).toHaveTextContent('reconnects by itself')
   // Still the old version: keep waiting.
   await vi.advanceTimersByTimeAsync(2000)
   expect(screen.getByRole('dialog')).toHaveTextContent('Updating Steerloom')
@@ -114,6 +114,48 @@ it('updates in place: asks the local server, waits, and says when it is done', a
   await vi.advanceTimersByTimeAsync(2000)
   expect(await screen.findByText('Steerloom is up to date')).toBeInTheDocument()
   expect(screen.getByRole('dialog')).toHaveTextContent('version 2026.11.3')
+  expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+  vi.useRealTimers()
+})
+
+it('says when the new version did not start and the previous one is back', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let rolledBack = false
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) =>
+      Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve(
+            url.includes('update-command')
+              ? COMMAND
+              : url.includes('update-now')
+                ? {}
+                : rolledBack
+                  ? {
+                      ...newer,
+                      lastUpdate: {
+                        version: '2026.11.3',
+                        result: 'rolled-back',
+                      },
+                    }
+                  : newer,
+          ),
+      }),
+    ),
+  )
+  render(<UpdateNotice />)
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Update available/ }),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Update now' }))
+  rolledBack = true
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(
+    await screen.findByText('The update did not finish'),
+  ).toBeInTheDocument()
+  expect(await screen.findByText(COMMAND.command)).toBeInTheDocument()
   vi.useRealTimers()
 })
 

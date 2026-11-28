@@ -1,8 +1,9 @@
 /*
  * Steerloom on your own computer, without Vite: the same local workspace,
  * Jira and AI handlers the development server uses, plus the built app.
- * Started by the launcher or `node server.mjs` inside the install folder;
- * workspace data stays in .flowlens/ beside it.
+ * The launcher or `node server.mjs` inside the install folder starts its
+ * supervisor (entry.ts), which runs this; workspace data stays in .flowlens/
+ * beside it.
  *
  *   --open   open the app in a browser window once the server is ready
  *
@@ -31,6 +32,9 @@ import { systemProxySettings } from './system-proxy'
 import { trustSystemCertificates } from './system-certificates'
 import { updateChecker } from './update-check'
 import { selfUpdateEnabled, selfUpdater } from './self-update'
+import { lastUpdate, UPDATE_EXIT_CODE } from './app-update'
+import { READY_MESSAGE, supervised } from './supervisor'
+import { EnvHttpProxyAgent, fetch } from 'undici'
 import { RELEASE } from '../http/release'
 import { keepServing } from '../http/keep-serving'
 
@@ -150,15 +154,29 @@ const installed =
   ['start-steerloom', 'start-steerloom.cmd'].some((launcher) =>
     existsSync(resolve(here, '..', launcher)),
   )
-// Off unless STEERLOOM_SELF_UPDATE=on: the app shows the command to paste.
-const selfUpdateOn = selfUpdateEnabled(env.STEERLOOM_SELF_UPDATE)
+// It also needs the supervisor that started it (supervisor.ts), which puts
+// the new version in place: the launcher starts one since this version.
+// STEERLOOM_SELF_UPDATE=off: the app shows only the command to paste.
+const underSupervisor = supervised()
+const selfUpdateOn =
+  installed && underSupervisor && selfUpdateEnabled(env.STEERLOOM_SELF_UPDATE)
 const selfUpdate = selfUpdater({
   appDir: here,
   dataDir,
   ...(env.STEERLOOM_UPDATE_ORIGIN
     ? { origin: env.STEERLOOM_UPDATE_ORIGIN }
     : {}),
+  latest: () => updates.latestPackage(),
+  command: () => updates.command(),
+  request: (address) =>
+    fetch(address, {
+      dispatcher: new EnvHttpProxyAgent(),
+      signal: AbortSignal.timeout(5 * 60_000),
+    }),
 })
+// The supervisor's channel: tell it once this server answers, and stop when
+// it goes away, so no server is left running without it.
+if (underSupervisor) process.on('disconnect', () => process.exit(0))
 
 /** A request from this app's own page: its address, and not another site. */
 function ownPage(request: import('node:http').IncomingMessage): boolean {
@@ -219,33 +237,40 @@ const server = createServer(
         response.end('{"error":"Not allowed."}')
         return
       }
-      if (!installed) {
-        response.statusCode = 409
-        response.end(
-          '{"error":"This copy was not installed with the Steerloom installer."}',
-        )
-        return
-      }
       if (!selfUpdateOn) {
         response.statusCode = 409
         response.end(
-          '{"error":"Updating from the app is turned off on this computer. Paste the update command instead."}',
+          '{"error":"This copy does not update from the app. Paste the update command instead."}',
         )
         return
       }
-      void updates.command().then((command) => {
-        const result = command ? selfUpdate.start(command) : null
-        if (result?.started) {
+      void selfUpdate.start().then((result) => {
+        if (result.started) {
           response.statusCode = 202
-          response.end('{"started":true}')
+          response.end(
+            JSON.stringify({ started: true, version: result.version }),
+          )
+          // Stop with the update code once the answer is out: the
+          // supervisor puts the new version in place and starts it.
+          console.info(
+            `Steerloom: version ${result.version} is ready; restarting.`,
+          )
+          setTimeout(() => {
+            server.close()
+            process.exit(UPDATE_EXIT_CODE)
+          }, 300).unref()
           return
         }
-        response.statusCode = result ? 500 : 503
+        response.statusCode = result.reason === 'current' ? 409 : 502
         response.end(
           JSON.stringify({
-            error: result
-              ? 'The update could not start.'
-              : 'Could not reach steerloom.app for the update.',
+            error:
+              result.message ??
+              (result.reason === 'current'
+                ? 'This copy is already up to date.'
+                : result.reason === 'backup'
+                  ? 'Your data could not be copied first, so nothing was changed.'
+                  : 'Could not reach steerloom.app for the update.'),
           }),
         )
       })
@@ -260,10 +285,15 @@ const server = createServer(
         .then((state) => {
           response.setHeader('Content-Type', 'application/json')
           response.setHeader('Cache-Control', 'no-store')
-          // Whether "Update now" can run here; otherwise the app offers
-          // only the command to paste.
+          // Whether "Update now" can run here (otherwise the app offers
+          // only the command to paste), and how the last update ended.
+          const last = lastUpdate(here)
           response.end(
-            JSON.stringify({ ...state, selfUpdate: installed && selfUpdateOn }),
+            JSON.stringify({
+              ...state,
+              selfUpdate: selfUpdateOn,
+              ...(last ? { lastUpdate: last } : {}),
+            }),
           )
         })
       return
@@ -388,6 +418,7 @@ server.listen(port, '127.0.0.1', () => {
   // A new secret for every start; written only once this server owns the port.
   renewSecret()
   console.info(`Steerloom is running at ${url}`)
+  if (underSupervisor) process.send?.(READY_MESSAGE)
   if (shouldOpen) openApp(startUrl(secret))
 })
 

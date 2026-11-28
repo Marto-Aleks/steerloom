@@ -9,7 +9,9 @@
 export const RELEASE = {
   version: '2026.11.28.2',
   notes: [
-    'Installed app: “Update available” now shows the command to paste into Terminal or PowerShell, and “Update now” is off. An app that starts its own installer can set off a security alert on company computers. STEERLOOM_SELF_UPDATE=on in .env.local brings the button back',
+    'Installed app: “Update now” no longer starts the installer through a shell, which could set off security alerts on company computers. Steerloom downloads the new version itself, checks it against what steerloom.app publishes, and restarts with it; this page reconnects by itself. If the new version does not start, the previous one comes back',
+    'Update this once with the command from “Update available” (paste it into Terminal or PowerShell): the button in the version you have now still uses the old way',
+    'STEERLOOM_SELF_UPDATE=off in .env.local keeps updates to the pasted command',
     'Flow briefing: the signals under “Needs a decision today” come most important first, board and code together. Blocked work and work in progress now come before patterns in finished work; the first three are the ones that matter most',
     'Flow briefing on Jira: a new signal, “N active items are blocked”, for work in progress that is flagged in Jira or linked as blocked by an item that is still open, with what each one waits on',
     'Steerloom AI can say whether the forecast has been right on your board: the same forecast made again at earlier dates and checked against what happened next',
@@ -142,6 +144,8 @@ export const RELEASE = {
 export interface ReleaseInfo {
   version: string
   notes: string[]
+  /** The local package steerloom.app serves for this release. */
+  package?: { sha256: string; bytes: number }
 }
 
 /** Compares YYYY.MM.DD[.n] versions; positive when a is newer. */
@@ -159,7 +163,11 @@ export function compareVersions(a: string, b: string): number {
 /** A release answer from steerloom.app, checked before it is shown. */
 export function readRelease(value: unknown): ReleaseInfo | null {
   if (!value || typeof value !== 'object') return null
-  const { version, notes } = value as { version?: unknown; notes?: unknown }
+  const {
+    version,
+    notes,
+    package: archive,
+  } = value as { version?: unknown; notes?: unknown; package?: unknown }
   if (
     typeof version !== 'string' ||
     !/^\d{4}\.\d{1,2}\.\d{1,2}(?:\.\d{1,3})?$/.test(version)
@@ -173,5 +181,18 @@ export function readRelease(value: unknown): ReleaseInfo | null {
           .map((note) => note.slice(0, 200))
           .slice(0, 6)
       : [],
+    ...readPackage(archive),
   }
+}
+
+function readPackage(value: unknown): Pick<ReleaseInfo, 'package'> {
+  if (!value || typeof value !== 'object') return {}
+  const { sha256, bytes } = value as { sha256?: unknown; bytes?: unknown }
+  return typeof sha256 === 'string' &&
+    /^[0-9a-f]{64}$/.test(sha256) &&
+    typeof bytes === 'number' &&
+    Number.isInteger(bytes) &&
+    bytes > 0
+    ? { package: { sha256, bytes } }
+    : {}
 }

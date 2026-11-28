@@ -1,5 +1,6 @@
 import { EnvHttpProxyAgent, fetch } from 'undici'
 import { compareVersions, readRelease, type ReleaseInfo } from '../http/release'
+import type { PackageInfo } from './app-update'
 
 /*
  * Asks steerloom.app whether a newer version exists. The request carries
@@ -71,6 +72,17 @@ export function updateChecker({
           : {}),
         updateUrl: `${origin}/?hosted=1&page=local`,
       }
+    },
+    /**
+     * The newer release with its package, checked again now, so "Update now"
+     * downloads what steerloom.app serves at this moment. Null when this copy
+     * is current or the site gives no package details.
+     */
+    async latestPackage(): Promise<PackageInfo | null> {
+      await check()
+      if (!latest?.package || compareVersions(latest.version, current) <= 0)
+        return null
+      return { version: latest.version, ...latest.package }
     },
     /**
      * The command that updates this copy, fetched fresh from steerloom.app

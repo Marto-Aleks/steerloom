@@ -1,5 +1,8 @@
 // @vitest-environment node
 import { createServer, type Server } from 'node:http'
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { proxyRequest } from './test-request'
 import type { StoredSession, SessionPersistence } from './session-store'
@@ -96,8 +99,21 @@ it('tells anyone, without signing in, which version is current', async () => {
   const response = await fetch(`${origin}/api/hosted/version`)
   expect(response.status).toBe(200)
   expect(response.headers.get('cache-control')).toBe('public, max-age=300')
-  const release = (await response.json()) as { version: string }
+  const release = (await response.json()) as {
+    version: string
+    package?: { sha256: string; bytes: number }
+  }
   expect(release.version).toMatch(/^\d{4}\.\d{1,2}\.\d{1,2}/)
+  // With the package built, its size and SHA-256 come with it, so "Update
+  // now" in an installed copy can check what it downloads.
+  const archive = await readFile(
+    resolve('dist', 'downloads', 'steerloom-local.tar.gz'),
+  ).catch(() => null)
+  if (archive)
+    expect(release.package).toEqual({
+      sha256: createHash('sha256').update(archive).digest('hex'),
+      bytes: archive.length,
+    })
 })
 
 it('gives installed copies an update command without signing in, within a limit', async () => {

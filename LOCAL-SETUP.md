@@ -60,14 +60,22 @@ On managed computers, a company proxy, antivirus or download policy can block
 nodejs.org or the Steerloom download. If the command stops with an error, ask
 IT to allow those sites or use the steps below.
 
-**Updates.** When a new version is out, Steerloom shows **Update available**
-with the update command: paste it into Terminal or PowerShell, as you did to
-install. Steerloom can also start the installer itself (**Update now**), but
-that is off unless you add `STEERLOOM_SELF_UPDATE=on` to `.env.local` in the
-`steerloom-local` folder: the Steerloom server then opens a shell that
-downloads and runs the installer, and security tools on company computers can
-read that as an intrusion and raise an alert, even though it is the same
-installer.
+**Updates.** When a new version is out, Steerloom shows **Update available**.
+**Update now** downloads the new version from steerloom.app, checks it against
+the size and SHA-256 the site publishes for it, copies your data aside, and
+restarts Steerloom with it; the page reconnects by itself. It runs no shell
+and no installer: Steerloom's own Node.js downloads the file and its small
+supervisor process (the `server.mjs` the launcher starts) puts the new files
+in place, keeping `.flowlens/` and `.env.local`. If the new version does not
+start, the previous one is put back and started, and the app offers the
+update command instead. The previous version waits in `updates/previous`
+beside the app until the next update.
+
+Copies installed before version 2026.11.28.2 update once with the command
+(paste it into Terminal or PowerShell): their **Update now** still starts the
+installer through a shell, which security tools on company computers can
+flag. To keep updates to the command only, add `STEERLOOM_SELF_UPDATE=off` to
+`.env.local` in the `steerloom-local` folder.
 
 ## Step by step (if you prefer)
 

@@ -1,28 +1,28 @@
-import { spawn } from 'node:child_process'
-import {
-  closeSync,
-  cpSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  rmSync,
-} from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
-import { unixInstallCommand } from '../hosted/install-command'
+import {
+  downloadPackage,
+  stageUpdate,
+  UpdateError,
+  type PackageInfo,
+} from './app-update'
 import type { UpdateCommand } from './update-check'
 
 /*
- * "Update now": the installed app runs the same installer the pasted command
- * runs, so nobody has to open a terminal to update.
+ * "Update now", in this process and without a shell: copy the person's data
+ * aside, download the package steerloom.app published, check it, and unpack
+ * it beside the app (app-update.ts). The server then stops with
+ * UPDATE_EXIT_CODE and its supervisor puts the new version in place and
+ * starts it (supervisor.ts).
  *
- * What it trusts: only the short-lived link from steerloom.app. The command
- * itself is built here, from the fixed site address and that link, so a
- * tampered answer cannot make this computer run anything else.
+ * What it trusts: steerloom.app over HTTPS, as the install command does. The
+ * download address is built here, from the fixed site address and a
+ * short-lived link the site signed; the package must have exactly the size
+ * and SHA-256 the site publishes for the current release.
  *
  * Before anything is replaced, the person's data (.flowlens) and settings
- * (.env.local) are copied to a backups folder beside the app. The installer
- * keeps both anyway; the copy is there in case an update goes wrong.
+ * (.env.local) are copied to a backups folder beside the app. The update
+ * leaves both in place anyway; the copy is there in case it goes wrong.
  */
 const LINK = /[?&]t=(\d{13}\.[\w-]{43})(?=[&"]|$)/
 const ORIGIN = /^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/
@@ -31,68 +31,35 @@ const LOOPBACK = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/
 const NOT_BACKED_UP = new Set(['start.key', 'sessions.json'])
 const BACKUP_NAME = /^before-update-\d{8}T\d{6}$/
 const KEEP_BACKUPS = 3
-/** A second click while an update runs starts nothing new. */
-const RUNNING_FOR = 10 * 60 * 1000
 
 /**
- * "Update now" is off unless STEERLOOM_SELF_UPDATE=on: the app shows only the
- * command to paste. On company computers, a server that starts a shell to
- * download and run the installer can look like an intrusion to security
- * tools, even though it is the same installer.
+ * STEERLOOM_SELF_UPDATE=off turns "Update now" off on this computer: the app
+ * then shows only the command to paste. On by default, now that the update
+ * runs no shell.
  */
 export function selfUpdateEnabled(value: string | undefined): boolean {
-  return /^\s*(?:on|1|true|yes)\s*$/i.test(value ?? '')
+  return !/^\s*(?:off|0|false|no)\s*$/i.test(value ?? '')
 }
 
 export type UpdateStart =
-  | { started: true; backup: string }
-  | { started: false; reason: 'link' | 'backup' | 'start' }
+  | { started: true; version: string; backup: string }
+  | {
+      started: false
+      reason: 'current' | 'link' | 'backup' | 'download'
+      message?: string
+    }
 
-export interface UpdateProcess {
-  file: string
-  args: string[]
-  /** The folder that holds steerloom-local, so this copy is the one updated. */
-  dir: string
-}
-
-/** The installer process for this computer, built from the link alone. */
-export function updateProcess(
+/** The package address for this copy, from the site's signed link only. */
+export function packageUrl(
+  origin: string,
   command: UpdateCommand,
-  {
-    origin,
-    appDir,
-    platform,
-  }: { origin: string; appDir: string; platform: NodeJS.Platform },
-): UpdateProcess | null {
+): string | null {
   if (!ORIGIN.test(origin)) return null
-  // Plain http would let anyone on the network swap the installer: allowed
+  // Plain http would let anyone on the network swap the package: allowed
   // only for a test site on this computer.
   if (origin.startsWith('http://') && !LOOPBACK.test(origin)) return null
-  const windows = platform === 'win32'
-  const link = LINK.exec(windows ? command.windowsCommand : command.command)
-  if (!link) return null
-  const dir = dirname(appDir)
-  return windows
-    ? {
-        file: 'powershell.exe',
-        args: [
-          '-NoProfile',
-          '-ExecutionPolicy',
-          'Bypass',
-          '-Command',
-          `irm "${origin}/api/hosted/install.ps1?t=${link[1]}&u=1" | iex`,
-        ],
-        dir,
-      }
-    : {
-        file: '/bin/sh',
-        // Run in the background of a shell that exits at once, so the
-        // installer is no longer a child of this server. On macOS pkill
-        // spares its own ancestors: as a child, the installer could not
-        // stop the running copy, and the old version would keep serving.
-        args: ['-c', `(${unixInstallCommand(origin, link[1]!, true)}) &`],
-        dir,
-      }
+  const link = LINK.exec(command.command)
+  return link ? `${origin}/api/hosted/download/local?t=${link[1]}&u=1` : null
 }
 
 /** "before-update-20261112T174500": sorts by time, safe as a folder name. */
@@ -139,55 +106,56 @@ export function selfUpdater({
   origin = 'https://steerloom.app',
   appDir,
   dataDir,
-  platform = process.platform,
+  latest,
+  command,
+  request,
   now = Date.now,
-  run = (process: UpdateProcess) => {
-    // Its own session, so it outlives this server, which the installer
-    // stops before it replaces the files. What it prints goes to a log.
-    const log = openSync(resolve(process.dir, 'update.log'), 'a')
-    try {
-      spawn(process.file, process.args, {
-        cwd: process.dir,
-        detached: true,
-        windowsHide: true,
-        stdio: ['ignore', log, log],
-        env: { ...globalThis.process.env, STEERLOOM_DIR: process.dir },
-      }).unref()
-    } finally {
-      closeSync(log)
-    }
-  },
 }: {
   origin?: string
   appDir: string
   dataDir: string
-  platform?: NodeJS.Platform
+  /** The newer release steerloom.app offers, with its package; null if none. */
+  latest: () => Promise<PackageInfo | null>
+  /** A fresh update command from steerloom.app, for its signed link. */
+  command: () => Promise<UpdateCommand | null>
+  request: Parameters<typeof downloadPackage>[2]
   now?: () => number
-  run?: (process: UpdateProcess) => void
 }) {
-  let startedAt = 0
-  let lastBackup = ''
+  let running: Promise<UpdateStart> | null = null
+  const attempt = async (): Promise<UpdateStart> => {
+    const release = await latest()
+    if (!release) return { started: false, reason: 'current' }
+    const fresh = await command()
+    const url = fresh ? packageUrl(origin, fresh) : null
+    if (!url) return { started: false, reason: 'link' }
+    let backup: string
+    try {
+      backup = backUp({ appDir, dataDir, at: now() })
+    } catch {
+      // No copy of the data, no update: the pasted command still works.
+      return { started: false, reason: 'backup' }
+    }
+    try {
+      const archive = await downloadPackage(url, release, request)
+      stageUpdate(appDir, archive, release.version)
+    } catch (caught) {
+      return {
+        started: false,
+        reason: 'download',
+        message:
+          caught instanceof UpdateError
+            ? caught.message
+            : 'The download did not finish.',
+      }
+    }
+    return { started: true, version: release.version, backup }
+  }
   return {
-    start(command: UpdateCommand): UpdateStart {
-      if (startedAt && now() - startedAt < RUNNING_FOR)
-        return { started: true, backup: lastBackup }
-      const process = updateProcess(command, { origin, appDir, platform })
-      if (!process) return { started: false, reason: 'link' }
-      let backup: string
-      try {
-        backup = backUp({ appDir, dataDir, at: now() })
-      } catch {
-        // No copy of the data, no update: the pasted command still works.
-        return { started: false, reason: 'backup' }
-      }
-      try {
-        run(process)
-      } catch {
-        return { started: false, reason: 'start' }
-      }
-      startedAt = now()
-      lastBackup = backup
-      return { started: true, backup }
+    /** A second click while an update is under way joins it. */
+    start(): Promise<UpdateStart> {
+      return (running ??= attempt().finally(() => {
+        running = null
+      }))
     },
   }
 }

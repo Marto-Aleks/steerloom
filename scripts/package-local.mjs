@@ -79,7 +79,10 @@ for (const required of [server, join(app, 'index.html')])
 try {
   await mkdir(packageRoot, { recursive: true })
   await mkdir(output, { recursive: true })
-  await cp(server, join(packageRoot, 'server.mjs'))
+  // server.mjs (the supervisor the launcher starts) and the server it loads.
+  for (const file of await readdir(join(root, 'dist-local')))
+    if (file.endsWith('.mjs'))
+      await cp(join(root, 'dist-local', file), join(packageRoot, file))
   // The local app never shows the landing film; leave it and earlier
   // downloads out of the package.
   await cp(app, join(packageRoot, 'dist'), {
