@@ -13,7 +13,7 @@ import { extractTarGz, PackageError } from './tar'
 
 /*
  * "Update now" without a shell. The running server downloads the new
- * package and checks it against the size and SHA-256 steerloom.app
+ * package and checks it against the size and SHA-256 its release
  * publishes for it, unpacks it beside the app and stops with
  * UPDATE_EXIT_CODE. The supervisor (supervisor.ts), which started it, then
  * puts the new files in place and starts the new version; if that version
@@ -40,6 +40,8 @@ const MAX_PACKAGE_BYTES = 200 * 1024 * 1024
 
 export interface PackageInfo {
   version: string
+  /** Where the release's package is. */
+  url: string
   sha256: string
   bytes: number
 }
@@ -73,7 +75,7 @@ const appEntries = (folder: string) =>
     ? readdirSync(folder).filter((name) => !KEEP.has(name))
     : []
 
-/** Checks the downloaded package against what steerloom.app published. */
+/** Checks the downloaded package against what its release says. */
 export function verifyPackage(archive: Buffer, expected: PackageInfo) {
   if (archive.length !== expected.bytes)
     throw new UpdateError('The download is incomplete.')
@@ -94,7 +96,7 @@ export async function downloadPackage(
   if (expected.bytes > MAX_PACKAGE_BYTES)
     throw new UpdateError('The package is larger than expected.')
   const response = await request(url)
-  if (!response.ok) throw new UpdateError('steerloom.app refused the download.')
+  if (!response.ok) throw new UpdateError('GitHub refused the download.')
   const archive = Buffer.from(await response.arrayBuffer())
   verifyPackage(archive, expected)
   return archive

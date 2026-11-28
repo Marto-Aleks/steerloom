@@ -1,12 +1,10 @@
 // @vitest-environment node
 import { createServer, type Server } from 'node:http'
-import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { proxyRequest } from './test-request'
 import type { StoredSession, SessionPersistence } from './session-store'
 import { createHostedAuthServices } from './auth-service'
+import { installCommands } from '../../src/lib/workspace/install-commands'
 import type { SupabaseAuthConfig, SupabaseAuthProvider } from './auth-provider'
 import { HostedSupabase } from './supabase'
 
@@ -99,24 +97,11 @@ it('tells anyone, without signing in, which version is current', async () => {
   const response = await fetch(`${origin}/api/hosted/version`)
   expect(response.status).toBe(200)
   expect(response.headers.get('cache-control')).toBe('public, max-age=300')
-  const release = (await response.json()) as {
-    version: string
-    package?: { sha256: string; bytes: number }
-  }
+  const release = (await response.json()) as { version: string }
   expect(release.version).toMatch(/^\d{4}\.\d{1,2}\.\d{1,2}/)
-  // With the package built, its size and SHA-256 come with it, so "Update
-  // now" in an installed copy can check what it downloads.
-  const archive = await readFile(
-    resolve('dist', 'downloads', 'steerloom-local.tar.gz'),
-  ).catch(() => null)
-  if (archive)
-    expect(release.package).toEqual({
-      sha256: createHash('sha256').update(archive).digest('hex'),
-      bytes: archive.length,
-    })
 })
 
-it('gives installed copies an update command without signing in, within a limit', async () => {
+it('gives installed copies the GitHub update command, which has no steerloom.app link for an old button to use', async () => {
   const response = await fetch(`${origin}/api/hosted/update-command`)
   expect(response.status).toBe(200)
   expect(response.headers.get('cache-control')).toBe('no-store')
@@ -124,15 +109,10 @@ it('gives installed copies an update command without signing in, within a limit'
     command: string
     windowsCommand: string
   }
-  expect(value.command).toMatch(
-    /^curl -fsSL .*\/api\/hosted\/install\.sh\?t=\d{13}\.[\w-]{43}&u=1" \| sh$/,
-  )
-  expect(value.windowsCommand).toContain('/api/hosted/install.ps1?t=')
-  // The link it carries really downloads the installer.
-  const token = /t=(\d{13}\.[\w-]{43})/.exec(value.command)![1]!
-  const script = await fetch(`${origin}/api/hosted/install.sh?t=${token}&u=1`)
-  expect(script.status).toBe(200)
-  expect(await script.text()).toContain('replace_app')
+  expect(value).toEqual(installCommands())
+  // Copies from before the GitHub releases look for a ?t= link to run
+  // their installer through a shell: there is none to find.
+  expect(value.command).not.toMatch(/[?&]t=/)
   for (let index = 0; index < 29; index++)
     await fetch(`${origin}/api/hosted/update-command`)
   expect((await fetch(`${origin}/api/hosted/update-command`)).status).toBe(429)
@@ -352,43 +332,19 @@ it('resends confirmation links with one answer for every email and a per-email l
     400,
   )
 })
-it('gives a one-command install link without an account and refuses forged links', async () => {
+it('shows the GitHub install command, and answers old install commands that they expired', async () => {
   const issued = await fetch(`${origin}/api/hosted/download/install-command`)
-  const { command, windowsCommand } = (await issued.json()) as {
-    command: string
-    windowsCommand: string
-  }
-  const token = /install\.sh\?t=([^"]+)"/.exec(command)?.[1]
-  // Reads the Mac's proxy setting first; Terminal does not follow it.
-  expect(command).toMatch(
-    /^curl -fsSL \$\(scutil --proxy .+\) ".+\/api\/hosted\/install\.sh\?t=.+" \| sh$/,
-  )
-  const script = await (
-    await fetch(`${origin}/api/hosted/install.sh?t=${token}`)
+  expect(await issued.json()).toEqual(installCommands())
+  const old = await (
+    await fetch(`${origin}/api/hosted/install.sh?t=1999999999999.anything`)
   ).text()
-  expect(script).toContain(`/api/hosted/download/local?t=${token}`)
-  const forged = await (
-    await fetch(`${origin}/api/hosted/install.sh?t=1999999999999.forged`)
+  expect(old).toContain('expired')
+  expect(old).not.toContain('replace_app')
+  const oldWindows = await (
+    await fetch(`${origin}/api/hosted/install.ps1?t=1999999999999.anything`)
   ).text()
-  expect(forged).toContain('expired')
-  // PowerShell follows the Windows proxy settings by itself.
-  expect(windowsCommand).toBe(
-    `irm "${origin}/api/hosted/install.ps1?t=${token}" | iex`,
-  )
-  const windowsScript = await (
-    await fetch(`${origin}/api/hosted/install.ps1?t=${token}`)
-  ).text()
-  expect(windowsScript).toContain(
-    `$SteerloomArchiveUrl = '${origin}/api/hosted/download/local?t=${token}'`,
-  )
-  const forgedWindows = await (
-    await fetch(`${origin}/api/hosted/install.ps1?t=1999999999999.forged`)
-  ).text()
-  expect(forgedWindows).toContain('expired')
-  expect(forgedWindows).not.toContain('Install-Steerloom')
-  expect(
-    (await fetch(`${origin}/api/hosted/download/local?t=forged`)).status,
-  ).toBe(403)
+  expect(oldWindows).toContain('expired')
+  expect(oldWindows).not.toContain('Install-Steerloom')
 })
 it('revokes opaque sessions on logout', async () => {
   const cookie = await login()
@@ -649,49 +605,6 @@ it('lets a reset link set the password once, not again later with the same sessi
     ).status,
   ).toBe(403)
   expect(provider.updatePassword).toHaveBeenCalledOnce()
-})
-
-it('counts a fetched install link once, and limits how often links are used', async () => {
-  const count = vi.fn()
-  const own: SupabaseAuthConfig = {
-    origin: '',
-    supabaseUrl: 'https://fictional.supabase.co',
-    publishableKey: 'sb_publishable_fictional',
-  }
-  const counted = createHostedAuthServices(
-    own,
-    provider,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { usage: { count, report: vi.fn() } as never },
-  )
-  const other = createServer((req, res) => {
-    void counted.handle(req, res, () => res.end())
-  })
-  await new Promise<void>((resolve) => other.listen(0, '127.0.0.1', resolve))
-  const base = `http://127.0.0.1:${(other.address() as { port: number }).port}`
-  own.origin = base
-  try {
-    const command = (await (
-      await fetch(`${base}/api/hosted/download/install-command`)
-    ).json()) as { command: string }
-    const link = /t=(\d{13}\.[\w-]{43})/.exec(command.command)![1]!
-    for (let index = 0; index < 5; index++)
-      await fetch(`${base}/api/hosted/install.sh?t=${link}`)
-    expect(
-      count.mock.calls.filter(([step]) => step === 'install_started'),
-    ).toHaveLength(1)
-    // A link is not a way around the hourly limit.
-    let last = 200
-    for (let index = 0; index < 120; index++)
-      last = (await fetch(`${base}/api/hosted/download/local?t=${link}`)).status
-    expect(last).toBe(429)
-  } finally {
-    other.closeAllConnections()
-    await new Promise<void>((resolve) => other.close(() => resolve()))
-  }
 })
 
 it('returns a reset link to the new-password form, then saves the password', async () => {

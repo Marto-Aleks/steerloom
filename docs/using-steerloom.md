@@ -28,12 +28,12 @@ Removing a dashboard deletes only its configuration. Neither action alters
 boards.
 
 In the installed app, an **Update available** button appears in the top bar
-when steerloom.app has a newer version (`RELEASE` in `server/http/release.ts`).
-It opens what is new and the update command itself, with **Copy**: paste it
-into Terminal (PowerShell on Windows) and Steerloom reinstalls over itself,
-keeping boards, dashboards and settings. The command comes from the public
-`/api/hosted/update-command` (no account needed, limited per address; its link
-lasts 30 minutes) and counts as `update_started` in the usage page. **Later**
+when the latest GitHub release of Steerloom is newer (its `latest.json`, from
+`RELEASE` in `server/http/release.ts`). It opens what is new and **Update
+now**: Steerloom downloads the release's package itself, checks its size and
+SHA-256, and restarts with it, keeping boards, dashboards and settings, with
+no shell (`server/local/self-update.ts`, `supervisor.ts`). The update command
+is one click away, for pasting into Terminal or PowerShell instead. **Later**
 hides the button for three days. The app checks on start, hourly, on each page
 load (at most once a minute) and when the computer comes back online, sending
 nothing but the request itself; offline or blocked, nothing is shown. Raise

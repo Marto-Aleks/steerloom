@@ -74,7 +74,7 @@ it('falls back to the site when the command cannot be fetched', async () => {
   )
   openCommand()
   expect(
-    await screen.findByRole('link', { name: 'steerloom.app' }),
+    await screen.findByRole('link', { name: 'its release page' }),
   ).toHaveAttribute('href', newer.updateUrl)
 })
 

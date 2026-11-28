@@ -1,0 +1,70 @@
+name: Release local app
+
+# Publishes the local app as a GitHub release of the public repository
+# whenever a push to main raises the version in server/http/release.ts:
+# the package, both installers and latest.json, which installed copies read
+# to offer "Update now". A push that keeps the version publishes nothing.
+# Push here before deploying steerloom.app, so the release exists first.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-local
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Only the public repository publishes; the private one has no releases.
+    if: github.repository == 'Marto-Aleks/steerloom'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Version
+        id: version
+        run: |
+          version=$(sed -n "s/^  version: '\([0-9.]*\)',$/\1/p" server/http/release.ts | head -1)
+          [ -n "$version" ] || { echo "No version in server/http/release.ts"; exit 1; }
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "v$version is already released."
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.version.outputs.exists != 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.version.outputs.exists != 'true'
+        run: npm ci
+      - if: steps.version.outputs.exists != 'true'
+        run: npm test
+      # The package is public: it must not contain the terms in the
+      # denylist secret, and the build refuses to run without it.
+      - if: steps.version.outputs.exists != 'true'
+        run: npm run build:hosted
+        env:
+          STEERLOOM_PACKAGE_DENYLIST: ${{ secrets.STEERLOOM_PACKAGE_DENYLIST }}
+          STEERLOOM_PUBLISH_PACKAGE: '1'
+      - if: steps.version.outputs.exists != 'true'
+        run: npx tsx scripts/release-assets.mts
+      - if: steps.version.outputs.exists != 'true'
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" \
+            dist/release/steerloom-local.tar.gz \
+            dist/release/install.sh \
+            dist/release/install.ps1 \
+            dist/release/latest.json \
+            --title "Steerloom ${{ steps.version.outputs.tag }}" \
+            --notes-file dist/release/notes.md \
+            --target "$GITHUB_SHA" \
+            --latest
+        env:
+          GH_TOKEN: ${{ github.token }}

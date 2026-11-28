@@ -137,11 +137,12 @@ const dist = [resolve(here, 'dist'), resolve(here, '../dist')].find((path) =>
 if (!dist) throw new Error('The built app (dist/index.html) is missing.')
 const files = staticFiles(dist)
 
-// Whether steerloom.app has a newer version (see update-check.ts).
+// Whether a newer release exists on GitHub (see update-check.ts).
 const updates = updateChecker({
   current: RELEASE.version,
-  ...(env.STEERLOOM_UPDATE_ORIGIN
-    ? { origin: env.STEERLOOM_UPDATE_ORIGIN }
+  // A test release site on this computer, for trying updates.
+  ...(env.STEERLOOM_RELEASES_URL
+    ? { releases: env.STEERLOOM_RELEASES_URL.replace(/\/+$/, '') }
     : {}),
 })
 
@@ -163,11 +164,7 @@ const selfUpdateOn =
 const selfUpdate = selfUpdater({
   appDir: here,
   dataDir,
-  ...(env.STEERLOOM_UPDATE_ORIGIN
-    ? { origin: env.STEERLOOM_UPDATE_ORIGIN }
-    : {}),
   latest: () => updates.latestPackage(),
-  command: () => updates.command(),
   request: (address) =>
     fetch(address, {
       dispatcher: new EnvHttpProxyAgent(),
@@ -217,13 +214,7 @@ const server = createServer(
       void updates.command().then((command) => {
         response.setHeader('Content-Type', 'application/json')
         response.setHeader('Cache-Control', 'no-store')
-        if (command) response.end(JSON.stringify(command))
-        else {
-          response.statusCode = 503
-          response.end(
-            '{"error":"Could not reach steerloom.app for the update command."}',
-          )
-        }
+        response.end(JSON.stringify(command))
       })
       return
     }
@@ -270,7 +261,9 @@ const server = createServer(
                 ? 'This copy is already up to date.'
                 : result.reason === 'backup'
                   ? 'Your data could not be copied first, so nothing was changed.'
-                  : 'Could not reach steerloom.app for the update.'),
+                  : result.reason === 'address'
+                    ? 'The release names a download Steerloom does not trust.'
+                    : 'Could not reach GitHub for the update.'),
           }),
         )
       })

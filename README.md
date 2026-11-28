@@ -13,12 +13,29 @@ never changes a board, a ticket or a repository.
 
 ## Try it
 
-| Way                      | What you need                           | Where                                        |
-| ------------------------ | --------------------------------------- | -------------------------------------------- |
-| **Demo**                 | Nothing. Fictional data, in the browser | <https://steerloom.app/?demo=1>              |
-| **On your own computer** | One pasted command, no account          | <https://steerloom.app/?hosted=1&page=local> |
-| **Hosted**               | A free account                          | <https://steerloom.app>                      |
-| **From source**          | Node.js 20.19 or newer                  | [Run from source](#run-from-source), below   |
+| Way                      | What you need                           | Where                                                                                               |
+| ------------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| **Demo**                 | Nothing. Fictional data, in the browser | <https://steerloom.app/?demo=1>                                                                     |
+| **On your own computer** | One pasted command, no account          | <https://steerloom.app/?hosted=1&page=local> or [the commands below](#install-on-your-own-computer) |
+| **Hosted**               | A free account                          | <https://steerloom.app>                                                                             |
+| **From source**          | Node.js 20.19 or newer                  | [Run from source](#run-from-source), below                                                          |
+
+### Install on your own computer
+
+macOS and Linux, in Terminal:
+
+```sh
+curl -fsSL "https://github.com/Marto-Aleks/steerloom/releases/latest/download/install.sh" | sh
+```
+
+Windows 10 / 11, in PowerShell:
+
+```powershell
+irm "https://github.com/Marto-Aleks/steerloom/releases/latest/download/install.ps1" | iex
+```
+
+Both download a release of this repository and check it against its SHA-256
+before installing. Details: [LOCAL-SETUP.md](LOCAL-SETUP.md).
 
 The version on your own computer is the one to use with a company board: the
 board data and your tokens stay on that machine. It is also where GitHub

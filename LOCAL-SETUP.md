@@ -9,16 +9,19 @@ records. Only use company data if your organization's policy permits this setup.
 
 ## macOS and Linux: one command
 
-Open <https://steerloom.app/?hosted=1&page=local> (no account needed), copy
-the command shown there and paste it into Terminal. It looks like:
+Copy the command from <https://steerloom.app/?hosted=1&page=local> (no account
+needed) and paste it into Terminal. It is the same for everyone and never
+expires:
 
 ```sh
-curl -fsSL "https://steerloom.app/api/hosted/install.sh?t=…" | sh
+curl -fsSL "https://github.com/Marto-Aleks/steerloom/releases/latest/download/install.sh" | sh
 ```
 
-The copied command also reads your Mac's proxy setting, because Terminal does
-not follow it on its own; on computers without a proxy it adds nothing. The
-command is personal and works for 30 minutes. It installs into
+The command on the Steerloom page also reads your Mac's proxy setting, because
+Terminal does not follow it on its own; on computers without a proxy it adds
+nothing. It downloads from Steerloom's GitHub releases, which company
+networks reach more often than steerloom.app, and checks the package against
+the SHA-256 of that release before unpacking it. It installs into
 `~/steerloom` (set `STEERLOOM_DIR` to choose another folder), adds Node.js 22
 just for Steerloom when yours is missing or older (downloaded from nodejs.org
 and checked against its published checksum), unpacks the ready-to-run app and
@@ -38,16 +41,17 @@ again updates Steerloom and keeps your local data.
 
 ## Windows: one command
 
-Open <https://steerloom.app/?hosted=1&page=local> (no account needed), choose
-**Windows 10 / 11** and copy the command. Open Start, type PowerShell and press Enter,
-then paste it and press Enter. It looks like:
+Open Start, type PowerShell and press Enter, then paste this and press Enter
+(it is also on <https://steerloom.app/?hosted=1&page=local>, under
+**Windows 10 / 11**):
 
 ```powershell
-irm "https://steerloom.app/api/hosted/install.ps1?t=…" | iex
+irm "https://github.com/Marto-Aleks/steerloom/releases/latest/download/install.ps1" | iex
 ```
 
 It works in Windows PowerShell 5.1 (built into Windows 10 and 11) and
-PowerShell 7, needs no admin rights and is also valid for 30 minutes. It
+PowerShell 7, needs no admin rights, and checks the package against the
+release's SHA-256 before unpacking it. It
 installs into `%USERPROFILE%\steerloom` (set `$env:STEERLOOM_DIR` to choose
 another folder), adds Node.js 22 just for Steerloom when yours is missing or
 older (checksum-verified), unpacks the app with Windows' built-in `tar`, adds
@@ -57,12 +61,14 @@ with `%USERPROFILE%\steerloom\stop-steerloom.cmd`. Running the command again
 updates Steerloom and keeps your local data.
 
 On managed computers, a company proxy, antivirus or download policy can block
-nodejs.org or the Steerloom download. If the command stops with an error, ask
-IT to allow those sites or use the steps below.
+nodejs.org or github.com (and `objects.githubusercontent.com`, where GitHub
+keeps release files). If the command stops with an error, ask IT to allow
+those sites or use the steps below.
 
 **Updates.** When a new version is out, Steerloom shows **Update available**.
-**Update now** downloads the new version from steerloom.app, checks it against
-the size and SHA-256 the site publishes for it, copies your data aside, and
+**Update now** downloads the new version from Steerloom's GitHub releases,
+checks it against the size and SHA-256 the release's `latest.json` gives for
+it, copies your data aside, and
 restarts Steerloom with it; the page reconnects by itself. It runs no shell
 and no installer: Steerloom's own Node.js downloads the file and its small
 supervisor process (the `server.mjs` the launcher starts) puts the new files

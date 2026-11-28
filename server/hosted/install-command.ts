@@ -1,73 +1,20 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-
-/**
- * Part of the macOS/Linux install command: on a Mac whose network settings
- * use a proxy (common on company laptops, where the web is only reachable
- * through it), adds curl's -x with that proxy; elsewhere it adds nothing.
- * Terminal does not follow the system proxy on its own.
- */
-export const SYSTEM_PROXY_FLAG =
-  '$(scutil --proxy 2>/dev/null | awk \'/HTTPSEnable : 1/{e=1}/HTTPSProxy :/{h=$3}/HTTPSPort :/{p=$3}END{if(e&&h)printf "-x http://%s:%s",h,p}\')'
-
-/** The one command shown on the Steerloom page for macOS and Linux. */
-export function unixInstallCommand(
-  origin: string,
-  token: string,
-  update = false,
-): string {
-  return `curl -fsSL ${SYSTEM_PROXY_FLAG} "${origin}/api/hosted/install.sh?t=${token}${update ? '&u=1' : ''}" | sh`
-}
-
-/** How long a copied install command keeps working. */
-export const INSTALL_LINK_MINUTES = 30
-
-/**
- * Short-lived install links let anyone paste one command into a terminal,
- * with no account, without leaving the package at a permanent public
- * address. Links are
- * stateless HMACs over their expiry; a server restart invalidates them.
- */
-export function installLinks(
-  secret: Buffer = randomBytes(32),
-  now: () => number = Date.now,
-) {
-  const sign = (expires: number) =>
-    createHmac('sha256', secret)
-      .update(`steerloom-install:${expires}`)
-      .digest('base64url')
-  return {
-    issue(): { token: string; expiresAt: number } {
-      const expires = now() + INSTALL_LINK_MINUTES * 60_000
-      return { token: `${expires}.${sign(expires)}`, expiresAt: expires }
-    },
-    valid(token: string | null): boolean {
-      const match = /^(\d{13})\.([\w-]{43})$/.exec(token ?? '')
-      if (!match) return false
-      const expires = Number(match[1])
-      if (!(expires > now())) return false
-      const expected = Buffer.from(sign(expires))
-      const given = Buffer.from(match[2]!)
-      return (
-        expected.length === given.length && timingSafeEqual(expected, given)
-      )
-    },
-  }
-}
-
 /**
  * POSIX shell installer for macOS and Linux. Everything runs inside main() so
  * the shell has read the whole script before any command can consume the
  * piped input, and child processes get /dev/null as stdin.
  */
-export function installScript(archiveUrl: string): string {
+export function installScript(archiveUrl: string, sha256?: string): string {
   if (!/^https?:\/\/[^\s'"]+$/.test(archiveUrl))
     throw new Error('Invalid archive address.')
+  if (sha256 !== undefined && !/^[0-9a-f]{64}$/.test(sha256))
+    throw new Error('Invalid package checksum.')
   return `#!/bin/sh
 # Steerloom local installer for macOS and Linux.
 # Installs into ~/steerloom (override with STEERLOOM_DIR). No admin rights needed.
 set -eu
 
 ARCHIVE_URL='${archiveUrl}'
+ARCHIVE_SHA256='${sha256 ?? ''}'
 NODE_MAJOR=22
 
 say() { printf '\\n\\033[1m%s\\033[0m\\n' "$*"; }
@@ -205,7 +152,11 @@ main() {
   say "Downloading Steerloom..."
   TMP=$(mktemp -d)
   curl -fsSL "$ARCHIVE_URL" -o "$TMP/steerloom-local.tar.gz" ||
-    fail "Download failed. The command is valid for 30 minutes; copy a fresh one from the Steerloom page."
+    fail "Download failed.${sha256 ? ' Check that this computer can reach github.com, then try again.' : ' The command is valid for 30 minutes; copy a fresh one from the Steerloom page.'}"
+  if [ -n "$ARCHIVE_SHA256" ] && [ "$(sha256 "$TMP/steerloom-local.tar.gz")" != "$ARCHIVE_SHA256" ]; then
+    rm -rf "$TMP"
+    fail "The download does not match this release. Nothing was changed; try again."
+  fi
   tar -xzf "$TMP/steerloom-local.tar.gz" -C "$TMP" || fail "The download could not be unpacked."
   [ -f "$TMP/steerloom-local/server.mjs" ] || fail "The download is incomplete. Copy a fresh command and try again."
 
@@ -233,13 +184,19 @@ main "$@"
  * failures are reported and the function returns instead of calling exit,
  * which would close that window before the message can be read.
  */
-export function installPowerShellScript(archiveUrl: string): string {
+export function installPowerShellScript(
+  archiveUrl: string,
+  sha256?: string,
+): string {
   if (!/^https?:\/\/[A-Za-z0-9._~:/?#[\]@!&()*+,;=%-]+$/.test(archiveUrl))
     throw new Error('Invalid archive address.')
+  if (sha256 !== undefined && !/^[0-9a-f]{64}$/.test(sha256))
+    throw new Error('Invalid package checksum.')
   return String.raw`# Steerloom local installer for Windows (PowerShell 5.1 or 7).
 # Installs into $HOME\steerloom (override with $env:STEERLOOM_DIR). No admin rights needed.
 
 $SteerloomArchiveUrl = '${archiveUrl}'
+$SteerloomArchiveSha256 = '${sha256 ?? ''}'
 
 function Write-SteerloomStep([string]$Message) {
   Write-Host ''
@@ -348,7 +305,11 @@ function Install-Steerloom {
     New-Item -ItemType Directory -Force -Path $temp | Out-Null
     $archive = Join-Path $temp 'steerloom-local.tar.gz'
     try { Invoke-WebRequest -UseBasicParsing -Uri $SteerloomArchiveUrl -OutFile $archive }
-    catch { throw "Download failed ($($_.Exception.Message)). The command is valid for 30 minutes; copy a fresh one from the Steerloom page." }
+    catch { throw "Download failed ($($_.Exception.Message)).${sha256 ? ' Check that this computer can reach github.com, then try again.' : ' The command is valid for 30 minutes; copy a fresh one from the Steerloom page.'}" }
+    if ($SteerloomArchiveSha256 -and ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant() -ne $SteerloomArchiveSha256)) {
+      Remove-Item -LiteralPath $temp -Recurse -Force
+      throw 'The download does not match this release. Nothing was changed; try again.'
+    }
     $tar = Get-SteerloomTar
     Invoke-SteerloomNative 'Unpacking Steerloom' { & $tar -xzf $archive -C $temp }
     if (-not (Test-Path -LiteralPath (Join-Path $temp 'steerloom-local\server.mjs'))) {
@@ -431,8 +392,11 @@ Install-Steerloom
 }
 
 /**
- * Served instead of the installer when the link has expired or was forged.
- * It does not call exit: under `irm | iex` that would close the window.
+ * Served for install commands from before the GitHub releases. The
+ * PowerShell one does not call exit: under `irm | iex` that would close the
+ * window.
  */
 export const EXPIRED_POWERSHELL_SCRIPT =
-  "Write-Host 'This Steerloom install command has expired. Copy a fresh one from the Steerloom page.' -ForegroundColor Red\n"
+  "Write-Host 'This Steerloom install command has expired. Copy the new one from the Steerloom page.' -ForegroundColor Red\n"
+export const EXPIRED_SHELL_SCRIPT =
+  "#!/bin/sh\necho 'This Steerloom install command has expired. Copy the new one from the Steerloom page.' >&2\nexit 1\n"

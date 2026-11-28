@@ -4,10 +4,10 @@ import { UiIcon } from '../../components/UiIcon'
 import { GlassButton, GlassModal } from '../../components/ui'
 
 /*
- * The installed app's "Update available" pill. The local server asks
- * steerloom.app for the current version (server/local/update-check.ts); this
- * only reads its answer. Never shown on the hosted site, which is always
- * current, or when the check could not reach steerloom.app.
+ * The installed app's "Update available" pill. The local server reads the
+ * latest GitHub release (server/local/update-check.ts); this only reads its
+ * answer. Never shown on the hosted site, which is always current, or when
+ * the check could not reach GitHub.
  *
  * "Update now" asks the local server to download and check the new version
  * and restart with it (server/local/self-update.ts, supervisor.ts), with no
@@ -309,7 +309,8 @@ export function UpdateSheet({
 
 /**
  * The pasted command, for anyone who prefers it and for when "Update now"
- * cannot run. Fetched when it is opened, since its link lasts 30 minutes.
+ * cannot run. Fetched when it is opened; it is the same command as on the
+ * Steerloom page.
  */
 function UpdateByCommand({
   updateUrl,
@@ -350,10 +351,10 @@ function UpdateByCommand({
       <summary>{summary}</summary>
       {command === 'failed' ? (
         <p className="body-copy">
-          Steerloom could not fetch the update command right now. You can copy
-          it from{' '}
+          Steerloom could not load the update command right now. You can
+          download the new version from{' '}
           <a href={updateUrl} target="_blank" rel="noreferrer">
-            steerloom.app
+            its release page
           </a>{' '}
           instead.
         </p>
@@ -380,7 +381,6 @@ function UpdateByCommand({
               {copied ? 'Copied' : 'Copy'}
             </GlassButton>
           </div>
-          <p className="metadata-copy">The command works for 30 minutes.</p>
         </>
       )}
     </details>

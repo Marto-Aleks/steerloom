@@ -11,6 +11,10 @@ import {
 import { SpotIcon } from '../../components/SpotIcon'
 import { UiIcon } from '../../components/UiIcon'
 import { readJsonBody } from '../../lib/progress'
+import {
+  installCommands,
+  latestAsset,
+} from '../../lib/workspace/install-commands'
 import { LocalFlow } from './local/LocalFlow'
 import { SendToComputer } from './SendToComputer'
 import { SetupDesktopScene } from './SetupDesktopScene'
@@ -80,7 +84,9 @@ const stepStart = [0, SCENE_TICKS, SCENE_TICKS * 3]
 const sceneToStep = [0, 1, 1, 2]
 
 function downloadHref(productionHosted: boolean) {
-  return productionHosted ? '/api/hosted/download/local' : '#local-title'
+  return productionHosted
+    ? latestAsset('steerloom-local.tar.gz')
+    : '#local-title'
 }
 
 type InstallPlatform = 'unix' | 'windows'
@@ -119,8 +125,9 @@ function defaultInstallPlatform(): InstallPlatform {
 /**
  * One command for macOS, Linux (sh) and Windows (PowerShell): installs
  * Node.js if needed, downloads the prebuilt app, adds a Steerloom icon
- * (Applications, applications menu, Start menu and desktop) and opens it. The command
- * carries a 30-minute link; no account is needed.
+ * (Applications, applications menu, Start menu and desktop) and opens it. The
+ * command downloads from Steerloom's GitHub releases, never expires, and needs
+ * no account.
  */
 function OneCommandInstall({
   productionHosted,
@@ -128,45 +135,9 @@ function OneCommandInstall({
   productionHosted: boolean
 }) {
   const [platform, setPlatform] = useState(defaultInstallPlatform)
-  const [commands, setCommands] = useState<Record<InstallPlatform, string>>({
-    unix: '',
-    windows: '',
-  })
-  const [error, setError] = useState('')
+  const { command: unix, windowsCommand: windows } = installCommands()
+  const commands: Record<InstallPlatform, string> = { unix, windows }
   const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!productionHosted) return
-    const controller = new AbortController()
-    fetch('/api/hosted/download/install-command', {
-      credentials: 'same-origin',
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        const value = await readJsonBody<{
-          command?: string
-          windowsCommand?: string
-          error?: string
-        }>(response)
-        if (!response.ok || !value.command)
-          throw new Error(
-            value.error ??
-              'We couldn’t create your install command. Reload the page to try again.',
-          )
-        setCommands({
-          unix: value.command,
-          windows: value.windowsCommand ?? '',
-        })
-      })
-      .catch((caught: unknown) => {
-        if (!controller.signal.aborted)
-          setError(
-            caught instanceof Error
-              ? caught.message
-              : 'We couldn’t load your install command. Reload the page to try again.',
-          )
-      })
-    return () => controller.abort()
-  }, [productionHosted])
   const copy = installCopy[platform]
   const command = commands[platform]
   return (
@@ -211,14 +182,13 @@ function OneCommandInstall({
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
-      {error && <p className="lp-install__note">{error}</p>}
       <ul className="lp-install__facts">
         {[
           'Installs into a Steerloom folder in your home folder',
           'Adds a Steerloom icon you can open like any app',
           'Adds Node.js just for Steerloom if yours is missing or old',
           'No admin rights needed',
-          'The command works for 30 minutes',
+          'Downloads from Steerloom’s GitHub releases',
         ].map((fact) => (
           <li key={fact}>
             <UiIcon icon={Check} size={16} />
@@ -629,7 +599,9 @@ export function LocalSetupPage({
         <div className="lp-closing__actions">
           <a
             className="lp-btn"
-            href={productionHosted ? '/api/hosted/download/local' : '/'}
+            href={
+              productionHosted ? latestAsset('steerloom-local.tar.gz') : '/'
+            }
             download={productionHosted || undefined}
           >
             {productionHosted

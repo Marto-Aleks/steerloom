@@ -9,7 +9,8 @@
 export const RELEASE = {
   version: '2026.11.28.2',
   notes: [
-    'Installed app: “Update now” no longer starts the installer through a shell, which could set off security alerts on company computers. Steerloom downloads the new version itself, checks it against what steerloom.app publishes, and restarts with it; this page reconnects by itself. If the new version does not start, the previous one comes back',
+    'Installed app: “Update now” no longer starts the installer through a shell, which could set off security alerts on company computers. Steerloom downloads the new version itself, checks it against the release, and restarts with it; this page reconnects by itself. If the new version does not start, the previous one comes back',
+    'The local app now installs and updates from Steerloom’s GitHub releases, which company networks reach more often than steerloom.app. The install command no longer expires',
     'Update this once with the command from “Update available” (paste it into Terminal or PowerShell): the button in the version you have now still uses the old way',
     'STEERLOOM_SELF_UPDATE=off in .env.local keeps updates to the pasted command',
     'Flow briefing: the signals under “Needs a decision today” come most important first, board and code together. Blocked work and work in progress now come before patterns in finished work; the first three are the ones that matter most',
@@ -144,8 +145,8 @@ export const RELEASE = {
 export interface ReleaseInfo {
   version: string
   notes: string[]
-  /** The local package steerloom.app serves for this release. */
-  package?: { sha256: string; bytes: number }
+  /** The release's local package: where it is, and its size and SHA-256. */
+  package?: { url: string; sha256: string; bytes: number }
 }
 
 /** Compares YYYY.MM.DD[.n] versions; positive when a is newer. */
@@ -187,12 +188,19 @@ export function readRelease(value: unknown): ReleaseInfo | null {
 
 function readPackage(value: unknown): Pick<ReleaseInfo, 'package'> {
   if (!value || typeof value !== 'object') return {}
-  const { sha256, bytes } = value as { sha256?: unknown; bytes?: unknown }
-  return typeof sha256 === 'string' &&
+  const { url, sha256, bytes } = value as {
+    url?: unknown
+    sha256?: unknown
+    bytes?: unknown
+  }
+  return typeof url === 'string' &&
+    /^https?:\/\/[^\s"'<>]+$/.test(url) &&
+    url.length < 300 &&
+    typeof sha256 === 'string' &&
     /^[0-9a-f]{64}$/.test(sha256) &&
     typeof bytes === 'number' &&
     Number.isInteger(bytes) &&
     bytes > 0
-    ? { package: { sha256, bytes } }
+    ? { package: { url, sha256, bytes } }
     : {}
 }

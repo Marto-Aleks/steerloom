@@ -33,7 +33,9 @@ function loadDenylist() {
         .join('|'),
       'i',
     )
-  if (process.env.RENDER)
+  // Render builds the package steerloom.app serves; the release workflow
+  // builds the one GitHub publishes. Neither may skip the check.
+  if (process.env.RENDER || process.env.STEERLOOM_PUBLISH_PACKAGE)
     throw new Error(
       'STEERLOOM_PACKAGE_DENYLIST is required to build the public local package.',
     )

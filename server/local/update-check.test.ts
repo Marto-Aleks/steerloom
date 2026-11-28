@@ -29,21 +29,23 @@ function fakeSite(answer: () => unknown) {
   return { asked, request }
 }
 
-it('offers an update only when the site has a newer version, asking with nothing attached', async () => {
+const RELEASES = 'https://github.example/steerloom/releases'
+
+it('offers an update only when the latest release is newer, asking with nothing attached', async () => {
   const site = fakeSite(() => ({ version: '2026.11.2', notes: ['New'] }))
   const updates = updateChecker({
     current: '2026.10.27',
-    origin: 'https://steerloom.example',
+    releases: RELEASES,
     request: site.request,
   })
   await updates.check()
-  expect(site.asked).toEqual(['https://steerloom.example/api/hosted/version'])
+  expect(site.asked).toEqual([`${RELEASES}/latest/download/latest.json`])
   expect(await updates.state()).toEqual({
     current: '2026.10.27',
     available: true,
     latest: '2026.11.2',
     notes: ['New'],
-    updateUrl: 'https://steerloom.example/?hosted=1&page=local',
+    updateUrl: `${RELEASES}/latest`,
   })
   const same = updateChecker({
     current: '2026.11.2',
@@ -75,27 +77,54 @@ it('stays quiet offline and checks again when the connection is back, at most on
   expect(site.asked).toHaveLength(2)
 })
 
-it('fetches the update command from the site and refuses odd answers', async () => {
-  const answers: unknown[] = [
-    {
-      command: 'curl -fsSL "https://x/install.sh?t=1&u=1" | sh',
-      windowsCommand: 'irm x | iex',
+it('gives the package only from its own releases, with its size and SHA-256', async () => {
+  const sha256 = 'a'.repeat(64)
+  const answer = (url: string) => ({
+    version: '2026.12.1',
+    package: { url, sha256, bytes: 1000 },
+  })
+  let release: unknown = answer(
+    `${RELEASES}/download/v2026.12.1/steerloom-local.tar.gz`,
+  )
+  const updates = updateChecker({
+    current: '2026.11.2',
+    releases: RELEASES,
+    request: fakeSite(() => release).request,
+  })
+  expect(await updates.latestPackage()).toEqual({
+    version: '2026.12.1',
+    url: `${RELEASES}/download/v2026.12.1/steerloom-local.tar.gz`,
+    sha256,
+    bytes: 1000,
+  })
+  // A package anywhere else is not offered.
+  release = answer('https://evil.example/steerloom-local.tar.gz')
+  expect(await updates.latestPackage()).toBeNull()
+  // Nor one with a malformed checksum.
+  release = {
+    ...answer(`${RELEASES}/download/v2026.12.1/x.tar.gz`),
+    package: {
+      url: `${RELEASES}/download/v2026.12.1/x.tar.gz`,
+      sha256: 'nope',
+      bytes: 1,
     },
-    { command: 'x'.repeat(500), windowsCommand: 'y' },
-    new Error('offline'),
-  ]
-  const site = fakeSite(() => answers.shift())
+  }
+  expect(await updates.latestPackage()).toBeNull()
+})
+
+it('gives the install command for its releases without asking anyone', async () => {
+  const site = fakeSite(() => new Error('offline'))
   const updates = updateChecker({
     current: '2026.10.27',
+    releases: RELEASES,
     request: site.request,
   })
-  expect(await updates.command()).toEqual({
-    command: 'curl -fsSL "https://x/install.sh?t=1&u=1" | sh',
-    windowsCommand: 'irm x | iex',
-  })
-  expect(await updates.command()).toBeNull()
-  expect(await updates.command()).toBeNull()
-  expect(
-    site.asked.every((url) => url.endsWith('/api/hosted/update-command')),
-  ).toBe(true)
+  const command = await updates.command()
+  expect(command.command).toContain(
+    `"${RELEASES}/latest/download/install.sh" | sh`,
+  )
+  expect(command.windowsCommand).toBe(
+    `irm "${RELEASES}/latest/download/install.ps1" | iex`,
+  )
+  expect(site.asked).toEqual([])
 })

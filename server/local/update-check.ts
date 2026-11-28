@@ -1,14 +1,20 @@
 import { EnvHttpProxyAgent, fetch } from 'undici'
 import { compareVersions, readRelease, type ReleaseInfo } from '../http/release'
+import {
+  installCommands,
+  latestAsset,
+  RELEASES_URL,
+} from '../../src/lib/workspace/install-commands'
 import type { PackageInfo } from './app-update'
 
 /*
- * Asks steerloom.app whether a newer version exists. The request carries
- * nothing about the person, their boards or this computer: no account, no
- * identifier, no version number. The answer is compared here. Offline, or on
- * a network that blocks steerloom.app, nothing is shown and nothing fails.
- * The server asks every hour; the app also asks on each page load, which is
- * allowed through at most once a minute.
+ * Asks Steerloom's GitHub releases whether a newer version exists, by reading
+ * the latest release's latest.json. The request carries nothing about the
+ * person, their boards or this computer: no account, no identifier, no
+ * version number. The answer is compared here. Offline, or on a network that
+ * blocks GitHub, nothing is shown and nothing fails. The server asks every
+ * hour; the app also asks on each page load, which is allowed through at
+ * most once a minute.
  */
 export interface UpdateCommand {
   command: string
@@ -20,7 +26,7 @@ export interface UpdateState {
   available: boolean
   latest?: string
   notes?: string[]
-  /** Where the update command is, on steerloom.app. */
+  /** The releases page, for anyone who wants to look for themselves. */
   updateUrl: string
 }
 
@@ -29,7 +35,7 @@ const MIN_GAP = 60 * 1000
 
 export function updateChecker({
   current,
-  origin = 'https://steerloom.app',
+  releases = RELEASES_URL,
   request = (url: string) =>
     fetch(url, {
       dispatcher: new EnvHttpProxyAgent(),
@@ -39,7 +45,8 @@ export function updateChecker({
   now = Date.now,
 }: {
   current: string
-  origin?: string
+  /** The releases address; a test site on this computer in tests. */
+  releases?: string
   request?: (url: string) => Promise<{ ok: boolean; json(): Promise<unknown> }>
   now?: () => number
 }) {
@@ -50,7 +57,7 @@ export function updateChecker({
     (running ??= (async () => {
       checkedAt = now()
       try {
-        const response = await request(`${origin}/api/hosted/version`)
+        const response = await request(latestAsset('latest.json', releases))
         if (response.ok) latest = readRelease(await response.json()) ?? latest
       } catch {
         // Offline or blocked: try again later.
@@ -70,38 +77,25 @@ export function updateChecker({
         ...(available && latest
           ? { latest: latest.version, notes: latest.notes }
           : {}),
-        updateUrl: `${origin}/?hosted=1&page=local`,
+        updateUrl: `${releases}/latest`,
       }
     },
     /**
      * The newer release with its package, checked again now, so "Update now"
-     * downloads what steerloom.app serves at this moment. Null when this copy
-     * is current or the site gives no package details.
+     * downloads the release that is current at this moment. Null when this
+     * copy is current, or when the release names a package anywhere but its
+     * own releases.
      */
     async latestPackage(): Promise<PackageInfo | null> {
       await check()
       if (!latest?.package || compareVersions(latest.version, current) <= 0)
         return null
+      if (!latest.package.url.startsWith(`${releases}/download/`)) return null
       return { version: latest.version, ...latest.package }
     },
-    /**
-     * The command that updates this copy, fetched fresh from steerloom.app
-     * (the link in it lasts 30 minutes). Nothing about this copy is sent.
-     */
-    async command(): Promise<UpdateCommand | null> {
-      try {
-        const response = await request(`${origin}/api/hosted/update-command`)
-        if (!response.ok) return null
-        const value = (await response.json()) as Partial<UpdateCommand>
-        return typeof value.command === 'string' &&
-          typeof value.windowsCommand === 'string' &&
-          value.command.length < 400 &&
-          value.windowsCommand.length < 400
-          ? { command: value.command, windowsCommand: value.windowsCommand }
-          : null
-      } catch {
-        return null
-      }
+    /** The command that installs or updates this copy; it never expires. */
+    async command(): Promise<UpdateCommand> {
+      return installCommands(releases)
     },
     /** Checks now and every hour while the app runs. */
     start() {

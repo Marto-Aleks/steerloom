@@ -4,11 +4,11 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
   within,
 } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { LocalSetupPage } from './LocalExperience'
+import { installCommands } from '../../lib/workspace/install-commands'
 import DesignPreview from './DesignPreview'
 
 afterEach(() => {
@@ -112,29 +112,18 @@ it('allows seeking inside the player and pauses at the selected step', () => {
   ).toHaveTextContent('Install Node.js and download')
 })
 
+const GITHUB = installCommands()
+
 function stubInstallCommand(userAgent: string) {
   const writeText = vi.fn().mockResolvedValue(undefined)
   vi.stubGlobal('navigator', { userAgent, clipboard: { writeText } })
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          command:
-            'curl -fsSL "https://x.example/api/hosted/install.sh?t=1" | sh',
-          windowsCommand:
-            'irm "https://x.example/api/hosted/install.ps1?t=1" | iex',
-          expiresAt: '2026-10-21T12:00:00.000Z',
-        }),
-        { status: 200 },
-      ),
-    ),
-  )
-  return writeText
+  const fetchMock = vi.fn()
+  vi.stubGlobal('fetch', fetchMock)
+  return { writeText, fetchMock }
 }
 
 it('offers the PowerShell command first on Windows and the shell command on macOS', async () => {
-  const writeText = stubInstallCommand(
+  const { writeText, fetchMock } = stubInstallCommand(
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
   )
   render(<LocalSetupPage productionHosted onBack={() => {}} />)
@@ -146,25 +135,15 @@ it('offers the PowerShell command first on Windows and the shell command on macO
   expect(
     screen.getByText(/open Steerloom from the Start menu or your desktop/),
   ).toBeInTheDocument()
-  await waitFor(() =>
-    expect(
-      screen.getByText(
-        'irm "https://x.example/api/hosted/install.ps1?t=1" | iex',
-      ),
-    ).toBeInTheDocument(),
-  )
+  // The command is fixed: shown at once, with nothing to fetch.
+  expect(screen.getByText(GITHUB.windowsCommand)).toBeInTheDocument()
+  expect(fetchMock).not.toHaveBeenCalled()
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
   })
-  expect(writeText).toHaveBeenCalledWith(
-    'irm "https://x.example/api/hosted/install.ps1?t=1" | iex',
-  )
+  expect(writeText).toHaveBeenCalledWith(GITHUB.windowsCommand)
   fireEvent.click(toggle.getByRole('button', { name: 'macOS / Linux' }))
-  expect(
-    screen.getByText(
-      'curl -fsSL "https://x.example/api/hosted/install.sh?t=1" | sh',
-    ),
-  ).toBeInTheDocument()
+  expect(screen.getByText(GITHUB.command)).toBeInTheDocument()
   expect(
     screen.getByText(/open Steerloom from Launchpad or Spotlight/),
   ).toBeInTheDocument()
@@ -185,26 +164,25 @@ it('defaults the one-command install to macOS / Linux outside Windows', () => {
   expect(screen.getByText(/Open Terminal/)).toBeInTheDocument()
 })
 
-it('links the signed-in download from the local setup page', () => {
+it('links the package download on GitHub from the local setup page', () => {
   render(<LocalSetupPage productionHosted onBack={() => {}} />)
   expect(
     screen.getByRole('link', { name: 'Download steerloom-local.tar.gz' }),
-  ).toHaveAttribute('href', '/api/hosted/download/local')
+  ).toHaveAttribute(
+    'href',
+    'https://github.com/Marto-Aleks/steerloom/releases/latest/download/steerloom-local.tar.gz',
+  )
 })
 
-it('fetches the install command without an account and offers an optional email', async () => {
+it('shows the install command without an account and offers an optional email', async () => {
   const fetchMock = vi.fn<
     (url: string, init?: RequestInit) => Promise<Response>
   >((url) =>
     Promise.resolve(
-      new Response(
-        JSON.stringify(
-          url.endsWith('/install-command')
-            ? { command: 'curl example | sh', windowsCommand: 'irm example' }
-            : { ok: true },
-        ),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
+      new Response(JSON.stringify(url ? { ok: true } : {}), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
     ),
   )
   vi.stubGlobal('fetch', fetchMock)
@@ -215,7 +193,7 @@ it('fetches the install command without an account and offers an optional email'
       onBack={() => {}}
     />,
   )
-  expect(await screen.findByText('curl example | sh')).toBeInTheDocument()
+  expect(await screen.findByText(GITHUB.command)).toBeInTheDocument()
   expect(screen.getAllByText('Back to Steerloom').length).toBeGreaterThan(0)
   expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute(
     'href',

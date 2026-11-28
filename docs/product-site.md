@@ -80,12 +80,16 @@ installation (`127.0.0.1`) never shows the landing page.
 The local setup page uses the same light theme as the rest of the app (it
 follows the theme toggle). Its main section is a one-command install with a
 macOS / Linux | Windows 10 / 11 toggle (Windows is preselected when the browser reports
-Windows): the page asks `/api/hosted/download/install-command` (no account) for
-short-lived commands, `curl -fsSL ".../api/hosted/install.sh?t=…" | sh` and
-`irm ".../api/hosted/install.ps1?t=…" | iex` (PowerShell 5.1 and 7). The
-token is a stateless HMAC valid for 30 minutes (`server/hosted/install-command.ts`)
-and also authorises `/api/hosted/download/local?t=…`. No account is needed:
-the command and the plain download are limited to 30 an hour per address, and
+Windows): the commands are fixed and come from the GitHub releases of the
+public repository (`src/lib/workspace/install-commands.ts`):
+`curl -fsSL ".../releases/latest/download/install.sh" | sh` and
+`irm ".../releases/latest/download/install.ps1" | iex` (PowerShell 5.1 and 7).
+Each release (`.github/workflows/release-local.yml`, on a raised
+`RELEASE.version`) carries the package, both installers, which name that
+release's package and SHA-256, and `latest.json`. Commands from before the
+move, with a `?t=` link to steerloom.app, are answered with "expired". No
+account is needed: the plain download on steerloom.app is limited to 30 an
+hour per address, and
 the page offers an optional "Keep me posted" email, sent as feedback. The script installs Node.js 22 into
 `~/steerloom/node` when needed (checksum-verified), unpacks the package, runs
 `npm ci`, writes `~/steerloom/start-steerloom` and starts the app. The

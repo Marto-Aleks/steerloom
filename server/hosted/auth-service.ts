@@ -14,15 +14,13 @@ import {
 import { sendReturnPage } from './return-page'
 import {
   EXPIRED_POWERSHELL_SCRIPT,
-  installLinks,
-  installPowerShellScript,
-  installScript,
-  unixInstallCommand,
+  EXPIRED_SHELL_SCRIPT,
 } from './install-command'
 import { appendCookie, readSecretCookie } from '../http/cookies'
 import { attemptLimiter } from '../http/rate-limit'
 import { publicMessage } from '../http/public-error'
 import { RELEASE } from '../http/release'
+import { installCommands } from '../../src/lib/workspace/install-commands'
 import {
   clientAddress,
   limitKey,
@@ -184,7 +182,6 @@ export function createHostedAuthServices(
   const WORKSPACES_PER_ACCOUNT = 10
   const NEW_WORKSPACES_AN_HOUR = 5
   const workspaceAttempts = attemptLimiter({ windowMs: 60 * 60_000 })
-  const installs = installLinks()
   // Installed copies asking for an update command: a few per address an hour.
   const updateAttempts = attemptLimiter({
     windowMs: 60 * 60_000,
@@ -196,38 +193,10 @@ export function createHostedAuthServices(
     windowMs: 60 * 60_000,
     capacity: LIMITER_KEYS,
   })
-  const linkAttempts = attemptLimiter({
-    windowMs: 60 * 60_000,
-    capacity: LIMITER_KEYS,
-  })
-  // Install links already counted as an install or update. Links last 30
-  // minutes, so the oldest can go when the set is full.
-  const countedLinks = new Set<string>()
-  const firstUse = (link: string) => {
-    if (countedLinks.has(link)) return false
-    if (countedLinks.size >= 5000)
-      countedLinks.delete(countedLinks.values().next().value!)
-    countedLinks.add(link)
-    return true
-  }
-  const archivePath = resolve('dist', 'downloads', 'steerloom-local.tar.gz')
-  // The package's size and SHA-256, published with the version so an
-  // installed copy can check the download it makes for "Update now". The
-  // package only changes with a deploy, so it is read once.
-  let archiveInfo: Promise<{ sha256: string; bytes: number } | null> | null =
-    null
-  const packageInfo = () =>
-    (archiveInfo ??= readFile(archivePath)
-      .then((archive) => ({
-        sha256: createHash('sha256').update(archive).digest('hex'),
-        bytes: archive.length,
-      }))
-      .catch(() => {
-        archiveInfo = null
-        return null
-      }))
   const sendArchive = async (response: ServerResponse) => {
-    const archive = await readFile(archivePath).catch(() => null)
+    const archive = await readFile(
+      resolve('dist', 'downloads', 'steerloom-local.tar.gz'),
+    ).catch(() => null)
     if (!archive) {
       json(response, 503, { error: 'Local package is unavailable.' })
       return
@@ -561,106 +530,49 @@ export function createHostedAuthServices(
         }
         return
       }
-      // One-command install: a short-lived signed link stands in for the
-      // session cookie, which a terminal does not have.
+      // Install commands from before the local app moved to GitHub
+      // releases carried a 30-minute steerloom.app link. Those links are no
+      // longer issued: an old command says so instead of failing silently.
       if (
         (url.pathname === '/api/hosted/install.sh' ||
-          url.pathname === '/api/hosted/install.ps1' ||
-          (url.pathname === '/api/hosted/download/local' &&
-            url.searchParams.has('t'))) &&
+          url.pathname === '/api/hosted/install.ps1') &&
         request.method === 'GET'
       ) {
-        const linkToken = url.searchParams.get('t')
-        // A link is no pass around the hourly limit: one install is two
-        // requests, so this leaves room for a whole team behind one address.
-        if (!linkAttempts.hit(addressOf(request), 120)) {
-          json(response, 429, {
-            error: 'Too many downloads from here. Try again in an hour.',
-          })
-          return
-        }
-        // One install = one script fetch (the package download follows it);
-        // the command from an installed copy counts as an update. A link
-        // fetched again is the same install, counted once.
-        // "Update now" in an installed copy downloads the package itself,
-        // with u=1: that download is the update.
-        const updateDownload =
-          url.pathname.endsWith('/download/local') &&
-          url.searchParams.get('u') === '1'
-        if (
-          installs.valid(linkToken) &&
-          (!url.pathname.endsWith('/download/local') || updateDownload) &&
-          firstUse(linkToken!)
-        )
-          usage?.count(
-            url.searchParams.get('u') === '1'
-              ? 'update_started'
-              : 'install_started',
-          )
+        response.setHeader('Cache-Control', 'no-store')
         if (url.pathname.endsWith('/install.sh')) {
           response.setHeader(
             'Content-Type',
             'text/x-shellscript; charset=utf-8',
           )
-          response.setHeader('Cache-Control', 'no-store')
-          response.end(
-            installs.valid(linkToken) && config
-              ? installScript(
-                  `${config.origin}/api/hosted/download/local?t=${linkToken}`,
-                )
-              : "#!/bin/sh\necho 'This Steerloom install command has expired. Copy a fresh one from the Steerloom page.' >&2\nexit 1\n",
-          )
-          return
-        }
-        if (url.pathname.endsWith('/install.ps1')) {
+          response.end(EXPIRED_SHELL_SCRIPT)
+        } else {
           response.setHeader('Content-Type', 'text/plain; charset=utf-8')
-          response.setHeader('Cache-Control', 'no-store')
-          response.end(
-            installs.valid(linkToken) && config
-              ? installPowerShellScript(
-                  `${config.origin}/api/hosted/download/local?t=${linkToken}`,
-                )
-              : EXPIRED_POWERSHELL_SCRIPT,
-          )
-          return
+          response.end(EXPIRED_POWERSHELL_SCRIPT)
         }
-        if (!installs.valid(linkToken)) {
-          json(response, 403, {
-            error: 'This download link has expired. Copy a fresh command.',
-          })
-          return
-        }
-        await sendArchive(response)
         return
       }
       // The current release, for installed copies deciding whether to offer
       // an update. Public and anonymous: the request carries nothing.
       if (url.pathname === '/api/hosted/version' && request.method === 'GET') {
         response.setHeader('Cache-Control', 'public, max-age=300')
-        const archive = await packageInfo()
-        json(response, 200, {
-          ...RELEASE,
-          ...(archive ? { package: archive } : {}),
-        })
+        json(response, 200, RELEASE)
         return
       }
-      // The command that updates an installed copy, shown in the app's
-      // update sheet. No account needed: the person already has Steerloom.
+      // The command that updates an installed copy, for copies from before
+      // the local app moved to GitHub releases: the GitHub command. It has
+      // no steerloom.app link in it, so their old "Update now", which ran
+      // the installer through a shell, cannot start; their update sheet
+      // shows this command to paste instead.
       if (
         url.pathname === '/api/hosted/update-command' &&
         request.method === 'GET'
       ) {
-        if (!config || !updateAttempts.hit(addressOf(request), 30)) {
+        if (!updateAttempts.hit(addressOf(request), 30)) {
           json(response, 429, { error: 'Try again in a little while.' })
           return
         }
-        const link = installs.issue()
         response.setHeader('Cache-Control', 'no-store')
-        json(response, 200, {
-          command: unixInstallCommand(config.origin, link.token, true),
-          windowsCommand: `irm "${config.origin}/api/hosted/install.ps1?t=${link.token}&u=1" | iex`,
-          expiresAt: new Date(link.expiresAt).toISOString(),
-        })
+        json(response, 200, installCommands())
         return
       }
       // Steps the browser reports (landing, demo, film, briefing, and the
@@ -731,8 +643,8 @@ export function createHostedAuthServices(
         json(response, 200, { ok: true })
         return
       }
-      // The local version, without an account: the install command (a
-      // 30-minute link) and the package for step-by-step installs.
+      // The local version, without an account: the install command and the
+      // package for step-by-step installs.
       if (
         (url.pathname === '/api/hosted/download/install-command' ||
           url.pathname === '/api/hosted/download/local') &&
@@ -748,13 +660,9 @@ export function createHostedAuthServices(
           await sendArchive(response)
           return
         }
-        const link = installs.issue()
+        // The install command shown on the local page: GitHub releases.
         response.setHeader('Cache-Control', 'no-store')
-        json(response, 200, {
-          command: unixInstallCommand(config.origin, link.token),
-          windowsCommand: `irm "${config.origin}/api/hosted/install.ps1?t=${link.token}" | iex`,
-          expiresAt: new Date(link.expiresAt).toISOString(),
-        })
+        json(response, 200, installCommands())
         return
       }
       const callbackKey = workspaceServices?.callbackSessionId(request, url)
