@@ -30,7 +30,7 @@ import { SECURITY_HEADERS, staticFiles } from './static'
 import { systemProxySettings } from './system-proxy'
 import { trustSystemCertificates } from './system-certificates'
 import { updateChecker } from './update-check'
-import { selfUpdater } from './self-update'
+import { selfUpdateEnabled, selfUpdater } from './self-update'
 import { RELEASE } from '../http/release'
 import { keepServing } from '../http/keep-serving'
 
@@ -150,6 +150,8 @@ const installed =
   ['start-steerloom', 'start-steerloom.cmd'].some((launcher) =>
     existsSync(resolve(here, '..', launcher)),
   )
+// Off unless STEERLOOM_SELF_UPDATE=on: the app shows the command to paste.
+const selfUpdateOn = selfUpdateEnabled(env.STEERLOOM_SELF_UPDATE)
 const selfUpdate = selfUpdater({
   appDir: here,
   dataDir,
@@ -224,6 +226,13 @@ const server = createServer(
         )
         return
       }
+      if (!selfUpdateOn) {
+        response.statusCode = 409
+        response.end(
+          '{"error":"Updating from the app is turned off on this computer. Paste the update command instead."}',
+        )
+        return
+      }
       void updates.command().then((command) => {
         const result = command ? selfUpdate.start(command) : null
         if (result?.started) {
@@ -251,7 +260,11 @@ const server = createServer(
         .then((state) => {
           response.setHeader('Content-Type', 'application/json')
           response.setHeader('Cache-Control', 'no-store')
-          response.end(JSON.stringify(state))
+          // Whether "Update now" can run here; otherwise the app offers
+          // only the command to paste.
+          response.end(
+            JSON.stringify({ ...state, selfUpdate: installed && selfUpdateOn }),
+          )
         })
       return
     }

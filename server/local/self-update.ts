@@ -34,6 +34,16 @@ const KEEP_BACKUPS = 3
 /** A second click while an update runs starts nothing new. */
 const RUNNING_FOR = 10 * 60 * 1000
 
+/**
+ * "Update now" is off unless STEERLOOM_SELF_UPDATE=on: the app shows only the
+ * command to paste. On company computers, a server that starts a shell to
+ * download and run the installer can look like an intrusion to security
+ * tools, even though it is the same installer.
+ */
+export function selfUpdateEnabled(value: string | undefined): boolean {
+  return /^\s*(?:on|1|true|yes)\s*$/i.test(value ?? '')
+}
+
 export type UpdateStart =
   | { started: true; backup: string }
   | { started: false; reason: 'link' | 'backup' | 'start' }

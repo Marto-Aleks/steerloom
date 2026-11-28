@@ -7,8 +7,9 @@
  * when a change is worth installing, and say what is new in plain words.
  */
 export const RELEASE = {
-  version: '2026.11.28',
+  version: '2026.11.28.2',
   notes: [
+    'Installed app: “Update available” now shows the command to paste into Terminal or PowerShell, and “Update now” is off. An app that starts its own installer can set off a security alert on company computers. STEERLOOM_SELF_UPDATE=on in .env.local brings the button back',
     'Flow briefing: the signals under “Needs a decision today” come most important first, board and code together. Blocked work and work in progress now come before patterns in finished work; the first three are the ones that matter most',
     'Flow briefing on Jira: a new signal, “N active items are blocked”, for work in progress that is flagged in Jira or linked as blocked by an item that is still open, with what each one waits on',
     'Steerloom AI can say whether the forecast has been right on your board: the same forecast made again at earlier dates and checked against what happened next',

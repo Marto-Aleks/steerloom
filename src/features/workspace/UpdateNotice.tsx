@@ -12,7 +12,9 @@ import { GlassButton, GlassModal } from '../../components/ui'
  * "Update now" asks the local server to run the installer itself
  * (server/local/self-update.ts). Steerloom closes for a moment and reopens
  * in its own window, signed in. The pasted command stays one click away, and is
- * what the sheet falls back to when the update cannot start or finish.
+ * what the sheet falls back to when the update cannot start or finish. Where
+ * "Update now" cannot run (STEERLOOM_SELF_UPDATE=off), the command is all the
+ * sheet offers.
  */
 export interface LocalUpdate {
   current: string
@@ -20,6 +22,12 @@ export interface LocalUpdate {
   latest?: string
   notes?: string[]
   updateUrl: string
+  /**
+   * False when "Update now" cannot run on this computer: a copy not set up by
+   * the installer, or STEERLOOM_SELF_UPDATE=off. The sheet then offers only
+   * the command. Older servers do not send it; they can.
+   */
+  selfUpdate?: boolean
 }
 
 interface UpdateCommand {
@@ -185,6 +193,7 @@ export function UpdateSheet({
   onClose: () => void
 }) {
   const failed = phase === 'failed'
+  const oneClick = update.selfUpdate !== false
   return (
     <GlassModal
       open
@@ -242,13 +251,17 @@ export function UpdateSheet({
           <UpdateByCommand
             key={phase}
             updateUrl={update.updateUrl}
-            open={failed}
+            open={failed || !oneClick}
+            summary={
+              oneClick ? 'Or paste a command instead' : 'Update with a command'
+            }
           />
         )}
         {phase === 'ready' && (
           <p className="metadata-copy">
-            Your boards, dashboards and settings are kept, and a copy is saved
-            first.
+            {oneClick
+              ? 'Your boards, dashboards and settings are kept, and a copy is saved first.'
+              : 'Your boards, dashboards and settings are kept.'}
           </p>
         )}
         {phase !== 'updating' && (
@@ -258,9 +271,11 @@ export function UpdateSheet({
                 <GlassButton variant="quiet" onClick={onLater}>
                   Later
                 </GlassButton>
-                <GlassButton variant="primary" onClick={onUpdate}>
-                  Update now
-                </GlassButton>
+                {oneClick && (
+                  <GlassButton variant="primary" onClick={onUpdate}>
+                    Update now
+                  </GlassButton>
+                )}
               </>
             )}
             {phase !== 'ready' && (
@@ -282,9 +297,11 @@ export function UpdateSheet({
 function UpdateByCommand({
   updateUrl,
   open: startOpen,
+  summary,
 }: {
   updateUrl: string
   open: boolean
+  summary: string
 }) {
   const [open, setOpen] = useState(startOpen)
   const [command, setCommand] = useState<UpdateCommand | null | 'failed'>(null)
@@ -313,7 +330,7 @@ function UpdateByCommand({
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>Or paste a command instead</summary>
+      <summary>{summary}</summary>
       {command === 'failed' ? (
         <p className="body-copy">
           Steerloom could not fetch the update command right now. You can copy

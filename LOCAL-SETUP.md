@@ -60,6 +60,15 @@ On managed computers, a company proxy, antivirus or download policy can block
 nodejs.org or the Steerloom download. If the command stops with an error, ask
 IT to allow those sites or use the steps below.
 
+**Updates.** When a new version is out, Steerloom shows **Update available**
+with the update command: paste it into Terminal or PowerShell, as you did to
+install. Steerloom can also start the installer itself (**Update now**), but
+that is off unless you add `STEERLOOM_SELF_UPDATE=on` to `.env.local` in the
+`steerloom-local` folder: the Steerloom server then opens a shell that
+downloads and runs the installer, and security tools on company computers can
+read that as an intrusion and raise an alert, even though it is the same
+installer.
+
 ## Step by step (if you prefer)
 
 The download is the ready-to-run app: a small server (`server.mjs`) and the

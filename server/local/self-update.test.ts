@@ -11,7 +11,12 @@ import {
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { backUp, selfUpdater, updateProcess } from './self-update'
+import {
+  backUp,
+  selfUpdateEnabled,
+  selfUpdater,
+  updateProcess,
+} from './self-update'
 
 const LINK = `1800000000000.${'a'.repeat(43)}`
 const COMMAND = {
@@ -160,4 +165,11 @@ it('does not update when the link is missing or the installer cannot start', () 
     },
   })
   expect(failing.start(COMMAND)).toEqual({ started: false, reason: 'start' })
+})
+
+it('keeps "Update now" off unless STEERLOOM_SELF_UPDATE turns it on', () => {
+  for (const off of [undefined, '', 'off', 'OFF', '0', 'false', 'no', 'maybe'])
+    expect(selfUpdateEnabled(off), String(off)).toBe(false)
+  for (const on of ['on', 'ON', '1', 'true', 'yes', ' on '])
+    expect(selfUpdateEnabled(on), on).toBe(true)
 })

@@ -143,6 +143,23 @@ it('falls back to the pasted command when the update cannot start', async () => 
   expect(await screen.findByText(COMMAND.command)).toBeInTheDocument()
 })
 
+it('offers only the command where updating from the app is turned off', async () => {
+  const fetch = answer({ ...newer, selfUpdate: false })
+  vi.stubGlobal('fetch', fetch)
+  render(<UpdateNotice />)
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Update available/ }),
+  )
+  expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull()
+  expect(screen.getByText('Update with a command')).toBeInTheDocument()
+  expect(screen.getByRole('dialog')).not.toHaveTextContent('a copy is saved')
+  // The command is open and ready to copy, and the app never starts it.
+  expect(await screen.findByText(COMMAND.command)).toBeInTheDocument()
+  expect(
+    fetch.mock.calls.some(([url]) => String(url).includes('update-now')),
+  ).toBe(false)
+})
+
 it('hides for three days after Later, for that version only', async () => {
   vi.stubGlobal('fetch', answer(newer))
   render(<UpdateNotice />)
