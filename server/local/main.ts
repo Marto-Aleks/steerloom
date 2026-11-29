@@ -11,7 +11,6 @@
  * running, opens the window and exits.
  */
 import { createServer } from 'node:http'
-import { spawn } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
@@ -37,6 +36,7 @@ import { READY_MESSAGE, supervised } from './supervisor'
 import { EnvHttpProxyAgent, fetch } from 'undici'
 import { RELEASE } from '../http/release'
 import { keepServing } from '../http/keep-serving'
+import { openApp, showMessage } from './open-window'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // Company networks that inspect HTTPS: trust what the computer trusts.
@@ -321,59 +321,6 @@ const server = createServer(
   },
 )
 
-/** Opens Steerloom in an app window (Chrome or Edge) or the default browser. */
-export function openApp(target: string) {
-  const quiet = { stdio: 'ignore' as const, detached: true }
-  const tryRun = (command: string, args: string[]) => {
-    try {
-      const child = spawn(command, args, quiet)
-      child.on('error', () => {})
-      child.unref()
-      return true
-    } catch {
-      return false
-    }
-  }
-  if (process.platform === 'darwin') {
-    for (const app of ['Google Chrome', 'Microsoft Edge'])
-      if (existsSync(`/Applications/${app}.app`))
-        return tryRun('open', ['-na', app, '--args', `--app=${target}`])
-    return tryRun('open', [target])
-  }
-  if (process.platform === 'win32')
-    return (
-      tryRun('cmd', ['/c', 'start', '', 'msedge', `--app=${target}`]) ||
-      tryRun('cmd', ['/c', 'start', '', target])
-    )
-  return tryRun('xdg-open', [target])
-}
-
-/** A system dialog with the message, where the platform offers one. */
-export function notify(message: string) {
-  const run = (command: string, args: string[]) => {
-    try {
-      const child = spawn(command, args, { stdio: 'ignore', detached: true })
-      child.on('error', () => {})
-      child.unref()
-    } catch {
-      // No dialog on this system: the log has the message.
-    }
-  }
-  const text = message.replace(/["\\]/g, ' ')
-  if (process.platform === 'darwin')
-    run('osascript', [
-      '-e',
-      `display dialog "${text}" with title "Steerloom" buttons {"OK"} default button "OK" with icon caution`,
-    ])
-  else if (process.platform === 'win32')
-    run('powershell', [
-      '-NoProfile',
-      '-Command',
-      `Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show("${text}", "Steerloom")`,
-    ])
-  else run('notify-send', ['Steerloom', text])
-}
-
 async function alreadyRunning(): Promise<boolean> {
   try {
     const response = await fetch(`${url}healthz`, {
@@ -398,7 +345,7 @@ server.on('error', (error: NodeJS.ErrnoException) => {
     console.error(message)
     // Started from the app icon there is no terminal: say it on screen,
     // or the browser quietly shows whatever else answers on that port.
-    if (shouldOpen) notify(message)
+    if (shouldOpen) showMessage(message, dirname(here))
     process.exit(1)
   })
 })
