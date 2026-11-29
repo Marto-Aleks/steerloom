@@ -25,7 +25,9 @@ export default defineConfig({
         manualChunks: (id) =>
           /server\/local\/entry\.ts$/.test(id)
             ? undefined
-            : /server\/local\/(?:supervisor|app-update|tar)\.ts$/.test(id)
+            : /server\/(?:local\/(?:supervisor|app-update|tar|start-code|stop)|http\/local-env)\.ts$/.test(
+                  id,
+                )
               ? 'supervisor'
               : 'app',
         format: 'es',

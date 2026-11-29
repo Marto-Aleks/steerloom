@@ -33,8 +33,17 @@ afterEach(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()))
   rmSync(directory, { recursive: true, force: true })
 })
-const open = (token: string) =>
-  fetch(`${origin}/api/auth/start?token=${token}`, { redirect: 'manual' })
+/** What the sign-in page in the data folder sends: a form, from a file: page. */
+const open = (code: string, from = 'null') =>
+  fetch(`${origin}/api/auth/start`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Origin: from,
+    },
+    body: new URLSearchParams({ code }).toString(),
+    redirect: 'manual',
+  })
 const session = (cookie: string) =>
   fetch(`${origin}/api/auth/session`, { headers: { Cookie: cookie } }).then(
     (response) =>
@@ -48,8 +57,9 @@ const cookieOf = (response: Response) =>
 it('opens straight into a new workspace on the first start, with no password', async () => {
   await start()
   const first = await open(SECRET)
-  expect(first.status).toBe(302)
-  expect(first.headers.get('location')).toBe('/')
+  // It moves on to the app from the app's own address.
+  expect(first.status).toBe(200)
+  expect(await first.text()).toContain('content="0;url=/"')
   const cookie = cookieOf(first)
   expect(cookie).toBeTruthy()
   const signedIn = await session(cookie)
@@ -76,7 +86,7 @@ it('signs an existing single account in, and nobody without the secret', async (
   expect(signedIn.session?.user.username).toBe('sample.lead')
   for (const wrong of ['', 'b'.repeat(64), SECRET.slice(1)]) {
     const refused = await open(wrong)
-    expect(refused.status).toBe(302)
+    expect(refused.status).toBe(200)
     expect(refused.headers.get('set-cookie')).toBeNull()
   }
 })
@@ -101,4 +111,27 @@ it('does nothing on the development server, which has no start secret', async ()
   await start('')
   const response = await open('')
   expect(response.headers.get('set-cookie')).toBeNull()
+})
+
+it('never signs in with the code in an address, which command lines and history keep', async () => {
+  await start()
+  const inAddress = await fetch(`${origin}/api/auth/start?token=${SECRET}`, {
+    redirect: 'manual',
+  })
+  expect(inAddress.status).toBe(302)
+  expect(inAddress.headers.get('set-cookie')).toBeNull()
+})
+
+it('takes the code only as a form, from the sign-in page or the app itself', async () => {
+  await start()
+  // Another website cannot sign this computer in, even with the right code.
+  const elsewhere = await open(SECRET, 'https://evil.example.invalid')
+  expect(elsewhere.headers.get('set-cookie')).toBeNull()
+  const asJson = await fetch(`${origin}/api/auth/start`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'null' },
+    body: JSON.stringify({ code: SECRET }),
+  })
+  expect(asJson.headers.get('set-cookie')).toBeNull()
+  expect(cookieOf(await open(SECRET))).toBeTruthy()
 })

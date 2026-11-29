@@ -95,6 +95,52 @@ export function createWorkspaceServices(
     const session = token ? sessions.get(token) : undefined
     return session && session.expires > Date.now() ? session.userId : undefined
   }
+  /**
+   * Signs in with the start code from the sign-in page, then goes to the app.
+   * Only the code the launcher wrote is accepted, once; anything else lands on
+   * the app's sign-in page.
+   */
+  const startWithCode = async (
+    request: IncomingMessage,
+    response: ServerResponse,
+    host: string,
+  ) => {
+    const origin = request.headers.origin
+    const contentType = request.headers['content-type']?.split(';')[0]
+    let given = ''
+    if (
+      (!origin || origin === 'null' || origin === `http://${host}`) &&
+      contentType === 'application/x-www-form-urlencoded'
+    ) {
+      try {
+        given =
+          new URLSearchParams(await readText(request, 2048)).get('code') ?? ''
+      } catch {
+        given = ''
+      }
+    }
+    const expected = Buffer.from(start?.secret() ?? '')
+    const offered = Buffer.from(given)
+    if (
+      start &&
+      expected.length >= 32 &&
+      offered.length === expected.length &&
+      timingSafeEqual(offered, expected)
+    ) {
+      const id = getStore().startUser(start.owner)
+      if (id)
+        issueSession(id, response, readSecretCookie(request, sessionCookie))
+      start.used?.()
+    }
+    // A page that moves on to the app from the app's own address, so the
+    // new sign-in cookie goes with the first request.
+    response.statusCode = 200
+    response.setHeader('Content-Type', 'text/html; charset=utf-8')
+    response.setHeader('Cache-Control', 'no-store')
+    response.end(
+      '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/"><title>Steerloom</title>',
+    )
+  }
   const issueSession = (
     id: string,
     response: ServerResponse,
@@ -191,6 +237,18 @@ export function createWorkspaceServices(
     response.setHeader('Cache-Control', 'no-store')
     response.setHeader('X-Content-Type-Options', 'nosniff')
     const host = request.headers.host ?? ''
+    // Opening Steerloom from its icon signs in through a page in the
+    // person's own data folder (a file: page, so its origin is "null"),
+    // which posts the start code as a form. The code never travels in an
+    // address, so it stays out of command lines and browser history.
+    if (
+      request.url === '/api/auth/start' &&
+      request.method === 'POST' &&
+      localHost.test(host)
+    ) {
+      await startWithCode(request, response, host)
+      return
+    }
     if (
       !localHost.test(host) ||
       (request.headers.origin && request.headers.origin !== `http://${host}`)
@@ -271,23 +329,9 @@ export function createWorkspaceServices(
         await google.callback(request, response, url)
         return
       }
-      // The app icon opens this with the secret only this computer user can
-      // read, and lands signed in. Any other visit goes to the sign-in page.
+      // Earlier versions signed in with the code in this address. A code is
+      // only accepted from the sign-in page now (startWithCode).
       if (path === '/api/auth/start' && request.method === 'GET') {
-        const given = Buffer.from(url.searchParams.get('token') ?? '')
-        const expected = Buffer.from(start?.secret() ?? '')
-        if (
-          start &&
-          expected.length >= 32 &&
-          given.length === expected.length &&
-          timingSafeEqual(given, expected)
-        ) {
-          const id = getStore().startUser(start.owner)
-          if (id) issueSession(id, response, token)
-          // One use: the link was visible to other programs on this computer
-          // while the browser opened it.
-          start.used?.()
-        }
         response.statusCode = 302
         response.setHeader('Location', '/')
         response.end()
@@ -634,6 +678,22 @@ function string(value: unknown, maximum: number, trim = true): string {
     throw new Error('Complete the required fields.')
   return trim ? value.trim() : value
 }
+/** A small request body as text; larger ones are refused. */
+async function readText(
+  request: IncomingMessage,
+  limit: number,
+): Promise<string> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of request as AsyncIterable<Buffer | string>) {
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+    size += bytes.length
+    if (size > limit) throw new Error('Request is too large.')
+    chunks.push(bytes)
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
+
 async function readBody(
   request: IncomingMessage,
 ): Promise<Record<string, unknown>> {

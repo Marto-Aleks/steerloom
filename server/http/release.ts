@@ -7,8 +7,11 @@
  * when a change is worth installing, and say what is new in plain words.
  */
 export const RELEASE = {
-  version: '2026.11.29.2',
+  version: '2026.11.29.3',
   notes: [
+    'Opening Steerloom from its icon signs you in through a page in your own Steerloom folder: the sign-in code no longer appears in a web address or a command line, and it works once, for two minutes',
+    'Windows: stop-steerloom asks Steerloom to stop itself, without PowerShell',
+    'For company computers: LOCAL-SETUP.md shows how to download the installer, check its SHA-256 against the release page, and then run it. Every release lists the SHA-256 of each file',
     'Windows: the Steerloom icon starts Steerloom directly, with no script or command prompt in between. Install again with the command to get the new icons',
     'Windows: Steerloom opens its window by starting Edge or Chrome directly, without the command prompt',
     'When Steerloom cannot start, for example because its port is taken, it says why in the browser window instead of a system dialog',

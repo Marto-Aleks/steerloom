@@ -102,6 +102,9 @@ it('starts Steerloom on Windows from node.exe itself, with no script host or com
   expect(script).not.toMatch(
     /&\s*wscript|Run\s+"cmd \/c|TargetPath = .*wscript/i,
   )
+  // Stopping asks this copy to stop itself, with no PowerShell.
+  expect(script).toContain("' --stop')")
+  expect(script).not.toContain('powershell -NoProfile')
 })
 
 it.skipIf(!hasPwsh)('parses the PowerShell installer without errors', () => {

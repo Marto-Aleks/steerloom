@@ -23,7 +23,12 @@ import {
  */
 const LOOPBACK = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d{1,5})?\//
 /** Sign-in state: useless in a backup, and better not kept around. */
-const NOT_BACKED_UP = new Set(['start.key', 'sessions.json'])
+const NOT_BACKED_UP = new Set([
+  'start.key',
+  'start.html',
+  'stop.key',
+  'sessions.json',
+])
 const BACKUP_NAME = /^before-update-\d{8}T\d{6}$/
 const KEEP_BACKUPS = 3
 

@@ -345,11 +345,12 @@ function Install-Steerloom {
       '@echo off',
       ($q + $nodeExe + $q + ' ' + $launchArgs)
     )
+    # Stopping asks this copy of Steerloom to stop itself (--stop), with a
+    # code only this user can read: no process search, no PowerShell.
     $stop = Join-Path $dir 'stop-steerloom.cmd'
     Set-Content -LiteralPath $stop -Encoding Ascii -Value @(
       '@echo off',
-      ('powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter ' + [char]39 + 'Name = ' + [char]39 + [char]39 + 'node.exe' + [char]39 + [char]39 + [char]39 + ' | Where-Object { $_.CommandLine -like ' + [char]39 + '*steerloom-local\server.mjs*' + [char]39 + ' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"'),
-      'echo Steerloom stopped.'
+      ($q + $nodeExe + $q + ' ' + $q + $server + $q + ' --stop')
     )
 
     # Start menu and desktop shortcuts with the Steerloom icon.
@@ -377,7 +378,7 @@ function Install-Steerloom {
       Write-SteerloomStep 'Installed. Open Steerloom from the Start menu or your desktop.'
       return
     }
-    Start-Process -FilePath $nodeExe -ArgumentList $launchArgs -WorkingDirectory $app -WindowStyle Hidden
+    Start-Process -FilePath $nodeExe -ArgumentList $launchArgs -WorkingDirectory $app -WindowStyle Minimized
     Write-SteerloomStep 'Steerloom is opening at http://127.0.0.1:5173/'
     Write-Host 'Open it next time from the Start menu or your desktop. You can close this window.'
     Write-Host ('To stop Steerloom: ' + $stop)

@@ -11,17 +11,11 @@
  * running, opens the window and exits.
  */
 import { createServer } from 'node:http'
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-} from 'node:fs'
-import { randomBytes } from 'node:crypto'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { timingSafeEqual } from 'node:crypto'
 import { userInfo } from 'node:os'
 import { basename, dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createWorkspaceServices } from '../workspace/vite-plugin'
 import { createJiraHandler } from '../jira/vite-plugin'
 import { createAiHandler } from '../ai/vite-plugin'
@@ -36,7 +30,8 @@ import { READY_MESSAGE, supervised } from './supervisor'
 import { EnvHttpProxyAgent, fetch } from 'undici'
 import { RELEASE } from '../http/release'
 import { keepServing } from '../http/keep-serving'
-import { openApp, showMessage } from './open-window'
+import { openApp, showMessage, startPage } from './open-window'
+import { currentCode, issueCode, useCode } from './start-code'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // Company networks that inspect HTTPS: trust what the computer trusts.
@@ -72,23 +67,38 @@ type Handler = (
 ) => Promise<void>
 
 /*
- * The start link: a secret written where only this computer user can read
- * it. The app icon opens Steerloom with it and lands signed in, so one person
- * on their own laptop never sees a sign-in page. Other programs and other
- * computer users cannot read the file, so they still meet the sign-in page.
+ * The start link: a code written where only this computer user can read it
+ * (start-code.ts). Opening Steerloom from its icon writes a fresh code and
+ * lands signed in, so one person on their own laptop never sees a sign-in
+ * page. Other programs and other computer users cannot read the file, so they
+ * still meet the sign-in page. A code works once, for two minutes.
  */
 const dataDir =
   env.FLOWLENS_WORKSPACE_DIR || resolve(process.cwd(), '.flowlens')
-const secretFile = resolve(dataDir, 'start.key')
-const readSecret = () => {
+const startFile = resolve(dataDir, 'start.key')
+const startPageFile = resolve(dataDir, 'start.html')
+const stopFile = resolve(dataDir, 'stop.key')
+/**
+ * Opens Steerloom signed in: a fresh code in a sign-in page in the data
+ * folder, which only this computer user can read. The browser is given the
+ * page's file address, never the code.
+ */
+const openSignedIn = () => {
   try {
-    return readFileSync(secretFile, 'utf8').trim()
+    const code = issueCode(startFile)
+    writeFileSync(startPageFile, startPage(`${url}api/auth/start`, code), {
+      mode: 0o600,
+    })
+    if (openApp(pathToFileURL(startPageFile).href)) return
   } catch {
-    return ''
+    // No sign-in page: open the app's own sign-in.
   }
+  openApp(url)
 }
-const startUrl = (secret: string) =>
-  secret ? `${url}api/auth/start?token=${secret}` : url
+const endStart = () => {
+  useCode(startFile)
+  rmSync(startPageFile, { force: true })
+}
 const ownerName = (() => {
   try {
     return userInfo().username
@@ -96,18 +106,6 @@ const ownerName = (() => {
     return 'owner'
   }
 })()
-let secret = ''
-/** A fresh start secret, written where only this computer user can read it. */
-function renewSecret() {
-  secret = randomBytes(32).toString('hex')
-  try {
-    mkdirSync(dataDir, { recursive: true, mode: 0o700 })
-    writeFileSync(secretFile, secret, { mode: 0o600 })
-    chmodSync(secretFile, 0o600)
-  } catch {
-    secret = ''
-  }
-}
 
 const workspace = createWorkspaceServices(
   undefined,
@@ -115,9 +113,9 @@ const workspace = createWorkspaceServices(
   undefined,
   undefined,
   {
-    secret: () => secret,
-    // A used link stops working: the next start reads the new secret.
-    used: () => renewSecret(),
+    secret: () => currentCode(startFile),
+    // A used code stops working, and its page goes.
+    used: endStart,
     owner: { username: ownerName, workspaceName: 'My workspace' },
   },
 )
@@ -205,6 +203,33 @@ const server = createServer(
       response.statusCode = 403
       response.setHeader('Content-Type', 'application/json')
       response.end('{"error":"Not allowed."}')
+      return
+    }
+    // `server.mjs --stop` (the Windows stop shortcut) asks Steerloom to stop
+    // with a code only this computer user can read; it stops its supervisor
+    // too. No process has to be found and killed.
+    if (request.method === 'POST' && request.url === '/api/local/stop') {
+      const given = Buffer.from(
+        String(request.headers['x-steerloom-stop'] ?? ''),
+      )
+      const expected = Buffer.from(currentCode(stopFile))
+      response.setHeader('Content-Type', 'application/json')
+      if (
+        expected.length < 32 ||
+        given.length !== expected.length ||
+        !timingSafeEqual(given, expected)
+      ) {
+        response.statusCode = 403
+        response.end('{"error":"Not allowed."}')
+        return
+      }
+      useCode(stopFile)
+      response.end('{"stopping":true}')
+      console.info('Steerloom: stopping, as asked.')
+      setTimeout(() => {
+        server.close()
+        process.exit(0)
+      }, 200).unref()
       return
     }
     if (
@@ -338,7 +363,7 @@ server.on('error', (error: NodeJS.ErrnoException) => {
   void alreadyRunning().then((running) => {
     if (running) {
       console.info(`Steerloom is already running at ${url}`)
-      if (shouldOpen) openApp(startUrl(readSecret()))
+      if (shouldOpen) openSignedIn()
       process.exit(0)
     }
     const message = `Port ${port} is used by another program. Close it, or set STEERLOOM_PORT in .env.local (sign-in with Google or Atlassian expects ${port}).`
@@ -355,11 +380,11 @@ server.listen(port, '127.0.0.1', () => {
   // app. A failed start (the port in use) still stops, as above.
   keepServing()
   updates.start()
-  // A new secret for every start; written only once this server owns the port.
-  renewSecret()
+  // No code from an earlier run stays usable.
+  endStart()
   console.info(`Steerloom is running at ${url}`)
   if (underSupervisor) process.send?.(READY_MESSAGE)
-  if (shouldOpen) openApp(startUrl(secret))
+  if (shouldOpen) openSignedIn()
 })
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const)

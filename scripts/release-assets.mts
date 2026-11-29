@@ -49,8 +49,19 @@ await writeFile(
     2,
   )}\n`,
 )
+// Every file's SHA-256 on the release page, so a downloaded installer can be
+// checked before it runs (LOCAL-SETUP.md, "Company computers").
+const shaOf = async (name: string) =>
+  createHash('sha256')
+    .update(await readFile(join(out, name)))
+    .digest('hex')
+const sums = await Promise.all(
+  ['install.sh', 'install.ps1', 'steerloom-local.tar.gz'].map(
+    async (name) => `| \`${name}\` | \`${await shaOf(name)}\` |`,
+  ),
+)
 await writeFile(
   join(out, 'notes.md'),
-  `${notes.map((note) => `- ${note}`).join('\n')}\n\nSHA-256 of steerloom-local.tar.gz: \`${sha256}\`\n`,
+  `${notes.map((note) => `- ${note}`).join('\n')}\n\n| File | SHA-256 |\n| --- | --- |\n${sums.join('\n')}\n`,
 )
 process.stdout.write(`v${RELEASE.version}\n`)

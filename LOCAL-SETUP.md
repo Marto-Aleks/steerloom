@@ -7,6 +7,56 @@ in `.flowlens/` beside the application. Jira responses
 and imported board rows are used for reports and are not saved as workspace
 records. Only use company data if your organization's policy permits this setup.
 
+## Company computers: download, check, then run
+
+On a computer your company manages, use this way instead of the one-command
+install. The installer is a file you download, check and then run, rather
+than a download that runs at once.
+
+1. Open the latest release:
+   <https://github.com/Marto-Aleks/steerloom/releases/latest>. Note its
+   version (for example `v2026.11.29.3`). The table at the end of the release
+   notes lists the SHA-256 of every file in it.
+2. Download the installer from that release in your browser (it uses your
+   company's proxy): `install.sh` for macOS and Linux, `install.ps1` for
+   Windows.
+3. Check it before running it. Its SHA-256 must match the release page
+   exactly.
+
+   macOS and Linux, in Terminal:
+
+   ```sh
+   cd ~/Downloads
+   shasum -a 256 install.sh
+   ```
+
+   Windows, in PowerShell:
+
+   ```powershell
+   cd $HOME\Downloads
+   Get-FileHash .\install.ps1
+   ```
+
+4. Read it if you like: it is plain text. It installs only that release's
+   package, and checks that package's SHA-256 before unpacking it.
+5. Run it.
+
+   macOS and Linux:
+
+   ```sh
+   sh install.sh
+   ```
+
+   Windows (some companies block running downloaded scripts; ask IT, or use
+   [Step by step](#step-by-step-if-you-prefer) below):
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\install.ps1
+   ```
+
+To be told before anything runs, ask IT to try it on a managed computer
+first: install, open Steerloom, stop it, and check what their tools report.
+
 ## macOS and Linux: one command
 
 Copy the command from <https://steerloom.app/?hosted=1&page=local> (no account
@@ -30,9 +80,12 @@ needed, and you can close Terminal afterwards.
 
 Opening Steerloom from its app icon signs you in: the first start creates your
 workspace on this computer, with no username or password to choose. The icon
-uses a secret only your computer account can read, so other programs and other
-people on the computer still see a sign-in page. On a computer shared under one
-login, create separate accounts from the sign-in page instead.
+writes a one-time code into a small sign-in page in Steerloom's data folder,
+which only your computer account can read, and opens that page; the code never
+appears in a web address or a command line, and it expires after two minutes.
+Other programs and other people on the computer still see a sign-in page. On a
+computer shared under one login, create separate accounts from the sign-in
+page instead.
 
 Next time, open **Steerloom** from Launchpad or Spotlight on macOS (it is in
 `~/Applications`), or from your applications menu on Linux. It runs quietly in

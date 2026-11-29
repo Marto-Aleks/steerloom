@@ -132,3 +132,30 @@ export function showMessage(message: string, folder: string): boolean {
     return false
   }
 }
+
+/**
+ * The page the launcher opens to sign in: it posts the start code to
+ * Steerloom as a form, so the code is in this private file and the request
+ * body, never in the command line that opens the browser or in its history.
+ */
+export function startPage(action: string, code: string): string {
+  if (!/^http:\/\/127\.0\.0\.1:\d{1,5}\/api\/auth\/start$/.test(action))
+    throw new Error('Invalid start address.')
+  if (!/^[0-9a-f]{32,128}$/.test(code)) throw new Error('Invalid start code.')
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>Opening Steerloom…</title>
+</head>
+<body>
+<form method="post" action="${action}">
+<input type="hidden" name="code" value="${code}">
+<noscript><button type="submit">Open Steerloom</button></noscript>
+</form>
+<script>document.forms[0].submit()</script>
+</body>
+</html>
+`
+}
