@@ -17,17 +17,25 @@ import {
  * command does. The package must sit under those releases and have exactly
  * the size and SHA-256 the release's latest.json gives for it.
  *
- * Before anything is replaced, the person's data (.flowlens) and settings
- * (.env.local) are copied to a backups folder beside the app. The update
- * leaves both in place anyway; the copy is there in case it goes wrong.
+ * Before anything is replaced, the person's data (.flowlens) is copied to a
+ * backups folder beside the app, without the key that decrypts saved
+ * connections and without .env.local, which can hold keys in plain text: a
+ * backup that travels (a shared folder, a support upload) then carries no
+ * usable secret. The update leaves the data, the key and .env.local in place
+ * anyway; the copy is there in case it goes wrong.
  */
 const LOOPBACK = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d{1,5})?\//
 /** Sign-in state: useless in a backup, and better not kept around. */
+/**
+ * Left out of backups: sign-in state, which is useless in a backup, and the
+ * key that decrypts saved connections, so a backup alone reveals no token.
+ */
 const NOT_BACKED_UP = new Set([
   'start.key',
   'start.html',
   'stop.key',
   'sessions.json',
+  'credentials.key',
 ])
 const BACKUP_NAME = /^before-update-\d{8}T\d{6}$/
 const KEEP_BACKUPS = 3
@@ -66,8 +74,9 @@ function backupName(at: number): string {
 }
 
 /**
- * Copies the data folder and the settings file next to the app, and keeps
- * the three newest copies. Only folders this function named are removed.
+ * Copies the data folder next to the app, readable by this computer user
+ * only, and keeps the three newest copies. Only folders this function named
+ * are removed.
  */
 export function backUp({
   appDir,
@@ -86,8 +95,6 @@ export function backUp({
       recursive: true,
       filter: (source) => !NOT_BACKED_UP.has(basename(source)),
     })
-  const settings = resolve(appDir, '.env.local')
-  if (existsSync(settings)) cpSync(settings, resolve(target, '.env.local'))
   const older = readdirSync(root)
     .filter((name) => BACKUP_NAME.test(name))
     .sort()

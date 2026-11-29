@@ -375,6 +375,8 @@ export class GithubClient {
               Authorization: `Bearer ${this.config.token}`,
             },
             body: JSON.stringify({ query: document, variables }),
+            // A redirect could carry the token to another site.
+            redirect: 'error',
             dispatcher: this.dispatcher,
             signal: attemptSignal,
           }),

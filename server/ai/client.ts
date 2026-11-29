@@ -1,4 +1,5 @@
 import { Agent, fetch, ProxyAgent, type Dispatcher } from 'undici'
+import { requireSecureAddress } from '../http/secure-url'
 import { bypassesProxy } from '../http/no-proxy'
 import { AI_RESPONSE_BYTES, cappedJson } from '../http/capped-body'
 import type { AiReportContext } from '../../src/lib/ai/report-context'
@@ -181,6 +182,12 @@ export class AiClient {
   }
 
   constructor(private readonly config: AiServerConfig) {
+    // The key goes with every request: never over plain http to another
+    // computer, whatever was saved before this rule.
+    requireSecureAddress(
+      config.endpoint,
+      'Steerloom sends your AI key only over HTTPS. Change the AI endpoint to its https:// address (plain http is accepted only for a model on this computer).',
+    )
     const deployment =
       /\/deployments\/([^/?]+)/i.exec(config.endpoint)?.[1] ?? ''
     const reasoning = REASONING_MODEL.test(config.model || deployment)

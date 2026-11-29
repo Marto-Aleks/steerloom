@@ -231,3 +231,16 @@ describe('AzureDevOpsClient', () => {
     expect(identityName(42)).toBe('')
   })
 })
+
+describe('a connection saved with a plain http address', () => {
+  it('sends no token, whatever was saved before', () => {
+    expect(
+      () =>
+        new AzureDevOpsClient({
+          orgUrl: 'http://tfs.example.invalid:8080/tfs/Team',
+          project: 'Web App',
+          token: 'pat',
+        }),
+    ).toThrow('only over HTTPS')
+  })
+})

@@ -1,4 +1,5 @@
 import { isIP } from 'node:net'
+import { sendsSecretsSafely } from '../http/secure-url'
 import type { Dispatcher } from 'undici'
 import type {
   AiProvider,
@@ -106,6 +107,13 @@ export function readAiKeyInput(
   )
   const typedEndpoint =
     typeof input.endpoint === 'string' ? input.endpoint.trim() : ''
+  // Hosted workspaces have the stricter rule, with its own message.
+  if (typedEndpoint && requirePublic && URL.canParse(typedEndpoint))
+    assertPublicEndpoint(typedEndpoint)
+  if (typedEndpoint && !sendsSecretsSafely(typedEndpoint))
+    throw new Error(
+      'Steerloom sends your AI key only over HTTPS. Enter the endpoint’s https:// address (plain http is accepted only for a model on this computer).',
+    )
   const endpoint = typedEndpoint
     ? normaliseEndpoint(typedEndpoint.slice(0, 300), format)
     : existing?.provider === 'custom'

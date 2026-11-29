@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { sendsSecretsSafely } from '../http/secure-url'
 import { resolve } from 'node:path'
 import type { Dispatcher } from 'undici'
 import type { AiProvider } from '../../src/lib/workspace/model'
@@ -131,6 +132,8 @@ export function normaliseEndpoint(
   try {
     const url = new URL(value)
     if (!['http:', 'https:'].includes(url.protocol)) return ''
+    // The key travels with every request: plain http only to this computer.
+    if (!sendsSecretsSafely(url.toString())) return ''
     if (url.username || url.password || url.hash) return ''
     if (format === 'gemini') {
       url.pathname = geminiBase(url.pathname)

@@ -54,6 +54,15 @@ export function parseAzureDevOpsUrl(value: string): AzureDevOpsLink {
     throw new Error(
       'Paste a link from your Azure DevOps, starting with https://',
     )
+  // The access token goes with every request: plain http only to this
+  // computer itself, never across a network.
+  if (
+    url.protocol === 'http:' &&
+    !/^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i.test(url.hostname)
+  )
+    throw new Error(
+      'Steerloom sends your access token only over HTTPS. Paste the https:// link of your Azure DevOps.',
+    )
   if (url.username || url.password)
     throw new Error('Remove the user name or password from the link.')
   const parts = url.pathname.split('/').filter(Boolean)

@@ -1,3 +1,4 @@
+import { requireSecureAddress } from '../http/secure-url'
 import {
   BOARD_RESPONSE_BYTES,
   cappedText,
@@ -117,6 +118,12 @@ export class AzureDevOpsClient {
   private readonly dispatcher?: Dispatcher
   private readonly headers: Record<string, string>
   constructor(private readonly config: AzureDevOpsConfig) {
+    // The token goes with every request: never over plain http, whatever was
+    // saved before this rule.
+    requireSecureAddress(
+      config.orgUrl,
+      'Steerloom sends your Azure DevOps token only over HTTPS. Connect again with the https:// link of your Azure DevOps.',
+    )
     this.dispatcher =
       config.dispatcher ??
       (config.proxyUrl && !bypassesProxy(config.orgUrl)

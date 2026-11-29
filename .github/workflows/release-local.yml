@@ -12,6 +12,10 @@ on:
 
 permissions:
   contents: write
+  # Build provenance: a signed record that each release file was built here,
+  # by this workflow, from this commit (gh attestation verify).
+  id-token: write
+  attestations: write
 
 concurrency:
   group: release-local
@@ -55,6 +59,14 @@ jobs:
           STEERLOOM_PUBLISH_PACKAGE: '1'
       - if: steps.version.outputs.exists != 'true'
         run: npx tsx scripts/release-assets.mts
+      - if: steps.version.outputs.exists != 'true'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/release/steerloom-local.tar.gz
+            dist/release/install.sh
+            dist/release/install.ps1
+            dist/release/latest.json
       - if: steps.version.outputs.exists != 'true'
         run: |
           gh release create "${{ steps.version.outputs.tag }}" \

@@ -47,7 +47,9 @@ it('downloads only over HTTPS, or plain http from this computer in tests', () =>
   expect(safePackageUrl('file:///etc/passwd')).toBe(false)
 })
 
-it('copies the data and settings first, and keeps the three newest copies', () => {
+it('copies the data first, with no usable secret in it, and keeps the three newest copies', () => {
+  // The key that decrypts saved connections sits beside the data.
+  writeFileSync(resolve(dataDir, 'credentials.key'), 'fictional-key')
   const day = 24 * 60 * 60 * 1000
   const start = Date.UTC(2026, 10, 1, 9, 0, 0)
   for (let index = 0; index < 5; index++)
@@ -62,11 +64,10 @@ it('copies the data and settings first, and keeps the three newest copies', () =
   expect(
     readFileSync(resolve(latest, '.flowlens/workspace.json'), 'utf8'),
   ).toBe('{"boards":1}')
-  expect(readFileSync(resolve(latest, '.env.local'), 'utf8')).toContain(
-    'STEERLOOM_PORT',
-  )
-  // Sign-in state is not kept in a backup.
+  // No sign-in state, no decryption key and no .env.local (which can hold
+  // keys in plain text): a backup that travels carries no usable secret.
   expect(readdirSync(resolve(latest, '.flowlens'))).toEqual(['workspace.json'])
+  expect(existsSync(resolve(latest, '.env.local'))).toBe(false)
   // Anything else in the backups folder is left alone.
   mkdirSync(resolve(root, 'my-own-copy'))
   backUp({ appDir, dataDir, at: start + 6 * day })

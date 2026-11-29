@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { loadAiServerConfig, parseAllowedAiEnvironment } from './config'
+import {
+  loadAiServerConfig,
+  normaliseEndpoint,
+  parseAllowedAiEnvironment,
+} from './config'
 
 describe('on-prem AI server configuration', () => {
   it('reads only allowlisted AI variables', () => {
@@ -103,4 +107,12 @@ describe('on-prem AI server configuration', () => {
     expect(config.invalid).toContain('FLOWLENS_AI_CA_FILE')
     expect(config.caCertificate).toBe('')
   })
+})
+
+it('takes a company AI endpoint only over HTTPS, and plain http only on this computer', () => {
+  expect(normaliseEndpoint('http://ai-gateway.example.invalid/v1')).toBe('')
+  expect(normaliseEndpoint('https://ai-gateway.example.invalid/v1')).not.toBe(
+    '',
+  )
+  expect(normaliseEndpoint('http://localhost:11434/v1')).not.toBe('')
 })

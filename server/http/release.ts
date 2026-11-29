@@ -7,8 +7,12 @@
  * when a change is worth installing, and say what is new in plain words.
  */
 export const RELEASE = {
-  version: '2026.11.29.3',
+  version: '2026.11.29.4',
   notes: [
+    'Steerloom sends tokens and keys only over HTTPS: it refuses a plain http address for Azure DevOps or a company AI endpoint (http stays possible for a model on this computer), including settings saved earlier',
+    'GitHub and Figma tokens are never forwarded if those services answer with a redirect',
+    'Update backups no longer include the key that decrypts saved connections, or .env.local, so a backup alone reveals no token',
+    'Each release carries a signed record that GitHub built its files from this repository; LOCAL-SETUP.md shows IT how to check it and approve one exact release',
     'Opening Steerloom from its icon signs you in through a page in your own Steerloom folder: the sign-in code no longer appears in a web address or a command line, and it works once, for two minutes',
     'Windows: stop-steerloom asks Steerloom to stop itself, without PowerShell',
     'For company computers: LOCAL-SETUP.md shows how to download the installer, check its SHA-256 against the release page, and then run it. Every release lists the SHA-256 of each file',

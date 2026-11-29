@@ -67,6 +67,8 @@ export class FigmaClient {
             Accept: 'application/json',
             'X-Figma-Token': this.config.token,
           },
+          // A redirect could carry the token header to another site.
+          redirect: 'error',
           dispatcher: this.dispatcher,
           signal,
         }),

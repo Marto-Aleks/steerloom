@@ -73,6 +73,21 @@ describe('workspace AI keys', () => {
     expect(JSON.stringify(aiKeySummary(custom))).not.toContain('fictional-key')
   })
 
+  it('sends a key over plain http only to a model on this computer', () => {
+    const input = (endpoint: string) => ({
+      provider: 'custom',
+      apiKey: 'fictional-key-123',
+      model: 'fictional-model',
+      endpoint,
+    })
+    expect(() =>
+      readAiKeyInput(input('http://ai-gateway.example.invalid/v1')),
+    ).toThrow('only over HTTPS')
+    expect(readAiKeyInput(input('http://localhost:11434/v1'))).toMatchObject({
+      provider: 'custom',
+    })
+  })
+
   it('only allows public HTTPS endpoints on hosted workspaces', () => {
     for (const endpoint of [
       'http://ai.example.com/v1',

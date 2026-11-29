@@ -182,11 +182,59 @@ if your company uses only a PAC file, set `HTTPS_PROXY` in `.env.local`.
 If you started it by hand, keep that window open while you use Steerloom; on
 later visits run `node server.mjs --open` from this folder again and stop it with
 Ctrl+C. Port 5173 is used by default; set `STEERLOOM_PORT` in `.env.local` to
-change it (Google and Atlassian sign-in expect 5173). Keep `.flowlens/` and its
-encryption key together, private, and backed up according to your organization's
-rules. Do not upload `.flowlens/` or `.env.local` to a repository or support ticket.
+change it (Google and Atlassian sign-in expect 5173).
 
-The local app does not require an AI service. If your organization approves one,
-configure the optional AI endpoint locally using `.env.example` as a guide. AI
-requests can send a minimized report snapshot and selected Jira evidence to that
-endpoint; leave it unconfigured if this is not permitted.
+## What to keep private
+
+- `.flowlens/` holds your accounts, dashboards and saved connections. Their
+  tokens are encrypted with `.flowlens/credentials.key`, which sits beside
+  them: anyone with the whole folder can decrypt them.
+- `.env.local` holds your settings, and can hold keys in plain text.
+- `backups/` (beside the app) holds copies of `.flowlens/` made before each
+  update, without the encryption key and without `.env.local`, so a backup
+  alone reveals no token. It still holds your account and dashboard data.
+
+Keep these private and back them up according to your organization's rules.
+Never upload them to a repository, a shared folder or a support ticket.
+
+Steerloom sends tokens and keys only over HTTPS. It refuses a plain `http://`
+address for Azure DevOps or a company AI endpoint (plain http is accepted only
+for a model running on this computer), and never follows a redirect to
+another site with a token.
+
+## What leaves your computer
+
+- **Your boards:** Steerloom reads Jira, Trello, Azure DevOps and GitHub, only
+  reading, and keeps what it reads on this computer, in memory.
+- **Update checks:** a plain request for the latest release on GitHub, with
+  nothing about you, your boards or this computer.
+- **Steerloom AI, only if you set it up:** each question goes to the AI service
+  you configured, with a summary of the report (numbers and item keys). If you
+  allow it to read the board, the summaries, descriptions and comments of the
+  items it reads go there too. That permission is remembered in this browser
+  for every board; the chat panel says when it is on and lets you turn it off.
+  Leave AI unconfigured, or use your organization's approved AI endpoint, if
+  your work content must not reach another service.
+
+## For IT: approving one release
+
+To roll Steerloom out on managed computers, approve and distribute one exact
+release rather than the latest:
+
+1. Pick a release on <https://github.com/Marto-Aleks/steerloom/releases> and
+   download its `steerloom-local.tar.gz`, `install.sh` and `install.ps1`.
+2. Check each file's SHA-256 against the table on the release page.
+3. Check that GitHub's build made them, from this repository's release
+   workflow, with the [GitHub CLI](https://cli.github.com/):
+
+   ```sh
+   gh attestation verify install.sh --repo Marto-Aleks/steerloom
+   gh attestation verify steerloom-local.tar.gz --repo Marto-Aleks/steerloom
+   ```
+
+4. Distribute those files yourselves. Each installer installs only the
+   package of its own release and checks its SHA-256 first.
+
+Releases from 2026.11.29.4 on carry this build record. To turn off in-app
+updates, so that people stay on the approved release, set
+`STEERLOOM_SELF_UPDATE=off` in `.env.local`.

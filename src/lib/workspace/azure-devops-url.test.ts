@@ -76,3 +76,14 @@ describe('parseAzureDevOpsUrl', () => {
     expect(looksLikeAzureDevOps('https://jira.example.com')).toBe(false)
   })
 })
+
+describe('plain http links', () => {
+  it('are refused, since the access token would cross the network unprotected', () => {
+    expect(() =>
+      parseAzureDevOpsUrl('http://tfs.example.invalid:8080/tfs/Team/Project'),
+    ).toThrow('only over HTTPS')
+    expect(() =>
+      parseAzureDevOpsUrl('https://tfs.example.invalid/tfs/Team/Project'),
+    ).not.toThrow()
+  })
+})
