@@ -1,4 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { openSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { applyPendingUpdate, rollBack, UPDATE_EXIT_CODE } from './app-update'
 
 /*
@@ -50,6 +52,7 @@ export function runSupervisor({
     spawn(execPath, [script, ...childArgs], {
       stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
       env: { ...process.env, [SUPERVISOR_ENV]: String(process.pid) },
+      windowsHide: true,
     }),
   exit = (code) => process.exit(code),
   log = (message) => console.info(message),
@@ -112,4 +115,33 @@ export function runSupervisor({
     },
     stop,
   }
+}
+
+/**
+ * --detach: start Steerloom in the background, hidden, and return at once.
+ * The Windows icon starts node.exe with it, so no script host or command
+ * prompt is needed to keep Steerloom out of a console window. Output goes to
+ * steerloom.log beside the app folder, where the launchers have always
+ * written it.
+ */
+export function detach({
+  execPath,
+  script,
+  args,
+  appDir,
+  start = spawn,
+}: {
+  execPath: string
+  script: string
+  args: string[]
+  appDir: string
+  start?: typeof spawn
+}): void {
+  const log = openSync(resolve(dirname(appDir), 'steerloom.log'), 'a')
+  start(execPath, [script, ...args.filter((arg) => arg !== '--detach')], {
+    cwd: appDir,
+    detached: true,
+    windowsHide: true,
+    stdio: ['ignore', log, log],
+  }).unref()
 }

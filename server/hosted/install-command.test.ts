@@ -88,6 +88,22 @@ it('builds a PowerShell installer with the archive address', () => {
     expect(() => installPowerShellScript(bad)).toThrow()
 })
 
+it('starts Steerloom on Windows from node.exe itself, with no script host or command prompt', () => {
+  const script = installPowerShellScript('https://steerloom.example/x.tar.gz')
+  expect(script).toContain('$link.TargetPath = $nodeExe')
+  expect(script).toContain("' --open --detach'")
+  expect(script).toContain(
+    'Start-Process -FilePath $nodeExe -ArgumentList $launchArgs',
+  )
+  // Earlier launchers are removed, and nothing starts wscript or cmd.
+  expect(script).toContain(
+    "Remove-Item -LiteralPath (Join-Path $dir 'steerloom.vbs')",
+  )
+  expect(script).not.toMatch(
+    /&\s*wscript|Run\s+"cmd \/c|TargetPath = .*wscript/i,
+  )
+})
+
 it.skipIf(!hasPwsh)('parses the PowerShell installer without errors', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'steerloom-install-')), 'i.ps1')
   writeFileSync(

@@ -332,20 +332,18 @@ function Install-Steerloom {
 
     $nodeExe = (Get-Command node.exe).Source
     $server = Join-Path $app 'server.mjs'
-    $log = Join-Path $dir 'steerloom.log'
 
-    # The launcher: starts Steerloom without a console window and opens it.
-    $vbs = Join-Path $dir 'steerloom.vbs'
+    # Steerloom starts itself in the background (--detach): node.exe runs
+    # server.mjs, which starts a hidden copy and returns. No script host and
+    # no command prompt are involved.
     $q = [char]34
-    Set-Content -LiteralPath $vbs -Encoding Ascii -Value @(
-      'Set shell = CreateObject("WScript.Shell")',
-      ('shell.CurrentDirectory = ' + $q + $app + $q),
-      ('shell.Run "cmd /c " & Chr(34) & Chr(34) & ' + $q + $nodeExe + $q + ' & Chr(34) & " " & Chr(34) & ' + $q + $server + $q + ' & Chr(34) & " --open >> " & Chr(34) & ' + $q + $log + $q + ' & Chr(34) & " 2>&1" & Chr(34), 0, False')
-    )
+    $launchArgs = $q + $server + $q + ' --open --detach'
+    # Launchers from earlier installs ran a VBScript through wscript.exe.
+    Remove-Item -LiteralPath (Join-Path $dir 'steerloom.vbs') -Force -ErrorAction SilentlyContinue
     $start = Join-Path $dir 'start-steerloom.cmd'
     Set-Content -LiteralPath $start -Encoding Ascii -Value @(
       '@echo off',
-      'start "" wscript.exe "%~dp0steerloom.vbs"'
+      ($q + $nodeExe + $q + ' ' + $launchArgs)
     )
     $stop = Join-Path $dir 'stop-steerloom.cmd'
     Set-Content -LiteralPath $stop -Encoding Ascii -Value @(
@@ -364,9 +362,11 @@ function Install-Steerloom {
     foreach ($place in $places) {
       try {
         $link = $shell.CreateShortcut($place)
-        $link.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
-        $link.Arguments = $q + $vbs + $q
-        $link.WorkingDirectory = $dir
+        $link.TargetPath = $nodeExe
+        $link.Arguments = $launchArgs
+        $link.WorkingDirectory = $app
+        # Minimised: the short-lived console of the first start stays out of sight.
+        $link.WindowStyle = 7
         $link.IconLocation = $icon
         $link.Description = 'Steerloom'
         $link.Save()
@@ -377,7 +377,7 @@ function Install-Steerloom {
       Write-SteerloomStep 'Installed. Open Steerloom from the Start menu or your desktop.'
       return
     }
-    & wscript.exe $vbs
+    Start-Process -FilePath $nodeExe -ArgumentList $launchArgs -WorkingDirectory $app -WindowStyle Hidden
     Write-SteerloomStep 'Steerloom is opening at http://127.0.0.1:5173/'
     Write-Host 'Open it next time from the Start menu or your desktop. You can close this window.'
     Write-Host ('To stop Steerloom: ' + $stop)

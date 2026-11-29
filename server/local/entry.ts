@@ -5,18 +5,27 @@
  * shell (supervisor.ts). Started by the supervisor, it is the server.
  *
  *   --no-supervisor   run the server directly, without updates from the app
+ *   --detach          start in the background, hidden, and return at once
  */
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { runSupervisor, SUPERVISOR_ENV } from './supervisor'
+import { detach, runSupervisor, SUPERVISOR_ENV } from './supervisor'
 
+const appDir = dirname(fileURLToPath(import.meta.url))
 if (process.env[SUPERVISOR_ENV] || process.argv.includes('--no-supervisor')) {
   await import('./main')
+} else if (process.argv.includes('--detach')) {
+  detach({
+    execPath: process.execPath,
+    script: fileURLToPath(import.meta.url),
+    args: process.argv.slice(2),
+    appDir,
+  })
 } else {
   runSupervisor({
     execPath: process.execPath,
     script: fileURLToPath(import.meta.url),
     args: process.argv.slice(2),
-    appDir: dirname(fileURLToPath(import.meta.url)),
+    appDir,
   })
 }

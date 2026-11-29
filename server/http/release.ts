@@ -7,8 +7,9 @@
  * when a change is worth installing, and say what is new in plain words.
  */
 export const RELEASE = {
-  version: '2026.11.29',
+  version: '2026.11.29.2',
   notes: [
+    'Windows: the Steerloom icon starts Steerloom directly, with no script or command prompt in between. Install again with the command to get the new icons',
     'Windows: Steerloom opens its window by starting Edge or Chrome directly, without the command prompt',
     'When Steerloom cannot start, for example because its port is taken, it says why in the browser window instead of a system dialog',
     'Installed app: “Update now” no longer starts the installer through a shell, which could set off security alerts on company computers. Steerloom downloads the new version itself, checks it against the release, and restarts with it; this page reconnects by itself. If the new version does not start, the previous one comes back',

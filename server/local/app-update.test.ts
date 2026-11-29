@@ -21,7 +21,7 @@ import {
   UPDATE_EXIT_CODE,
   UpdateError,
 } from './app-update'
-import { READY_MESSAGE, runSupervisor, supervised } from './supervisor'
+import { detach, READY_MESSAGE, runSupervisor, supervised } from './supervisor'
 
 let home = ''
 let appDir = ''
@@ -200,4 +200,26 @@ it('knows a server runs under its supervisor only when that is its parent', () =
   expect(supervised({ STEERLOOM_SUPERVISOR: '4242' }, 1)).toBe(false)
   expect(supervised({}, 4242)).toBe(false)
   expect(supervised({ STEERLOOM_SUPERVISOR: 'x' }, 4242)).toBe(false)
+})
+
+it('starts in the background, hidden, in the app folder, logging beside it', () => {
+  const calls: Array<{ file: string; args: string[]; options: unknown }> = []
+  detach({
+    execPath: 'node',
+    script: resolve(appDir, 'server.mjs'),
+    args: ['--open', '--detach'],
+    appDir,
+    start: ((file: string, args: string[], options: unknown) => {
+      calls.push({ file, args, options })
+      return { unref: () => {} }
+    }) as never,
+  })
+  expect(calls).toHaveLength(1)
+  expect(calls[0]!.args).toEqual([resolve(appDir, 'server.mjs'), '--open'])
+  expect(calls[0]!.options).toMatchObject({
+    cwd: appDir,
+    detached: true,
+    windowsHide: true,
+  })
+  expect(existsSync(resolve(home, 'steerloom.log'))).toBe(true)
 })
