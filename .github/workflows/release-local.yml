@@ -83,7 +83,9 @@ jobs:
             exit 0
           fi
           # A fixed npm version that has "stage publish" and trusted publishing.
-          npx -y npm@12.2.3 stage publish dist/release/steerloom.tgz --access public --provenance
+          # Verbose, so the log says why npm accepted or refused the trusted
+          # publisher; npm leaves tokens out of its log.
+          npx -y npm@12.2.3 stage publish dist/release/steerloom.tgz --access public --provenance --loglevel verbose
           echo "::notice::steerloom@$packed is staged on npm. Approve it on npmjs.com (Staged Packages) to make it installable."
       - if: steps.version.outputs.exists != 'true'
         run: |
