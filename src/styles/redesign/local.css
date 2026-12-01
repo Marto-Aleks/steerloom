@@ -1,6 +1,7 @@
 /*
- * Local setup page (.lp), Focused volume. One hero: the one-command install.
- * Manual steps sit in a calm vertical stepper behind a disclosure.
+ * Local setup page (.lp), Focused volume. One hero: the install guide, a
+ * calm vertical stepper beside a walkthrough of the command window. What to
+ * have first comes before it, the everyday commands after.
  *
  * Every value comes from tokens.css; the --lp-* properties below only alias
  * or combine tokens, so the page follows the light/dark theme.
@@ -240,7 +241,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* One-command install: the hero. Showcase panel on a soft gradient. */
 /* Phones only: send this page to a computer, where Steerloom installs. */
 .lp-send {
   display: grid;
@@ -283,13 +283,97 @@
   flex: 1 1 auto;
 }
 
+/* Before you install: the one thing to get is the larger card. */
+.lp-need,
+.lp-daily {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  scroll-margin-top: var(--space-5);
+}
+.lp-need__list {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) repeat(2, minmax(0, 2fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lp-need__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  border: 1px solid var(--lp-line);
+  border-radius: var(--radius-card);
+  padding: var(--space-6);
+}
+.lp-need__item--main {
+  border-color: var(--glass-border);
+  background: var(--lp-glass-strong);
+  box-shadow: var(--shadow-level-2), var(--shadow-inner);
+}
+.lp-need__icon {
+  display: grid;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  place-items: center;
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.lp-need__item h3 {
+  margin-top: var(--space-2);
+  font-size: 1.125rem;
+  font-weight: var(--font-weight-bold);
+}
+.lp-need__item p,
+.lp-need__where {
+  color: var(--lp-ink-2);
+  font-size: var(--text-body);
+  line-height: 1.55;
+}
+.lp-need__where {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+.lp-need__where dt {
+  color: var(--lp-ink);
+  font-size: var(--text-small);
+  font-weight: var(--font-weight-semibold);
+}
+.lp-need__where dd {
+  margin: 0;
+}
+.lp-need__item .lp-btn {
+  margin-top: auto;
+}
+.lp-need__item .lp-need__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: var(--space-2);
+  color: var(--lp-ink);
+  font-size: var(--text-small);
+  font-weight: var(--font-weight-semibold);
+}
+.lp-need__state svg {
+  flex: none;
+  color: var(--lp-safe);
+}
+
+/* Install guide: the hero. Showcase panel on a soft gradient. */
 .lp-install {
   position: relative;
   isolation: isolate;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  overflow: hidden;
+  gap: var(--space-6);
+  /* clip, not hidden: the walkthrough stays in view while the steps scroll. */
+  overflow: clip;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-panel);
   padding: clamp(24px, 4vw, 44px);
@@ -317,55 +401,6 @@
   filter: blur(70px);
   pointer-events: none;
 }
-.lp-install__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-.lp-install h2 {
-  font-size: clamp(1.6rem, 3vw, 2.2rem);
-  font-weight: var(--font-weight-bold);
-}
-.lp-install__lead {
-  max-width: 640px;
-  color: var(--lp-ink-2);
-  font-size: var(--text-body);
-  line-height: 1.55;
-}
-.lp-install__command {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  border: 1px solid var(--lp-line);
-  border-radius: var(--radius-control);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-inner);
-}
-.lp-install__command code {
-  flex: 1;
-  min-width: 0;
-  overflow-x: auto;
-  color: var(--lp-ink);
-  font-size: var(--text-small);
-  white-space: nowrap;
-}
-.lp-install__command .lp-btn {
-  flex: none;
-}
-/* "Install" / "Start" before each command line */
-.lp-install__step {
-  flex: none;
-  min-width: 3.5rem;
-  color: var(--lp-ink-3);
-  font-size: var(--text-small);
-  font-weight: var(--font-weight-semibold);
-}
-.lp-install__note code {
-  color: var(--lp-ink-2);
-}
 .lp-install__facts {
   display: flex;
   flex-wrap: wrap;
@@ -385,8 +420,13 @@
   color: var(--lp-safe);
 }
 .lp-install__note {
+  max-width: 720px;
   color: var(--lp-ink-3);
   font-size: var(--text-small);
+  line-height: 1.55;
+}
+.lp-install__note code {
+  color: var(--lp-ink-2);
 }
 
 .lp-install__note a {
@@ -438,33 +478,6 @@
   color: var(--lp-safe);
 }
 
-/* Manual install, collapsed by default */
-.lp-manual {
-  margin-top: calc(var(--space-6) * -1);
-}
-.lp-manual > summary {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--touch-target);
-  color: var(--accent);
-  font-weight: var(--font-weight-semibold);
-  list-style: none;
-  cursor: pointer;
-  gap: var(--space-2);
-}
-.lp-manual > summary::-webkit-details-marker {
-  display: none;
-}
-.lp-manual__chevron {
-  transition: transform var(--duration-standard) var(--ease-glass);
-}
-.lp-manual[open] .lp-manual__chevron {
-  transform: rotate(90deg);
-}
-.lp-manual[open] > summary {
-  margin-bottom: var(--space-4);
-}
-
 /* Section heads shared by setup */
 .lp-section-head {
   display: flex;
@@ -485,12 +498,19 @@
   line-height: 1.55;
 }
 
-/* Setup: a calm vertical stepper (rail + numbered dots). */
-.lp-setup {
+/* Install guide: a calm vertical stepper (rail + numbered dots) beside the
+ * walkthrough. One column on narrow screens, steps first. */
+.lp-guide {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  align-items: start;
+  gap: var(--space-6);
+}
+.lp-guide__steps {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
-  scroll-margin-top: var(--space-5);
+  gap: var(--space-3);
+  min-width: 0;
 }
 .lp-steps {
   position: relative;
@@ -662,15 +682,206 @@
   color: var(--lp-ink);
   font-weight: var(--font-weight-semibold);
 }
-.lp-player__screen {
-  padding: clamp(12px, 2vw, 24px);
+
+/* What the walkthrough shows: one window on a soft backdrop. The command
+ * window is dark in both themes, as command windows are. */
+.lp-scene {
+  --lp-term-ink: var(--accent-on-fill);
+  display: grid;
+  place-items: center;
+  min-height: 336px;
+  padding: clamp(12px, 3vw, 28px);
+  background:
+    linear-gradient(
+      140deg,
+      color-mix(in srgb, var(--brand-cyan) 14%, transparent),
+      color-mix(in srgb, var(--accent) 12%, transparent)
+    ),
+    var(--surface-muted);
 }
-.lp-player__screen .desktop-scene {
-  max-width: 760px;
-  margin: 0 auto;
-  border: 1px solid var(--separator);
+.lp-window {
+  width: 100%;
+  max-width: 560px;
+  overflow: hidden;
+  border: 1px solid var(--lp-line);
   border-radius: var(--radius-control);
+  background: var(--surface-raised);
   box-shadow: var(--shadow-level-2);
+  animation: lp-rise var(--duration-panel) var(--ease-glass) both;
+}
+.lp-window__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  border-bottom: 1px solid var(--lp-line);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-muted);
+  color: var(--lp-ink-2);
+  font-size: var(--text-caption);
+  font-weight: var(--font-weight-semibold);
+}
+.lp-window__dots {
+  display: inline-flex;
+  gap: 6px;
+}
+.lp-window__dots i {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--separator-strong);
+}
+.lp-window__address {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--radius-pill);
+  padding: 2px var(--space-3);
+  background: var(--surface-raised);
+  font-family: var(--lp-mono);
+  font-weight: var(--font-weight-regular);
+}
+.lp-window--terminal {
+  border-color: color-mix(in srgb, var(--lp-term-ink) 14%, transparent);
+  background: var(--brand-navy);
+}
+.lp-window--terminal .lp-window__bar {
+  border-color: color-mix(in srgb, var(--lp-term-ink) 12%, transparent);
+  background: color-mix(in srgb, var(--lp-term-ink) 8%, transparent);
+  color: color-mix(in srgb, var(--lp-term-ink) 72%, transparent);
+}
+.lp-window--terminal .lp-window__dots i {
+  background: color-mix(in srgb, var(--lp-term-ink) 28%, transparent);
+}
+.lp-terminal {
+  min-height: 232px;
+  margin: 0;
+  padding: var(--space-4);
+  color: color-mix(in srgb, var(--lp-term-ink) 92%, transparent);
+  font: var(--text-small) / 1.7 var(--lp-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lp-terminal__prompt {
+  color: color-mix(in srgb, var(--lp-term-ink) 56%, transparent);
+}
+.lp-terminal__answer {
+  color: color-mix(in srgb, var(--brand-mark-start) 62%, var(--lp-term-ink));
+}
+.lp-cursor {
+  display: inline-block;
+  width: 0.55em;
+  height: 1.1em;
+  margin-left: 1px;
+  background: currentColor;
+  vertical-align: text-bottom;
+  opacity: 0.8;
+}
+.lp-cursor[data-blinking='true'] {
+  animation: lp-blink 1s steps(2) infinite;
+}
+.lp-search,
+.lp-browser {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 232px;
+  padding: var(--space-5);
+}
+.lp-search__field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  border: 1px solid var(--lp-line);
+  border-radius: var(--radius-control);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-inset);
+  color: var(--lp-ink);
+  font-size: 1.125rem;
+  font-weight: var(--font-weight-medium);
+}
+.lp-search__field svg {
+  flex: none;
+  color: var(--lp-ink-3);
+}
+.lp-search__result {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  border-radius: var(--radius-control);
+  padding: var(--space-3) var(--space-4);
+  background: var(--accent-soft);
+  animation: lp-rise var(--duration-standard) var(--ease-glass) both;
+}
+.lp-search__app {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  place-items: center;
+  border-radius: var(--radius-small);
+  background: var(--brand-navy);
+  color: var(--accent-on-fill);
+}
+.lp-search__name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--lp-ink);
+  font-size: var(--text-body);
+}
+.lp-search__name small {
+  color: var(--lp-ink-2);
+  font-size: var(--text-caption);
+}
+.lp-search__result kbd {
+  border: 1px solid var(--lp-line);
+  border-radius: var(--radius-small);
+  padding: 2px var(--space-2);
+  background: var(--surface-raised);
+  color: var(--lp-ink-2);
+  font: var(--font-weight-semibold) var(--text-caption) var(--font-sans);
+}
+.lp-browser {
+  justify-content: center;
+}
+.lp-browser__brand {
+  color: var(--lp-ink);
+  font: var(--font-weight-bold) var(--text-body) var(--font-display);
+}
+.lp-browser__brand span {
+  margin-left: 6px;
+  border-radius: var(--radius-pill);
+  padding: 2px var(--space-2);
+  background: var(--lp-safe-soft);
+  color: var(--lp-safe);
+  font: var(--font-weight-semibold) var(--text-caption) var(--font-sans);
+}
+.lp-browser > strong {
+  color: var(--lp-ink);
+  font: var(--font-weight-bold) 1.25rem var(--font-display);
+  letter-spacing: var(--tracking-title);
+}
+.lp-browser > p:not([class]) {
+  color: var(--lp-ink-2);
+  font-size: var(--text-small);
+}
+.lp-browser__choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.lp-browser__choices span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  border: 1px solid var(--lp-line);
+  border-radius: var(--radius-control);
+  padding: var(--space-3);
+  color: var(--lp-ink);
+  font-size: var(--text-small);
+  font-weight: var(--font-weight-semibold);
 }
 .lp-player__controls {
   display: flex;
@@ -716,14 +927,46 @@
   color: var(--lp-ink-2);
   font-size: var(--text-small);
 }
-.lp-setup__help {
-  max-width: 720px;
-  color: var(--lp-ink-3);
+/* Under the walkthrough: what the step should show, and what to do if not. */
+.lp-expect {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-height: 6.5rem;
+  margin: 0;
+  border-top: 1px solid var(--lp-line);
+  padding: var(--space-4) var(--space-5);
   font-size: var(--text-small);
-  line-height: 1.55;
+  line-height: 1.5;
 }
-.lp-setup__help code {
+.lp-expect > div {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.lp-expect dt {
+  color: var(--lp-ink-3);
+  font-weight: var(--font-weight-semibold);
+}
+.lp-expect dd {
+  margin: 0;
+  color: var(--lp-ink);
+}
+.lp-expect code {
   color: var(--accent);
+}
+
+/* After the install: the everyday commands, one per row. */
+.lp-daily .lp-code {
+  max-width: none;
+  background: var(--lp-glass);
+}
+.lp-code__label {
+  flex: none;
+  min-width: 4rem;
+  color: var(--lp-ink-2);
+  font-size: var(--text-small);
+  font-weight: var(--font-weight-semibold);
 }
 
 /* How local works */
@@ -991,6 +1234,24 @@
     transform: translateY(16px);
   }
 }
+@keyframes lp-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (min-width: 961px) {
+  .lp-guide > .lp-player {
+    position: sticky;
+    top: var(--space-5);
+  }
+}
+@media (max-width: 960px) {
+  .lp-guide,
+  .lp-need__list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
 @media (max-width: 760px) {
   .lp-flow {
@@ -1020,14 +1281,9 @@
   .lp-player__caption {
     order: 1;
   }
-  .lp-install__command {
-    flex-direction: column;
-    align-items: stretch;
-    padding: var(--space-3);
-  }
-  .lp-install__command code {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+  .lp-expect > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
   }
 }
 @keyframes lp-travel-y {
@@ -1052,6 +1308,9 @@
   .lp-install {
     border-radius: var(--radius-card);
   }
+  .lp-browser__choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .lp-step {
     margin-left: 44px;
     padding: var(--space-4);
@@ -1073,7 +1332,10 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .lp-hero,
-  .lp-install {
+  .lp-install,
+  .lp-window,
+  .lp-search__result,
+  .lp-cursor[data-blinking='true'] {
     animation: none;
   }
   .lp-btn,

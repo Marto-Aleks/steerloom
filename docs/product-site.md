@@ -78,18 +78,33 @@ installation (`127.0.0.1`) never shows the landing page.
 ## Local setup page
 
 The local setup page uses the same light theme as the rest of the app (it
-follows the theme toggle). Its main section installs with npm, with a
-macOS / Linux | Windows 10 / 11 toggle (Windows is preselected when the browser
-reports Windows) that only changes how to open the command window: the two
-commands are the same everywhere and fixed
-(`src/lib/workspace/install-commands.ts`): `npm install -g steerloom`, then
-`steerloom`. Each release (`.github/workflows/release-local.yml`, on a raised
+follows the theme toggle). It reads top to bottom as a guide:
+
+1. **Before you install**: what is needed and where it comes from. Node.js 22
+   or newer (the company software catalogue, or nodejs.org), a command window
+   (already on the computer) and read-only board access (only when connecting a
+   board).
+2. **Install and start**, the main section: four steps (open the command
+   window, `node --version`, `npm install -g steerloom`, `steerloom`) beside a
+   walkthrough that plays what the command window shows at each one. "Watch
+   this step" plays one step and rests on its result; under the walkthrough the
+   page says what to expect and what to do when something else appears. A
+   macOS / Linux | Windows toggle (Windows is preselected when the browser
+   reports Windows) changes how the command window is opened and what it looks
+   like; the commands are the same everywhere and fixed
+   (`src/lib/workspace/install-commands.ts`). The walkthrough is an
+   illustration (`src/features/workspace/local/install-guide.ts`): nothing runs,
+   it never plays by itself, and with reduced motion each scene is shown
+   finished.
+3. **After the install**: the commands to start, stop, update and remove.
+
+Each release (`.github/workflows/release-local.yml`, on a raised
 `RELEASE.version`) publishes the package to npm and attaches it to the GitHub
 release as `steerloom.tgz`, with `latest.json` and the package for copies set
-up before npm. No script is offered: commands from before, with a `?t=` link
-to steerloom.app, are answered with "expired". No account is needed, and the
-page offers an optional "Keep me posted" email, sent as feedback. A walkthrough
-for people new to the command line is in a collapsed section below. It:
+up before npm; the guide links both the npm page and the package file. No
+script is offered: commands from before, with a `?t=` link to steerloom.app,
+are answered with "expired". No account is needed, and the page offers an
+optional "Keep me posted" email, sent as feedback. It:
 
 - The interactive fictional report preview now lives on the landing page; it
   uses the board's chart library, palette, and deterministic sample
@@ -108,13 +123,7 @@ for people new to the command line is in a collapsed section below. It:
   agent section, with static layered-glass icons matching the workspace choices.
   Optional AI uses a configured endpoint and additional read-only checks require
   approval. Promotional interactions never call an AI endpoint.
-- Includes an illustrated desktop setup walkthrough for macOS and Windows.
-  Playback and seeking controls are integrated into the demonstration; the
-  Node.js download is an inline link in step 1. Commands remain
-  available to read and copy independently of the demonstration. Decorative
-  motion respects reduced-motion preferences.
-- Explains what runs on the user's machine and links the package file
-  (`steerloom.tgz`) on the latest GitHub release.
+- Explains what runs on the user's machine.
 
 ## Local package
 
