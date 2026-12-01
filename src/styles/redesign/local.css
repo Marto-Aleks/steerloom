@@ -283,7 +283,7 @@
   flex: 1 1 auto;
 }
 
-/* Before you install: the one thing to get is the larger card. */
+/* Before you install: one card, what to get beside where to get it. */
 .lp-need,
 .lp-daily {
   display: flex;
@@ -291,53 +291,58 @@
   gap: var(--space-6);
   scroll-margin-top: var(--space-5);
 }
-.lp-need__list {
+.lp-need__card {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) repeat(2, minmax(0, 2fr));
-  gap: var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: center;
+  gap: var(--space-6) var(--space-10);
+  border-radius: var(--radius-card);
+  padding: var(--space-6) var(--space-8);
+  background: var(--lp-glass-strong);
+  box-shadow: var(--shadow-level-2), var(--shadow-inner);
 }
-.lp-need__item {
+.lp-need__what {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.lp-need__what > div {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
   min-width: 0;
-  border: 1px solid var(--lp-line);
-  border-radius: var(--radius-card);
-  padding: var(--space-6);
-}
-.lp-need__item--main {
-  border-color: var(--glass-border);
-  background: var(--lp-glass-strong);
-  box-shadow: var(--shadow-level-2), var(--shadow-inner);
 }
 .lp-need__icon {
   display: grid;
   width: var(--touch-target);
   height: var(--touch-target);
+  flex: none;
   place-items: center;
   border-radius: var(--radius-control);
   background: var(--accent-soft);
   color: var(--accent);
 }
-.lp-need__item h3 {
-  margin-top: var(--space-2);
-  font-size: 1.125rem;
+.lp-need__card h3 {
+  font-size: 1.25rem;
   font-weight: var(--font-weight-bold);
 }
-.lp-need__item p,
+.lp-need__card p,
 .lp-need__where {
   color: var(--lp-ink-2);
   font-size: var(--text-body);
   line-height: 1.55;
 }
+.lp-need__card .lp-btn {
+  margin-top: var(--space-2);
+}
 .lp-need__where {
   display: grid;
-  gap: var(--space-2);
-  margin: var(--space-2) 0;
+  gap: var(--space-4);
+  margin: 0;
+  border-left: 1px solid var(--lp-line);
+  padding-left: var(--space-8);
 }
 .lp-need__where dt {
   color: var(--lp-ink);
@@ -346,23 +351,6 @@
 }
 .lp-need__where dd {
   margin: 0;
-}
-.lp-need__item .lp-btn {
-  margin-top: auto;
-}
-.lp-need__item .lp-need__state {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: auto;
-  padding-top: var(--space-2);
-  color: var(--lp-ink);
-  font-size: var(--text-small);
-  font-weight: var(--font-weight-semibold);
-}
-.lp-need__state svg {
-  flex: none;
-  color: var(--lp-safe);
 }
 
 /* Install guide: the hero. Showcase panel on a soft gradient. */
@@ -669,20 +657,6 @@
   background: var(--lp-glass);
   box-shadow: var(--shadow-level-1), var(--shadow-inner);
 }
-.lp-player__chrome {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  border-bottom: 1px solid var(--lp-line);
-  padding: var(--space-3) var(--space-5);
-  color: var(--lp-ink-2);
-  font-size: var(--text-small);
-}
-.lp-player__chrome > span:first-child {
-  color: var(--lp-ink);
-  font-weight: var(--font-weight-semibold);
-}
-
 /* What the walkthrough shows: one window on a soft backdrop. The command
  * window is dark in both themes, as command windows are. */
 .lp-scene {
@@ -883,49 +857,37 @@
   font-size: var(--text-small);
   font-weight: var(--font-weight-semibold);
 }
-.lp-player__controls {
+/* Which step is playing, with a quiet pause control: the demonstration
+ * plays by itself. */
+.lp-player__step {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  justify-content: space-between;
   gap: var(--space-3);
-  border-top: 1px solid var(--lp-line);
-  padding: var(--space-3) var(--space-5) var(--space-4);
-}
-.lp-player__play {
-  display: grid;
-  place-items: center;
-  width: var(--touch-target);
-  height: var(--touch-target);
-  flex-shrink: 0;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--accent-fill);
-  color: var(--accent-on-fill);
-  font-size: var(--text-body);
-  box-shadow: var(--glow-brand);
-  cursor: pointer;
-}
-.lp-player__timeline {
-  display: flex;
-  flex: 1 1 160px;
-  min-width: 120px;
-}
-.lp-player__timeline input {
-  width: 100%;
-  min-height: 36px;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-.lp-player__time {
-  color: var(--lp-ink-3);
-  font-family: var(--lp-mono);
-  font-size: var(--text-caption);
-  white-space: nowrap;
-}
-.lp-player__caption {
-  flex-basis: 100%;
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-3) 0 var(--space-5);
   color: var(--lp-ink-2);
   font-size: var(--text-small);
+  font-weight: var(--font-weight-semibold);
+}
+.lp-player__step button {
+  display: grid;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--lp-ink-3);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-glass),
+    color var(--duration-fast) var(--ease-glass);
+}
+.lp-player__step button:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 /* Under the walkthrough: what the step should show, and what to do if not. */
 .lp-expect {
@@ -934,8 +896,7 @@
   gap: var(--space-2);
   min-height: 6.5rem;
   margin: 0;
-  border-top: 1px solid var(--lp-line);
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-2) var(--space-5) var(--space-5);
   font-size: var(--text-small);
   line-height: 1.5;
 }
@@ -1248,8 +1209,13 @@
 }
 @media (max-width: 960px) {
   .lp-guide,
-  .lp-need__list {
+  .lp-need__card {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .lp-need__where {
+    border-top: 1px solid var(--lp-line);
+    border-left: 0;
+    padding: var(--space-5) 0 0;
   }
 }
 
@@ -1277,9 +1243,6 @@
   }
   .lp-guarantee {
     flex-direction: column;
-  }
-  .lp-player__caption {
-    order: 1;
   }
   .lp-expect > div {
     grid-template-columns: minmax(0, 1fr);
@@ -1325,9 +1288,6 @@
   }
   .lp-boundary {
     padding-inline: 10px;
-  }
-  .lp-player__time {
-    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

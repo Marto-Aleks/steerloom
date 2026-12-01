@@ -51,35 +51,37 @@ it('says what is needed before installing and where Node.js comes from', () => {
     'href',
     'https://nodejs.org/en/download',
   )
-  expect(need.getByText('Already on your computer')).toBeInTheDocument()
-  expect(need.getByText('Not needed for the sample report')).toBeInTheDocument()
 })
 
-it('plays, pauses, finishes and replays the guide without running installation commands', () => {
+it('plays the demonstration by itself, starts over at the end and can be paused', () => {
   vi.useFakeTimers()
   render(<LocalSetupPage productionHosted onBack={() => {}} />)
-  fireEvent.click(screen.getByRole('button', { name: /Play walkthrough/ }))
+  expect(screen.getByText('Step 1 of 4 · Open Terminal')).toBeInTheDocument()
   act(() => {
     vi.advanceTimersByTime(6500)
   })
   expect(screen.getByText('Step 2 of 4 · Check Node.js')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: /Pause walkthrough/ }))
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Pause the demonstration' }),
+  )
   act(() => {
     vi.advanceTimersByTime(10000)
   })
   expect(screen.getByText('Step 2 of 4 · Check Node.js')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: /Play walkthrough/ }))
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Play the demonstration' }),
+  )
   act(() => {
-    vi.advanceTimersByTime(30000)
+    vi.advanceTimersByTime(20000)
   })
-  expect(
-    screen.getByRole('button', { name: /Replay walkthrough/ }),
-  ).toBeInTheDocument()
   expect(screen.getByText('Step 4 of 4 · Start Steerloom')).toBeInTheDocument()
   expect(
     screen.getByRole('img', { name: /the browser opens Steerloom, signed in/ }),
   ).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: /Replay walkthrough/ }))
+  // Past the end it starts over, without running anything.
+  act(() => {
+    vi.advanceTimersByTime(5000)
+  })
   expect(screen.getByText('Step 1 of 4 · Open Terminal')).toBeInTheDocument()
 })
 
@@ -89,18 +91,15 @@ it('plays one step and rests on what the command window should show', () => {
   fireEvent.click(
     screen.getByRole('button', { name: 'Watch step 3: Install Steerloom' }),
   )
-  expect(
-    screen.getByRole('button', { name: /Pause walkthrough/ }),
-  ).toBeInTheDocument()
   act(() => {
     vi.advanceTimersByTime(20000)
   })
-  // It stops at the end of the step, not at the end of the walkthrough.
+  // It stops at the end of the step, not at the end of the demonstration.
   expect(
     screen.getByText('Step 3 of 4 · Install Steerloom'),
   ).toBeInTheDocument()
   expect(
-    screen.getByRole('button', { name: /Play walkthrough/ }),
+    screen.getByRole('button', { name: 'Play the demonstration' }),
   ).toBeInTheDocument()
   const window = screen.getByRole('img', {
     name: /npm install -g steerloom answers added 1 package/,
@@ -115,13 +114,31 @@ it('plays one step and rests on what the command window should show', () => {
   )
 })
 
-it('copies the commands and resets the walkthrough when switching platform', async () => {
+it('shows still scenes and never plays for people who asked for less motion', () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  render(<LocalSetupPage productionHosted onBack={() => {}} />)
+  act(() => {
+    vi.advanceTimersByTime(20000)
+  })
+  expect(screen.getByText('Step 1 of 4 · Open Terminal')).toBeInTheDocument()
+  expect(
+    screen.queryByRole('button', { name: /the demonstration/ }),
+  ).not.toBeInTheDocument()
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Watch step 2: Check Node.js' }),
+  )
+  expect(
+    screen.getByRole('img', { name: /node --version answers v22.12.0/ }),
+  ).toHaveTextContent('v22.12.0')
+})
+
+it('copies the commands and starts the demonstration over when switching platform', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined)
   vi.stubGlobal('navigator', { clipboard: { writeText } })
   render(<LocalSetupPage productionHosted onBack={() => {}} />)
-  fireEvent.change(
-    screen.getByRole('slider', { name: 'Walkthrough position' }),
-    { target: { value: '130' } },
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Watch step 3: Install Steerloom' }),
   )
   expect(
     screen.getByText('Step 3 of 4 · Install Steerloom'),
@@ -161,28 +178,6 @@ it('copies the commands and resets the walkthrough when switching platform', asy
   vi.unstubAllGlobals()
 })
 
-it('allows seeking inside the player and pauses at the selected step', () => {
-  vi.useFakeTimers()
-  render(<LocalSetupPage productionHosted onBack={() => {}} />)
-  fireEvent.click(screen.getByRole('button', { name: /Play walkthrough/ }))
-  fireEvent.change(
-    screen.getByRole('slider', { name: 'Walkthrough position' }),
-    {
-      target: { value: '150' },
-    },
-  )
-  act(() => {
-    vi.advanceTimersByTime(3000)
-  })
-  expect(screen.getByRole('slider')).toHaveValue('150')
-  expect(
-    screen.getByRole('button', { name: /Play walkthrough/ }),
-  ).toBeInTheDocument()
-  expect(
-    screen.getByText('Step 3 of 4 · Install Steerloom'),
-  ).toBeInTheDocument()
-})
-
 function stubClipboard(userAgent: string) {
   const writeText = vi.fn().mockResolvedValue(undefined)
   vi.stubGlobal('navigator', { userAgent, clipboard: { writeText } })
@@ -210,10 +205,13 @@ it('preselects Windows there and shows what PowerShell answers', () => {
   // The commands are fixed: shown at once, with nothing to fetch.
   expect(install.getByText(INSTALL_COMMAND)).toBeInTheDocument()
   expect(fetchMock).not.toHaveBeenCalled()
-  fireEvent.change(
-    screen.getByRole('slider', { name: 'Walkthrough position' }),
-    { target: { value: '179' } },
+  vi.useFakeTimers()
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Watch step 3: Install Steerloom' }),
   )
+  act(() => {
+    vi.advanceTimersByTime(7000)
+  })
   expect(
     screen.getByRole('img', { name: /in PowerShell, the command npm install/ }),
   ).toHaveTextContent('PS C:\\Users\\you> npm install -g steerloom')

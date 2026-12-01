@@ -1,12 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import {
-  ArrowLeft,
-  Check,
-  Download,
-  ExternalLink,
-  Lock,
-  SquareTerminal,
-} from 'lucide-react'
+import { ArrowLeft, Check, Download, ExternalLink, Lock } from 'lucide-react'
 import { SpotIcon } from '../../components/SpotIcon'
 import { UiIcon } from '../../components/UiIcon'
 import { readJsonBody } from '../../lib/progress'
@@ -149,8 +142,8 @@ function KeepPosted() {
 }
 
 /**
- * What a person needs before installing, and where each thing comes from.
- * Node.js is the only one to get, so it is the larger card.
+ * What a person needs before installing, and where to get it: Node.js. The
+ * command window is already on the computer, and step 1 opens it.
  */
 function Requirements() {
   return (
@@ -167,60 +160,37 @@ function Requirements() {
           </p>
         </div>
       </div>
-      <ul className="lp-need__list">
-        <li className="lp-need__item lp-need__item--main lp-glass">
+      <div className="lp-need__card lp-glass">
+        <div className="lp-need__what">
           <span className="lp-need__icon" aria-hidden="true">
             <UiIcon icon={Download} />
           </span>
-          <h3>Node.js 22 or newer</h3>
-          <p>
-            Runs Steerloom on your computer and brings npm, which installs it.
-          </p>
-          <dl className="lp-need__where">
-            <div>
-              <dt>Company computer</dt>
-              <dd>Request Node.js from your company’s software catalogue.</dd>
-            </div>
-            <div>
-              <dt>Your own computer</dt>
-              <dd>Use the installer from nodejs.org.</dd>
-            </div>
-          </dl>
-          <a
-            className="lp-btn"
-            href="https://nodejs.org/en/download"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Get Node.js <UiIcon icon={ExternalLink} size={16} />
-          </a>
-        </li>
-        <li className="lp-need__item">
-          <span className="lp-need__icon" aria-hidden="true">
-            <UiIcon icon={SquareTerminal} />
-          </span>
-          <h3>A command window</h3>
-          <p>Terminal on macOS and Linux, PowerShell on Windows.</p>
-          <p className="lp-need__state">
-            <UiIcon icon={Check} size={16} />
-            Already on your computer
-          </p>
-        </li>
-        <li className="lp-need__item">
-          <span className="lp-need__icon" aria-hidden="true">
-            <UiIcon icon={Lock} />
-          </span>
-          <h3>Read-only board access</h3>
-          <p>
-            A Jira, Trello or Azure DevOps token, for when you connect your
-            board.
-          </p>
-          <p className="lp-need__state">
-            <UiIcon icon={Check} size={16} />
-            Not needed for the sample report
-          </p>
-        </li>
-      </ul>
+          <div>
+            <h3>Node.js 22 or newer</h3>
+            <p>
+              Runs Steerloom on your computer and brings npm, which installs it.
+            </p>
+            <a
+              className="lp-btn"
+              href="https://nodejs.org/en/download"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Get Node.js <UiIcon icon={ExternalLink} size={16} />
+            </a>
+          </div>
+        </div>
+        <dl className="lp-need__where">
+          <div>
+            <dt>Company computer</dt>
+            <dd>Request Node.js from your company’s software catalogue.</dd>
+          </div>
+          <div>
+            <dt>Your own computer</dt>
+            <dd>Use the installer from nodejs.org.</dd>
+          </div>
+        </dl>
+      </div>
     </section>
   )
 }

@@ -80,22 +80,21 @@ installation (`127.0.0.1`) never shows the landing page.
 The local setup page uses the same light theme as the rest of the app (it
 follows the theme toggle). It reads top to bottom as a guide:
 
-1. **Before you install**: what is needed and where it comes from. Node.js 22
-   or newer (the company software catalogue, or nodejs.org), a command window
-   (already on the computer) and read-only board access (only when connecting a
-   board).
+1. **Before you install**: Node.js 22 or newer, and where it comes from (the
+   company software catalogue, or nodejs.org).
 2. **Install and start**, the main section: four steps (open the command
    window, `node --version`, `npm install -g steerloom`, `steerloom`) beside a
-   walkthrough that plays what the command window shows at each one. "Watch
-   this step" plays one step and rests on its result; under the walkthrough the
-   page says what to expect and what to do when something else appears. A
+   demonstration of what the command window shows at each one. It plays by
+   itself while it is on screen and starts over at the end, with a small pause
+   control; "Watch this step" plays one step and rests on its result. Under it
+   the page says what to expect and what to do when something else appears. A
    macOS / Linux | Windows toggle (Windows is preselected when the browser
    reports Windows) changes how the command window is opened and what it looks
    like; the commands are the same everywhere and fixed
-   (`src/lib/workspace/install-commands.ts`). The walkthrough is an
-   illustration (`src/features/workspace/local/install-guide.ts`): nothing runs,
-   it never plays by itself, and with reduced motion each scene is shown
-   finished.
+   (`src/lib/workspace/install-commands.ts`). The demonstration is an
+   illustration (`src/features/workspace/local/install-guide.ts`): nothing
+   runs, and with reduced motion it does not play: each step shows its
+   finished scene.
 3. **After the install**: the commands to start, stop, update and remove.
 
 Each release (`.github/workflows/release-local.yml`, on a raised

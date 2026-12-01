@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Pause, Play, RotateCcw } from 'lucide-react'
+import { Check, Pause, Play } from 'lucide-react'
 import { UiIcon } from '../../../components/UiIcon'
 import {
   INSTALL_COMMAND,
@@ -146,55 +146,72 @@ function guideSteps(windows: boolean): GuideStep[] {
 }
 
 /**
- * The install guide: four steps beside a walkthrough that plays what the
- * command window shows at each one. The same commands on every system; the
- * platform only changes how the command window is opened and what it looks
- * like. Nothing in the walkthrough runs.
+ * The install guide: four steps beside a demonstration of what the command
+ * window shows at each one. The demonstration plays by itself while it is
+ * on screen and starts over at the end; choosing a step plays that step and
+ * rests on its result. The same commands on every system; the platform only
+ * changes how the command window is opened and what it looks like. Nothing
+ * in the demonstration runs.
  */
 export function InstallGuide({ footer }: { footer?: ReactNode }) {
   const [platform, setPlatform] = useState(defaultPlatform)
-  const [progress, setProgress] = useState(0)
-  // The tick the walkthrough plays on to; null while it is paused.
-  const [playTo, setPlayTo] = useState<number | null>(null)
   const [still] = useState(
     () =>
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
   )
+  const [progress, setProgress] = useState(0)
+  // The tick the demonstration plays on to; null while it is paused. People
+  // who asked for less motion get still scenes, so it never plays for them.
+  const [playTo, setPlayTo] = useState<number | null>(still ? null : END)
+  // Playing the whole of it starts over at the end; one step rests there.
+  const [looping, setLooping] = useState(true)
+  const [inView, setInView] = useState(true)
   const { copied, status, copy } = useCopy()
   const player = useRef<HTMLDivElement>(null)
   const windows = platform === 'windows'
   const enter = windows ? 'Enter' : 'Return'
-  const shell = windows ? 'PowerShell' : 'Terminal'
   const steps = guideSteps(windows)
-  const playing = playTo !== null && progress < playTo
+  const running = playTo !== null && (looping || progress < playTo)
+  const playing = running && inView
   const scene = sceneAt(progress)
   const stepIndex = stepAt(progress)
   const current = steps[stepIndex] ?? steps[0]!
-  const screen =
-    scene === 0
-      ? windows
-        ? 'Windows search'
-        : 'Spotlight search'
-      : scene <= 3
-        ? shell
-        : 'Your browser'
 
   useEffect(() => {
     if (!playing) return
     const timer = window.setInterval(() => {
-      setProgress((value) => Math.min(value + 1, playTo ?? END))
+      setProgress((value) => {
+        const last = playTo ?? END
+        return value < last ? value + 1 : looping ? 0 : value
+      })
     }, 100)
     return () => window.clearInterval(timer)
-  }, [playing, playTo])
+  }, [playing, playTo, looping])
 
-  function seek(value: number) {
-    setProgress(value)
-    setPlayTo(null)
+  // It only plays while it is on screen.
+  useEffect(() => {
+    const element = player.current
+    if (!element || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(
+      ([entry]) => setInView(entry?.isIntersecting ?? true),
+      { threshold: 0.25 },
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  function playAll(from: number) {
+    setProgress(from)
+    setLooping(true)
+    setPlayTo(still ? null : END)
   }
   /** Plays one step and rests on what it should look like at the end. */
   function watch(step: number) {
-    if (still) seek(stepLastTick(step))
-    else {
+    setLooping(false)
+    if (still) {
+      setProgress(stepLastTick(step))
+      setPlayTo(null)
+    } else {
       setProgress(stepFirstTick(step))
       setPlayTo(stepLastTick(step))
     }
@@ -215,7 +232,8 @@ export function InstallGuide({ footer }: { footer?: ReactNode }) {
         <div>
           <h2 id="local-install-title">Install and start</h2>
           <p className="lp-section-head__lead">
-            Four steps, three commands. Paste each command and press {enter}.
+            Paste each command and press {enter}. The demonstration shows what
+            you should see.
           </p>
         </div>
         <div className="lp-seg" role="group" aria-label="Operating system">
@@ -226,7 +244,7 @@ export function InstallGuide({ footer }: { footer?: ReactNode }) {
               aria-pressed={platform === os}
               onClick={() => {
                 setPlatform(os)
-                seek(0)
+                playAll(0)
               }}
             >
               {platformLabel[os]}
@@ -277,10 +295,6 @@ export function InstallGuide({ footer }: { footer?: ReactNode }) {
           </p>
         </div>
         <div className="lp-player" ref={player}>
-          <div className="lp-player__chrome">
-            <span>{screen}</span>
-            <span>Demonstration. Nothing runs on your computer.</span>
-          </div>
           <InstallScene
             scene={scene}
             phase={progress % SCENE_TICKS}
@@ -289,44 +303,25 @@ export function InstallGuide({ footer }: { footer?: ReactNode }) {
             playing={playing}
             label={sceneLabel(scene, platform)}
           />
-          <div className="lp-player__controls">
-            <button
-              className="lp-player__play"
-              type="button"
-              aria-label={
-                playing
-                  ? 'Pause walkthrough'
-                  : progress === END
-                    ? 'Replay walkthrough'
-                    : 'Play walkthrough'
-              }
-              onClick={() => {
-                if (playing) return setPlayTo(null)
-                if (progress === END) setProgress(0)
-                setPlayTo(END)
-              }}
-            >
-              <UiIcon
-                icon={playing ? Pause : progress === END ? RotateCcw : Play}
-              />
-            </button>
-            <label className="lp-player__timeline">
-              <span className="visually-hidden">Walkthrough position</span>
-              <input
-                type="range"
-                min="0"
-                max={END}
-                value={progress}
-                aria-valuetext={`Step ${stepIndex + 1}: ${current.title}`}
-                onChange={(event) => seek(Number(event.target.value))}
-              />
-            </label>
-            <span className="lp-player__time">
-              {Math.round(progress / 10)} / {Math.round(END / 10)}s
-            </span>
-            <span className="lp-player__caption">
+          <div className="lp-player__step">
+            <span>
               Step {stepIndex + 1} of {STEP_COUNT} · {current.title}
             </span>
+            {!still && (
+              <button
+                type="button"
+                aria-label={
+                  running ? 'Pause the demonstration' : 'Play the demonstration'
+                }
+                onClick={() =>
+                  running
+                    ? setPlayTo(null)
+                    : playAll(progress === END ? 0 : progress)
+                }
+              >
+                <UiIcon icon={running ? Pause : Play} size={16} />
+              </button>
+            )}
           </div>
           <dl className="lp-expect">
             <div>
