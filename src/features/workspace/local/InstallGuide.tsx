@@ -148,8 +148,8 @@ function guideSteps(windows: boolean): GuideStep[] {
 /**
  * The install guide: four steps beside a demonstration of what the command
  * window shows at each one. The demonstration plays by itself while it is
- * on screen and starts over at the end; choosing a step plays that step and
- * rests on its result. The same commands on every system; the platform only
+ * on screen and starts over at the end; copying a step's command plays that
+ * step and rests on its result. The same commands on every system; the platform only
  * changes how the command window is opened and what it looks like. Nothing
  * in the demonstration runs.
  */
@@ -206,7 +206,7 @@ export function InstallGuide({ footer }: { footer?: ReactNode }) {
     setPlayTo(still ? null : END)
   }
   /** Plays one step and rests on what it should look like at the end. */
-  function watch(step: number) {
+  function show(step: number) {
     setLooping(false)
     if (still) {
       setProgress(stepLastTick(step))
@@ -215,10 +215,6 @@ export function InstallGuide({ footer }: { footer?: ReactNode }) {
       setProgress(stepFirstTick(step))
       setPlayTo(stepLastTick(step))
     }
-    player.current?.scrollIntoView?.({
-      block: 'nearest',
-      behavior: still ? 'auto' : 'smooth',
-    })
   }
 
   return (
@@ -274,19 +270,14 @@ export function InstallGuide({ footer }: { footer?: ReactNode }) {
                       command={step.command.text}
                       name={step.command.name}
                       copied={copied === step.command.text}
-                      onCopy={(command) => void copy(command)}
+                      onCopy={(command) => {
+                        // Copying a command means doing that step now.
+                        show(index)
+                        void copy(command)
+                      }}
                     />
                   </div>
                 )}
-                <button
-                  type="button"
-                  className="lp-step__watch"
-                  aria-label={`Watch step ${index + 1}: ${step.title}`}
-                  aria-current={stepIndex === index ? 'step' : undefined}
-                  onClick={() => watch(index)}
-                >
-                  <UiIcon icon={Play} size={16} /> Watch this step
-                </button>
               </li>
             ))}
           </ol>

@@ -85,11 +85,11 @@ it('plays the demonstration by itself, starts over at the end and can be paused'
   expect(screen.getByText('Step 1 of 4 · Open Terminal')).toBeInTheDocument()
 })
 
-it('plays one step and rests on what the command window should show', () => {
+it('plays the step whose command is copied and rests on what the command window should show', () => {
   vi.useFakeTimers()
   render(<LocalSetupPage productionHosted onBack={() => {}} />)
   fireEvent.click(
-    screen.getByRole('button', { name: 'Watch step 3: Install Steerloom' }),
+    screen.getByRole('button', { name: 'Copy the install command' }),
   )
   act(() => {
     vi.advanceTimersByTime(20000)
@@ -126,7 +126,7 @@ it('shows still scenes and never plays for people who asked for less motion', ()
     screen.queryByRole('button', { name: /the demonstration/ }),
   ).not.toBeInTheDocument()
   fireEvent.click(
-    screen.getByRole('button', { name: 'Watch step 2: Check Node.js' }),
+    screen.getByRole('button', { name: 'Copy the check command' }),
   )
   expect(
     screen.getByRole('img', { name: /node --version answers v22.12.0/ }),
@@ -138,7 +138,7 @@ it('copies the commands and starts the demonstration over when switching platfor
   vi.stubGlobal('navigator', { clipboard: { writeText } })
   render(<LocalSetupPage productionHosted onBack={() => {}} />)
   fireEvent.click(
-    screen.getByRole('button', { name: 'Watch step 3: Install Steerloom' }),
+    screen.getByRole('button', { name: 'Copy the install command' }),
   )
   expect(
     screen.getByText('Step 3 of 4 · Install Steerloom'),
@@ -207,7 +207,7 @@ it('preselects Windows there and shows what PowerShell answers', () => {
   expect(fetchMock).not.toHaveBeenCalled()
   vi.useFakeTimers()
   fireEvent.click(
-    screen.getByRole('button', { name: 'Watch step 3: Install Steerloom' }),
+    screen.getByRole('button', { name: 'Copy the install command' }),
   )
   act(() => {
     vi.advanceTimersByTime(7000)

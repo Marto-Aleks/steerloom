@@ -86,7 +86,7 @@ follows the theme toggle). It reads top to bottom as a guide:
    window, `node --version`, `npm install -g steerloom`, `steerloom`) beside a
    demonstration of what the command window shows at each one. It plays by
    itself while it is on screen and starts over at the end, with a small pause
-   control; "Watch this step" plays one step and rests on its result. Under it
+   control; copying a step's command plays that step and rests on its result. Under it
    the page says what to expect and what to do when something else appears. A
    macOS / Linux | Windows toggle (Windows is preselected when the browser
    reports Windows) changes how the command window is opened and what it looks

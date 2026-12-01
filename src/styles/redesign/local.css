@@ -570,26 +570,6 @@
   font-size: 1.125rem;
   font-weight: var(--font-weight-bold);
 }
-.lp-step__watch {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  min-height: 36px;
-  border: 1px solid var(--lp-line);
-  border-radius: var(--radius-pill);
-  padding: 0 var(--space-3);
-  background: transparent;
-  color: var(--lp-ink-2);
-  font: var(--font-weight-semibold) var(--text-caption) var(--font-sans);
-  cursor: pointer;
-}
-.lp-step__watch:hover,
-.lp-step__watch[aria-current='step'] {
-  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
 .lp-step > p {
   max-width: 720px;
   color: var(--lp-ink-2);
