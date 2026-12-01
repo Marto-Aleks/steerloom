@@ -1,12 +1,11 @@
 name: Release local app
 
 # Publishes the local app whenever a push to main raises the version in
-# server/http/release.ts: the npm package "steerloom" (to npm, when the
-# NPM_TOKEN secret is set, and as steerloom.tgz on the GitHub release), the
-# package for copies set up before it, and latest.json, which running copies
-# read to say that an update is out. A push that keeps the version publishes
-# nothing. Push here before deploying steerloom.app, so the release exists
-# first.
+# server/http/release.ts: the npm package "steerloom" (staged on npm, to be
+# approved there, and as steerloom.tgz on the GitHub release), the package
+# for copies set up before it, and latest.json, which running copies read to
+# say that an update is out. A push that keeps the version publishes nothing.
+# Push here before deploying steerloom.app, so the release exists first.
 
 on:
   push:
@@ -70,20 +69,23 @@ jobs:
             dist/release/steerloom-local.tar.gz
             dist/release/latest.json
       # npm first: if it fails, no release exists yet and the run can simply
-      # be started again. The package carries npm's own provenance record.
+      # be started again. Published with npm's trusted publishing: GitHub
+      # proves to npm that this workflow of this repository is publishing, so
+      # no token is stored (a token in NPM_TOKEN is only the fallback). The
+      # version is staged: it goes live when a maintainer approves it on
+      # npmjs.com (Staged Packages) with two-factor sign-in. npm adds the
+      # provenance record itself.
       - if: steps.version.outputs.exists != 'true'
-        name: Publish to npm
+        name: Stage on npm
         run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::warning::The NPM_TOKEN secret is not set: the npm package was not published."
-            exit 0
-          fi
           packed=$(tar -xzOf dist/release/steerloom.tgz package/package.json | sed -n 's/^  "version": "\(.*\)",$/\1/p')
           if npm view "steerloom@$packed" version >/dev/null 2>&1; then
             echo "steerloom@$packed is already on npm."
             exit 0
           fi
-          npm publish dist/release/steerloom.tgz --access public --provenance
+          # A fixed npm version that has "stage publish" and trusted publishing.
+          npx -y npm@12.2.3 stage publish dist/release/steerloom.tgz --access public
+          echo "::notice::steerloom@$packed is staged on npm. Approve it on npmjs.com (Staged Packages) to make it installable."
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - if: steps.version.outputs.exists != 'true'
