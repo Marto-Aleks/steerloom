@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { openSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { mkdirSync, openSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { applyPendingUpdate, rollBack, UPDATE_EXIT_CODE } from './app-update'
 
 /*
@@ -118,28 +118,31 @@ export function runSupervisor({
 }
 
 /**
- * --detach: start Steerloom in the background, hidden, and return at once.
- * The Windows icon starts node.exe with it, so no script host or command
- * prompt is needed to keep Steerloom out of a console window. Output goes to
- * steerloom.log beside the app folder, where the launchers have always
- * written it.
+ * Starts Steerloom in the background, hidden, and returns at once: what
+ * `steerloom` does, and the earlier start files' --detach. No script host or
+ * command prompt is needed to keep it out of a console window. Output goes
+ * to the log.
  */
 export function detach({
   execPath,
   script,
   args,
-  appDir,
+  cwd,
+  logFile,
   start = spawn,
 }: {
   execPath: string
   script: string
+  /** Flags for the supervisor it starts, such as --open. */
   args: string[]
-  appDir: string
+  cwd: string
+  logFile: string
   start?: typeof spawn
 }): void {
-  const log = openSync(resolve(dirname(appDir), 'steerloom.log'), 'a')
-  start(execPath, [script, ...args.filter((arg) => arg !== '--detach')], {
-    cwd: appDir,
+  mkdirSync(dirname(logFile), { recursive: true })
+  const log = openSync(logFile, 'a')
+  start(execPath, [script, ...args], {
+    cwd,
     detached: true,
     windowsHide: true,
     stdio: ['ignore', log, log],

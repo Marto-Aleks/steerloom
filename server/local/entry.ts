@@ -1,43 +1,164 @@
 /*
- * server.mjs, as the launcher starts it. Started by the launcher (or by
- * hand), this is the supervisor: it runs the Steerloom server as its child,
- * so "Update now" can put a new version in place and restart it without a
- * shell (supervisor.ts). Started by the supervisor, it is the server.
+ * The `steerloom` command, and server.mjs as the earlier start files run it.
+ * `steerloom` starts the supervisor in the background, which runs the
+ * Steerloom server as its child (supervisor.ts). Started by the supervisor,
+ * this file is the server.
  *
- *   --no-supervisor   run the server directly, without updates from the app
- *   --detach          start in the background, hidden, and return at once
- *   --stop            ask the running Steerloom of this folder to stop
+ * Words are for people (cli.ts: start, stop, status, uninstall, version).
+ * Flags are what the earlier start files pass: --open, --detach, --stop,
+ * and --no-supervisor to run the server directly.
  */
-import { dirname } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { RELEASE } from '../http/release'
+import { HELP, parseCommand, SUPERVISE } from './cli'
+import {
+  appLayout,
+  carryOver,
+  earlierInstall,
+  removeEarlierLaunchers,
+} from './home'
 import { detach, runSupervisor, SUPERVISOR_ENV } from './supervisor'
-import { stopRunning } from './stop'
+import { portOf, runningVersion, stopRunning } from './stop'
 
-const appDir = dirname(fileURLToPath(import.meta.url))
-if (process.env[SUPERVISOR_ENV] || process.argv.includes('--no-supervisor')) {
-  await import('./main')
-} else if (process.argv.includes('--stop')) {
-  const result = await stopRunning(appDir)
-  console.info(
-    result === 'stopped'
-      ? 'Steerloom stopped.'
-      : result === 'not-running'
-        ? 'Steerloom was not running.'
-        : 'Steerloom did not accept the request to stop.',
-  )
-  process.exitCode = result === 'refused' ? 1 : 0
-} else if (process.argv.includes('--detach')) {
-  detach({
-    execPath: process.execPath,
-    script: fileURLToPath(import.meta.url),
-    args: process.argv.slice(2),
-    appDir,
-  })
-} else {
-  runSupervisor({
-    execPath: process.execPath,
-    script: fileURLToPath(import.meta.url),
-    args: process.argv.slice(2),
-    appDir,
-  })
+const script = fileURLToPath(import.meta.url)
+const appDir = dirname(script)
+const layout = appLayout(appDir)
+// Settings and data are read from the folder Steerloom runs in.
+if (resolve(layout.home) !== process.cwd()) {
+  mkdirSync(layout.home, { recursive: true, mode: 0o700 })
+  process.chdir(layout.home)
 }
+const say = (text: string) => console.info(text)
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+/**
+ * First start after installing with npm: bring the boards and settings of
+ * an earlier install along, and leave only one Steerloom to start.
+ */
+async function moveFromEarlierInstall(): Promise<boolean> {
+  const earlier = layout.packaged ? earlierInstall() : null
+  if (!earlier || existsSync(join(layout.home, '.flowlens'))) return true
+  const stopped = await stopRunning(earlier.app)
+  if (stopped === 'refused') {
+    say(
+      `An earlier Steerloom is still running. Stop it first (${join(earlier.dir, 'stop-steerloom')}), then run "steerloom" again.`,
+    )
+    return false
+  }
+  if (stopped === 'stopped') await wait(1500)
+  carryOver(layout.home, earlier)
+  removeEarlierLaunchers(earlier)
+  say(
+    `Your boards and settings from the earlier install are now in ${layout.home}. Its icon was removed; ${earlier.dir} is kept as a copy.`,
+  )
+  return true
+}
+
+async function main() {
+  if (process.env[SUPERVISOR_ENV] || process.argv.includes('--no-supervisor')) {
+    await import('./main')
+    return
+  }
+  const command = parseCommand(process.argv.slice(2))
+  switch (command.run) {
+    case 'start': {
+      if (!(await moveFromEarlierInstall())) {
+        process.exitCode = 1
+        return
+      }
+      const address = `http://127.0.0.1:${portOf(layout.home)}/`
+      const running = await runningVersion(layout.home)
+      detach({
+        execPath: process.execPath,
+        script,
+        args: [SUPERVISE, ...(command.open ? ['--open'] : [])],
+        cwd: layout.home,
+        logFile: layout.logFile,
+      })
+      say(
+        running
+          ? `Steerloom is already running at ${address}`
+          : `Steerloom is starting at ${address}`,
+      )
+      say('Stop it with: steerloom stop')
+      return
+    }
+    case 'detach':
+      detach({
+        execPath: process.execPath,
+        script,
+        args: [SUPERVISE, ...command.args],
+        cwd: layout.home,
+        logFile: layout.logFile,
+      })
+      return
+    case 'supervise':
+      runSupervisor({
+        execPath: process.execPath,
+        script,
+        args: command.args,
+        appDir,
+      })
+      return
+    case 'stop': {
+      const result = await stopRunning(layout.home)
+      say(
+        result === 'stopped'
+          ? 'Steerloom stopped.'
+          : result === 'not-running'
+            ? 'Steerloom was not running.'
+            : 'Steerloom did not accept the request to stop.',
+      )
+      process.exitCode = result === 'refused' ? 1 : 0
+      return
+    }
+    case 'status': {
+      const running = await runningVersion(layout.home)
+      say(
+        running
+          ? `Steerloom ${running} is running at http://127.0.0.1:${portOf(layout.home)}/`
+          : 'Steerloom is not running. Start it with: steerloom',
+      )
+      say(`Installed version: ${RELEASE.version}`)
+      say(`Your data and settings: ${layout.home}`)
+      return
+    }
+    case 'uninstall': {
+      await stopRunning(layout.home)
+      const removed = removeEarlierLaunchers({
+        dir: process.env.STEERLOOM_DIR?.trim() || join(homedir(), 'steerloom'),
+      })
+      for (const path of removed) say(`Removed ${path}`)
+      if (command.data) {
+        for (const name of ['.flowlens', '.env.local', 'steerloom.log'])
+          rmSync(join(layout.home, name), { recursive: true, force: true })
+        // The folder itself goes only when it was Steerloom's own and is empty.
+        if (layout.packaged && !readdirSync(layout.home).length) {
+          process.chdir(homedir())
+          rmSync(layout.home, { recursive: true, force: true })
+        }
+        say(`Removed your Steerloom data in ${layout.home}`)
+      } else {
+        say(
+          `Your data is kept in ${layout.home}. To remove it too: steerloom uninstall --data`,
+        )
+      }
+      if (layout.packaged)
+        say('To remove the program itself: npm uninstall -g steerloom')
+      return
+    }
+    case 'version':
+      say(RELEASE.version)
+      return
+    case 'help':
+      if (command.unknown) say(`Unknown command: ${command.unknown}\n`)
+      say(HELP)
+      process.exitCode = command.unknown ? 1 : 0
+      return
+  }
+}
+
+await main()

@@ -29,12 +29,13 @@ boards.
 
 In the installed app, an **Update available** button appears in the top bar
 when the latest GitHub release of Steerloom is newer (its `latest.json`, from
-`RELEASE` in `server/http/release.ts`). It opens what is new and **Update
-now**: Steerloom downloads the release's package itself, checks its size and
-SHA-256, and restarts with it, keeping boards, dashboards and settings, with
-no shell (`server/local/self-update.ts`, `supervisor.ts`). The update command
-is one click away, for pasting into Terminal or PowerShell instead. **Later**
-hides the button for three days. The app checks on start, hourly, on each page
+`RELEASE` in `server/http/release.ts`). It opens what is new and the update
+command to paste into Terminal or PowerShell:
+`steerloom stop; npm install -g steerloom@latest; steerloom`. Nothing updates
+by itself. Copies set up before the npm package keep **Update now**, which
+downloads the release's package, checks its size and SHA-256 and restarts with
+it (`server/local/self-update.ts`, `supervisor.ts`); installing with npm moves
+them over (`server/local/home.ts`). **Later** hides the button for three days. The app checks on start, hourly, on each page
 load (at most once a minute) and when the computer comes back online, sending
 nothing but the request itself; offline or blocked, nothing is shown. Raise
 `RELEASE.version` (YYYY.MM.DD[.n]) with each release worth installing.

@@ -7,8 +7,13 @@
  * when a change is worth installing, and say what is new in plain words.
  */
 export const RELEASE = {
-  version: '2026.11.29.4',
+  version: '2026.12.1',
   notes: [
+    'Steerloom now installs with npm: “npm install -g steerloom”, then “steerloom”. It uses the Node.js already on your computer; no script is downloaded and run, and the package has no dependencies and no install scripts',
+    'New commands: steerloom (start), steerloom stop, steerloom status and steerloom uninstall. No icon is added, and your boards and settings live in a .steerloom folder in your home folder',
+    'Coming from an earlier install: install with npm and run “steerloom”. It brings your boards, connections and settings along and removes the earlier icon',
+    'Each release carries the package as a file (steerloom.tgz) with its SHA-256 and a signed build record, to check and install without the npm registry',
+    'The install scripts are no longer offered or published',
     'Steerloom sends tokens and keys only over HTTPS: it refuses a plain http address for Azure DevOps or a company AI endpoint (http stays possible for a model on this computer), including settings saved earlier',
     'GitHub and Figma tokens are never forwarded if those services answer with a redirect',
     'Update backups no longer include the key that decrypts saved connections, or .env.local, so a backup alone reveals no token',

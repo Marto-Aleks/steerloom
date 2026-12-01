@@ -8,7 +8,7 @@ import {
 } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { LocalSetupPage } from './LocalExperience'
-import { installCommands } from '../../lib/workspace/install-commands'
+import { INSTALL_COMMAND } from '../../lib/workspace/install-commands'
 import DesignPreview from './DesignPreview'
 
 afterEach(() => {
@@ -29,7 +29,7 @@ it('opens the local design preview and keeps the destination in the URL', () => 
   expect(window.location.search).toContain('view=local')
   expect(screen.getByText('Read-only')).toBeInTheDocument()
   expect(
-    screen.getByRole('heading', { name: 'Install with one command' }),
+    screen.getByRole('heading', { name: 'Install with npm' }),
   ).toBeInTheDocument()
 })
 
@@ -40,12 +40,16 @@ it('plays, pauses, finishes and replays the guide without running installation c
   act(() => {
     vi.advanceTimersByTime(7500)
   })
-  expect(screen.getByText('Step 2 of 3 · Start Steerloom')).toBeInTheDocument()
+  expect(
+    screen.getByText('Step 2 of 3 · Install and start Steerloom'),
+  ).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /Pause walkthrough/ }))
   act(() => {
     vi.advanceTimersByTime(10000)
   })
-  expect(screen.getByText('Step 2 of 3 · Start Steerloom')).toBeInTheDocument()
+  expect(
+    screen.getByText('Step 2 of 3 · Install and start Steerloom'),
+  ).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /Play walkthrough/ }))
   act(() => {
     vi.advanceTimersByTime(30000)
@@ -57,35 +61,36 @@ it('plays, pauses, finishes and replays the guide without running installation c
     screen.getByText('Step 3 of 3 · Open your workspace'),
   ).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /Replay walkthrough/ }))
-  expect(
-    screen.getByText('Step 1 of 3 · Install Node.js and download'),
-  ).toBeInTheDocument()
+  expect(screen.getByText('Step 1 of 3 · Get Node.js')).toBeInTheDocument()
 })
 
 it('copies the selected platform command and resets the walkthrough when switching platform', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined)
   vi.stubGlobal('navigator', { clipboard: { writeText } })
   render(<LocalSetupPage productionHosted onBack={() => {}} />)
-  fireEvent.click(screen.getByRole('button', { name: /Start Steerloom/ }))
-  expect(screen.getByText('Step 2 of 3 · Start Steerloom')).toBeInTheDocument()
+  fireEvent.click(
+    screen.getByRole('button', { name: /Install and start Steerloom/ }),
+  )
+  expect(
+    screen.getByText('Step 2 of 3 · Install and start Steerloom'),
+  ).toBeInTheDocument()
   fireEvent.click(
     within(screen.getByRole('group', { name: 'Operating system' })).getByRole(
       'button',
       { name: 'Windows' },
     ),
   )
-  expect(
-    screen.getByText('Step 1 of 3 · Install Node.js and download'),
-  ).toBeInTheDocument()
+  expect(screen.getByText('Step 1 of 3 · Get Node.js')).toBeInTheDocument()
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy command 1' }))
   })
-  expect(writeText).toHaveBeenCalledWith('cd "$HOME\\Downloads"')
+  // The same two commands on every system.
+  expect(writeText).toHaveBeenCalledWith('npm install -g steerloom')
   expect(screen.getByRole('status')).toHaveTextContent('Copied:')
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Copy command 4' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Copy command 2' }))
   })
-  expect(writeText).toHaveBeenLastCalledWith('node server.mjs --open')
+  expect(writeText).toHaveBeenLastCalledWith('steerloom')
   vi.unstubAllGlobals()
 })
 
@@ -106,15 +111,15 @@ it('allows seeking inside the player and pauses at the selected step', () => {
   expect(
     screen.getByRole('button', { name: /Play walkthrough/ }),
   ).toBeInTheDocument()
-  expect(screen.getByText('Step 2 of 3 · Start Steerloom')).toBeInTheDocument()
+  expect(
+    screen.getByText('Step 2 of 3 · Install and start Steerloom'),
+  ).toBeInTheDocument()
   expect(
     screen.getByRole('link', { name: /Node.js 22 or newer/ }).closest('li'),
-  ).toHaveTextContent('Install Node.js and download')
+  ).toHaveTextContent('Get Node.js')
 })
 
-const GITHUB = installCommands()
-
-function stubInstallCommand(userAgent: string) {
+function stubClipboard(userAgent: string) {
   const writeText = vi.fn().mockResolvedValue(undefined)
   vi.stubGlobal('navigator', { userAgent, clipboard: { writeText } })
   const fetchMock = vi.fn()
@@ -122,38 +127,46 @@ function stubInstallCommand(userAgent: string) {
   return { writeText, fetchMock }
 }
 
-it('offers the PowerShell command first on Windows and the shell command on macOS', async () => {
-  const { writeText, fetchMock } = stubInstallCommand(
+it('shows the same two npm commands on Windows and macOS, each with its own way in', async () => {
+  const { writeText, fetchMock } = stubClipboard(
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
   )
   render(<LocalSetupPage productionHosted onBack={() => {}} />)
+  const install = screen.getByRole('region', { name: 'Install with npm' })
   const toggle = within(screen.getByRole('group', { name: 'Install on' }))
   expect(
     toggle.getByRole('button', { name: 'Windows 10 / 11' }),
   ).toHaveAttribute('aria-pressed', 'true')
-  expect(screen.getByText(/Open Start, type PowerShell/)).toBeInTheDocument()
   expect(
-    screen.getByText(/open Steerloom from the Start menu or your desktop/),
+    within(install).getByText(/Open Start, type PowerShell/),
   ).toBeInTheDocument()
-  // The command is fixed: shown at once, with nothing to fetch.
-  expect(screen.getByText(GITHUB.windowsCommand)).toBeInTheDocument()
+  // The commands are fixed: shown at once, with nothing to fetch.
+  expect(within(install).getByText(INSTALL_COMMAND)).toBeInTheDocument()
   expect(fetchMock).not.toHaveBeenCalled()
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Copy the install command' }),
+    )
   })
-  expect(writeText).toHaveBeenCalledWith(GITHUB.windowsCommand)
+  expect(writeText).toHaveBeenCalledWith('npm install -g steerloom')
+  await act(async () => {
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Copy the start command' }),
+    )
+  })
+  expect(writeText).toHaveBeenLastCalledWith('steerloom')
   fireEvent.click(toggle.getByRole('button', { name: 'macOS / Linux' }))
-  expect(screen.getByText(GITHUB.command)).toBeInTheDocument()
+  expect(within(install).getByText(/Open Terminal/)).toBeInTheDocument()
+  expect(within(install).getByText(INSTALL_COMMAND)).toBeInTheDocument()
+  // No script is offered anywhere on the page.
+  expect(document.body.textContent).not.toMatch(/curl|install\.sh|\| ?iex/)
   expect(
-    screen.getByText(/open Steerloom from Launchpad or Spotlight/),
-  ).toBeInTheDocument()
-  expect(
-    screen.getByText('Prefer to install step by step?'),
+    screen.getByText('New to the command line? See it step by step'),
   ).toBeInTheDocument()
 })
 
-it('defaults the one-command install to macOS / Linux outside Windows', () => {
-  stubInstallCommand('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)')
+it('defaults the install steps to macOS / Linux outside Windows', () => {
+  stubClipboard('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)')
   render(<LocalSetupPage productionHosted={false} onBack={() => {}} />)
   expect(
     within(screen.getByRole('group', { name: 'Install on' })).getByRole(
@@ -161,20 +174,24 @@ it('defaults the one-command install to macOS / Linux outside Windows', () => {
       { name: 'macOS / Linux' },
     ),
   ).toHaveAttribute('aria-pressed', 'true')
-  expect(screen.getByText(/Open Terminal/)).toBeInTheDocument()
+  expect(
+    within(screen.getByRole('region', { name: 'Install with npm' })).getByText(
+      /Open Terminal/,
+    ),
+  ).toBeInTheDocument()
 })
 
-it('links the package download on GitHub from the local setup page', () => {
+it('links the package file on GitHub, for installing without the npm registry', () => {
   render(<LocalSetupPage productionHosted onBack={() => {}} />)
   expect(
-    screen.getByRole('link', { name: 'Download steerloom-local.tar.gz' }),
+    screen.getByRole('link', { name: 'Download the package (steerloom.tgz)' }),
   ).toHaveAttribute(
     'href',
-    'https://github.com/Marto-Aleks/steerloom/releases/latest/download/steerloom-local.tar.gz',
+    'https://github.com/Marto-Aleks/steerloom/releases/latest/download/steerloom.tgz',
   )
 })
 
-it('shows the install command without an account and offers an optional email', async () => {
+it('shows the install steps without an account and offers an optional email', async () => {
   const fetchMock = vi.fn<
     (url: string, init?: RequestInit) => Promise<Response>
   >((url) =>
@@ -193,7 +210,11 @@ it('shows the install command without an account and offers an optional email', 
       onBack={() => {}}
     />,
   )
-  expect(await screen.findByText(GITHUB.command)).toBeInTheDocument()
+  expect(
+    within(screen.getByRole('region', { name: 'Install with npm' })).getByText(
+      INSTALL_COMMAND,
+    ),
+  ).toBeInTheDocument()
   expect(screen.getAllByText('Back to Steerloom').length).toBeGreaterThan(0)
   expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute(
     'href',

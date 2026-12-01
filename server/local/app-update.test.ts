@@ -202,13 +202,15 @@ it('knows a server runs under its supervisor only when that is its parent', () =
   expect(supervised({ STEERLOOM_SUPERVISOR: 'x' }, 4242)).toBe(false)
 })
 
-it('starts in the background, hidden, in the app folder, logging beside it', () => {
+it('starts in the background, hidden, in the given folder, writing to the log', () => {
   const calls: Array<{ file: string; args: string[]; options: unknown }> = []
+  const logFile = resolve(home, 'logs', 'steerloom.log')
   detach({
     execPath: 'node',
     script: resolve(appDir, 'server.mjs'),
-    args: ['--open', '--detach'],
-    appDir,
+    args: ['--open'],
+    cwd: appDir,
+    logFile,
     start: ((file: string, args: string[], options: unknown) => {
       calls.push({ file, args, options })
       return { unref: () => {} }
@@ -221,5 +223,5 @@ it('starts in the background, hidden, in the app folder, logging beside it', () 
     detached: true,
     windowsHide: true,
   })
-  expect(existsSync(resolve(home, 'steerloom.log'))).toBe(true)
+  expect(existsSync(logFile)).toBe(true)
 })

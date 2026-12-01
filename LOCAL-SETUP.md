@@ -1,85 +1,58 @@
 # Run Steerloom locally
 
-This package runs the existing Steerloom local workspace on your computer. It
-does not connect your local account to a hosted Steerloom account. Your Jira
-token (Data Center personal access token or Jira Cloud API token) is encrypted
-in `.flowlens/` beside the application. Jira responses
-and imported board rows are used for reports and are not saved as workspace
-records. Only use company data if your organization's policy permits this setup.
+Steerloom runs on your own computer, reads your boards read-only and keeps
+what it reads there. It does not connect your local account to a hosted
+Steerloom account. Only use company data if your organization's policy
+permits this setup.
 
-## Company computers: download, check, then run
+## Install
 
-On a computer your company manages, use this way instead of the one-command
-install. The installer is a file you download, check and then run, rather
-than a download that runs at once.
-
-1. Open the latest release:
-   <https://github.com/Marto-Aleks/steerloom/releases/latest>. Note its
-   version (for example `v2026.11.29.3`). The table at the end of the release
-   notes lists the SHA-256 of every file in it.
-2. Download the installer from that release in your browser (it uses your
-   company's proxy): `install.sh` for macOS and Linux, `install.ps1` for
-   Windows.
-3. Check it before running it. Its SHA-256 must match the release page
-   exactly.
-
-   macOS and Linux, in Terminal:
-
-   ```sh
-   cd ~/Downloads
-   shasum -a 256 install.sh
-   ```
-
-   Windows, in PowerShell:
-
-   ```powershell
-   cd $HOME\Downloads
-   Get-FileHash .\install.ps1
-   ```
-
-4. Read it if you like: it is plain text. It installs only that release's
-   package, and checks that package's SHA-256 before unpacking it.
-5. Run it.
-
-   macOS and Linux:
-
-   ```sh
-   sh install.sh
-   ```
-
-   Windows (some companies block running downloaded scripts; ask IT, or use
-   [Step by step](#step-by-step-if-you-prefer) below):
-
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\install.ps1
-   ```
-
-To be told before anything runs, ask IT to try it on a managed computer
-first: install, open Steerloom, stop it, and check what their tools report.
-
-## macOS and Linux: one command
-
-Copy the command from <https://steerloom.app/?hosted=1&page=local> (no account
-needed) and paste it into Terminal. It is the same for everyone and never
-expires:
+Steerloom is the npm package `steerloom`. It needs
+[Node.js 22 or newer](https://nodejs.org/en/download); on a company computer,
+request Node.js from your company's software catalogue. Then, in Terminal
+(macOS, Linux) or PowerShell (Windows):
 
 ```sh
-curl -fsSL "https://github.com/Marto-Aleks/steerloom/releases/latest/download/install.sh" | sh
+npm install -g steerloom
+steerloom
 ```
 
-The command on the Steerloom page also reads your Mac's proxy setting, because
-Terminal does not follow it on its own; on computers without a proxy it adds
-nothing. It downloads from Steerloom's GitHub releases, which company
-networks reach more often than steerloom.app, and checks the package against
-the SHA-256 of that release before unpacking it. It installs into
-`~/steerloom` (set `STEERLOOM_DIR` to choose another folder), adds Node.js 22
-just for Steerloom when yours is missing or older (downloaded from nodejs.org
-and checked against its published checksum), unpacks the ready-to-run app and
-opens it in its own window. Nothing is installed from npm. No admin rights are
-needed, and you can close Terminal afterwards.
+The first line installs it; the second starts it and opens it in your
+browser, signed in. npm installs one ready-built package: it has no
+dependencies and runs no install scripts, and nothing is downloaded and run
+as a script.
 
-Opening Steerloom from its app icon signs you in: the first start creates your
-workspace on this computer, with no username or password to choose. The icon
+If `npm install -g` says it may not write to its folder (EACCES), your
+Node.js keeps global packages where only an administrator may write. Use
+`npx steerloom` instead, which needs no global install, or ask IT.
+
+### Install from a file
+
+Without the npm registry, or to install one exact, checked release:
+
+1. Open the release on <https://github.com/Marto-Aleks/steerloom/releases>
+   and download `steerloom.tgz`.
+2. Check its SHA-256 against the table on the release page
+   (`shasum -a 256 steerloom.tgz`, or `Get-FileHash .\steerloom.tgz` in
+   PowerShell).
+3. Install it: `npm install -g ./steerloom.tgz`
+
+## Use
+
+| Command               | What it does                                            |
+| --------------------- | ------------------------------------------------------- |
+| `steerloom`           | Starts Steerloom in the background and opens it         |
+| `steerloom stop`      | Stops it                                                |
+| `steerloom status`    | Says whether it runs, its version and where its data is |
+| `steerloom uninstall` | Stops it and removes what earlier installs left         |
+| `steerloom help`      | Lists the commands                                      |
+
+You can close the command window after `steerloom`; it keeps running until
+`steerloom stop` or until you sign out of the computer. `steerloom start
+--no-open` starts it without opening the browser.
+
+**Signing in.** `steerloom` opens the app signed in: the first start creates
+your workspace on this computer, with no username or password to choose. It
 writes a one-time code into a small sign-in page in Steerloom's data folder,
 which only your computer account can read, and opens that page; the code never
 appears in a web address or a command line, and it expires after two minutes.
@@ -87,85 +60,49 @@ Other programs and other people on the computer still see a sign-in page. On a
 computer shared under one login, create separate accounts from the sign-in
 page instead.
 
-Next time, open **Steerloom** from Launchpad or Spotlight on macOS (it is in
-`~/Applications`), or from your applications menu on Linux. It runs quietly in
-the background; stop it with `~/steerloom/stop-steerloom`. Running the command
-again updates Steerloom and keeps your local data.
-
-## Windows: one command
-
-Open Start, type PowerShell and press Enter, then paste this and press Enter
-(it is also on <https://steerloom.app/?hosted=1&page=local>, under
-**Windows 10 / 11**):
-
-```powershell
-irm "https://github.com/Marto-Aleks/steerloom/releases/latest/download/install.ps1" | iex
-```
-
-It works in Windows PowerShell 5.1 (built into Windows 10 and 11) and
-PowerShell 7, needs no admin rights, and checks the package against the
-release's SHA-256 before unpacking it. It
-installs into `%USERPROFILE%\steerloom` (set `$env:STEERLOOM_DIR` to choose
-another folder), adds Node.js 22 just for Steerloom when yours is missing or
-older (checksum-verified), unpacks the app with Windows' built-in `tar`, adds
-**Steerloom** to the Start menu and the desktop, and opens it in a Microsoft
-Edge app window. Next time, open it from the Start menu or the desktop. Stop it
-with `%USERPROFILE%\steerloom\stop-steerloom.cmd`. Running the command again
-updates Steerloom and keeps your local data.
-
-On managed computers, a company proxy, antivirus or download policy can block
-nodejs.org or github.com (and `objects.githubusercontent.com`, where GitHub
-keeps release files). If the command stops with an error, ask IT to allow
-those sites or use the steps below.
-
-**Updates.** When a new version is out, Steerloom shows **Update available**.
-**Update now** downloads the new version from Steerloom's GitHub releases,
-checks it against the size and SHA-256 the release's `latest.json` gives for
-it, copies your data aside, and
-restarts Steerloom with it; the page reconnects by itself. It runs no shell
-and no installer: Steerloom's own Node.js downloads the file and its small
-supervisor process (the `server.mjs` the launcher starts) puts the new files
-in place, keeping `.flowlens/` and `.env.local`. If the new version does not
-start, the previous one is put back and started, and the app offers the
-update command instead. The previous version waits in `updates/previous`
-beside the app until the next update.
-
-Copies installed before version 2026.11.28.2 update once with the command
-(paste it into Terminal or PowerShell): their **Update now** still starts the
-installer through a shell, which security tools on company computers can
-flag. To keep updates to the command only, add `STEERLOOM_SELF_UPDATE=off` to
-`.env.local` in the `steerloom-local` folder.
-
-## Step by step (if you prefer)
-
-The download is the ready-to-run app: a small server (`server.mjs`) and the
-built web app. It needs Node.js 22 or newer and nothing else. Install Node.js
-for your operating system, save `steerloom-local.tar.gz` to Downloads, and open
-Terminal (macOS) or PowerShell (Windows) in that folder.
-
-On macOS:
+**Updating.** When a new version is out, Steerloom shows **Update available**
+with what is new and this command:
 
 ```sh
-tar -xzf steerloom-local.tar.gz
-cd steerloom-local
-node server.mjs --open
+steerloom stop; npm install -g steerloom@latest; steerloom
 ```
 
-On Windows PowerShell:
+Nothing updates by itself.
 
-```powershell
-tar -xzf .\steerloom-local.tar.gz
-cd .\steerloom-local
-node server.mjs --open
-```
+**Removing.** `steerloom uninstall` stops Steerloom and keeps your data;
+`steerloom uninstall --data` removes your data too. Then
+`npm uninstall -g steerloom` removes the program.
 
-Then open `http://127.0.0.1:5173/` and create your local account. Choose
-**Connect Jira** and paste a Jira project link. For Jira Data Center, enter your
-personal access token. For Jira Cloud (`*.atlassian.net`), enter your Atlassian
-account email and an API token created at
+## Where things are
+
+- **The program:** npm's global folder (`npm root -g`), replaced on update.
+- **Your data and settings:** `~/.steerloom` (on Windows,
+  `%USERPROFILE%\.steerloom`): `.flowlens/` with your accounts, dashboards and
+  encrypted connections, `.env.local` with your settings, and `steerloom.log`.
+  Set `STEERLOOM_HOME` to use another folder.
+- **Settings:** copy `.env.example` from the package to `~/.steerloom/.env.local`
+  and fill in what you need. Port 5173 is used by default; set
+  `STEERLOOM_PORT` to change it (Google and Atlassian sign-in expect 5173).
+
+## Coming from an earlier install
+
+Copies set up before the npm package (a `steerloom` folder in your home
+folder, with a Steerloom icon) move over on their own: install with npm and
+run `steerloom`. The first start stops the earlier copy, copies its boards,
+connections and settings to `~/.steerloom`, and removes its icon and start
+files, so only one Steerloom can be started. The earlier folder is kept as a
+copy; delete it when you are sure. If the earlier copy is too old to be asked
+to stop, Steerloom says so: stop it with `~/steerloom/stop-steerloom`, then
+run `steerloom` again.
+
+## Connecting your boards
+
+Choose **Connect Jira** and paste a Jira project link. For Jira Data Center,
+enter your personal access token. For Jira Cloud (`*.atlassian.net`), enter
+your Atlassian account email and an API token created at
 [id.atlassian.com → Security → API tokens](https://id.atlassian.com/manage-profile/security/api-tokens).
-Steerloom only reads from Jira. You can also connect Trello or try the fictional
-demo without connecting Jira.
+Steerloom only reads from Jira. You can also connect Trello or Azure DevOps,
+or try the fictional demo without connecting anything.
 
 Some companies put Jira Data Center behind an API gateway that needs its own
 key, separate from your personal access token: the token says who you are, the
@@ -177,22 +114,17 @@ Steerloom uses your computer's own proxy settings (macOS network settings or
 Windows Internet Settings) when `HTTPS_PROXY` is not set, so it reaches sites
 outside your company network the same way your browser does. Company Jira only
 needs the VPN or office network. Automatic proxy files (PAC) are not followed:
-if your company uses only a PAC file, set `HTTPS_PROXY` in `.env.local`.
-
-If you started it by hand, keep that window open while you use Steerloom; on
-later visits run `node server.mjs --open` from this folder again and stop it with
-Ctrl+C. Port 5173 is used by default; set `STEERLOOM_PORT` in `.env.local` to
-change it (Google and Atlassian sign-in expect 5173).
+if your company uses only a PAC file, set `HTTPS_PROXY` in `.env.local`. npm
+has its own proxy setting (`npm config set proxy …`); on company computers it
+is usually set already.
 
 ## What to keep private
 
-- `.flowlens/` holds your accounts, dashboards and saved connections. Their
-  tokens are encrypted with `.flowlens/credentials.key`, which sits beside
-  them: anyone with the whole folder can decrypt them.
-- `.env.local` holds your settings, and can hold keys in plain text.
-- `backups/` (beside the app) holds copies of `.flowlens/` made before each
-  update, without the encryption key and without `.env.local`, so a backup
-  alone reveals no token. It still holds your account and dashboard data.
+- `~/.steerloom/.flowlens/` holds your accounts, dashboards and saved
+  connections. Their tokens are encrypted with `credentials.key`, which sits
+  beside them: anyone with the whole folder can decrypt them.
+- `~/.steerloom/.env.local` holds your settings, and can hold keys in plain
+  text.
 
 Keep these private and back them up according to your organization's rules.
 Never upload them to a repository, a shared folder or a support ticket.
@@ -222,19 +154,33 @@ To roll Steerloom out on managed computers, approve and distribute one exact
 release rather than the latest:
 
 1. Pick a release on <https://github.com/Marto-Aleks/steerloom/releases> and
-   download its `steerloom-local.tar.gz`, `install.sh` and `install.ps1`.
-2. Check each file's SHA-256 against the table on the release page.
-3. Check that GitHub's build made them, from this repository's release
+   download its `steerloom.tgz`. It is the npm package: the built app and a
+   `package.json`, with no dependencies and no install scripts.
+2. Check its SHA-256 against the table on the release page.
+3. Check that GitHub's build made it, from this repository's release
    workflow, with the [GitHub CLI](https://cli.github.com/):
 
    ```sh
-   gh attestation verify install.sh --repo Marto-Aleks/steerloom
-   gh attestation verify steerloom-local.tar.gz --repo Marto-Aleks/steerloom
+   gh attestation verify steerloom.tgz --repo Marto-Aleks/steerloom
    ```
 
-4. Distribute those files yourselves. Each installer installs only the
-   package of its own release and checks its SHA-256 first.
+   The copy on the npm registry carries npm's own provenance record
+   (`npm audit signatures`).
 
-Releases from 2026.11.29.4 on carry this build record. To turn off in-app
-updates, so that people stay on the approved release, set
-`STEERLOOM_SELF_UPDATE=off` in `.env.local`.
+4. Distribute that file yourselves, or mirror it in your own registry. It
+   installs with `npm install -g ./steerloom.tgz` and the Node.js you provide.
+
+What it does on the computer:
+
+- **Files:** the package in npm's global folder, and `~/.steerloom` for data.
+  No icon, no service, nothing that starts by itself at sign-in.
+- **Processes:** `node` (a small supervisor) and `node` (the server), started
+  by the person with `steerloom`. It starts no command shell or script host.
+  It listens on `127.0.0.1` only. At start it reads the computer's proxy
+  settings (`scutil --proxy` on macOS, `reg query` on Windows) and asks the
+  browser to open.
+- **Network:** the board systems the person connects, GitHub for the update
+  check (a plain request for `latest.json`), and the AI endpoint if one is
+  configured.
+- **Updates:** never by itself. The person runs the npm update command, or
+  you distribute the next approved file.

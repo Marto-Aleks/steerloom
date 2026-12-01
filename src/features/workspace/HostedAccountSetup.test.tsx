@@ -202,13 +202,14 @@ it('opens local setup from ?page=local and returns to the workspaces', async () 
       /Your hosted sign-in does not unlock the local app/,
     ),
   ).toBeInTheDocument()
+  // The same npm commands on every system.
   expect(
-    screen.getByText(/tar -xzf steerloom-local.tar.gz/),
-  ).toBeInTheDocument()
+    screen.getAllByText('npm install -g steerloom').length,
+  ).toBeGreaterThan(0)
   fireEvent.click(screen.getByRole('button', { name: 'Windows' }))
   expect(
-    screen.getByText(/tar -xzf .\\steerloom-local.tar.gz/),
-  ).toBeInTheDocument()
+    screen.getAllByText('npm install -g steerloom').length,
+  ).toBeGreaterThan(0)
   expect(screen.queryByLabelText('Workspace name')).not.toBeInTheDocument()
   fireEvent.click(
     screen.getAllByRole('button', { name: /Back to your workspaces/ })[0]!,

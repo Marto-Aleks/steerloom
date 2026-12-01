@@ -1,10 +1,12 @@
 name: Release local app
 
-# Publishes the local app as a GitHub release of the public repository
-# whenever a push to main raises the version in server/http/release.ts:
-# the package, both installers and latest.json, which installed copies read
-# to offer "Update now". A push that keeps the version publishes nothing.
-# Push here before deploying steerloom.app, so the release exists first.
+# Publishes the local app whenever a push to main raises the version in
+# server/http/release.ts: the npm package "steerloom" (to npm, when the
+# NPM_TOKEN secret is set, and as steerloom.tgz on the GitHub release), the
+# package for copies set up before it, and latest.json, which running copies
+# read to say that an update is out. A push that keeps the version publishes
+# nothing. Push here before deploying steerloom.app, so the release exists
+# first.
 
 on:
   push:
@@ -46,6 +48,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          registry-url: https://registry.npmjs.org
       - if: steps.version.outputs.exists != 'true'
         run: npm ci
       - if: steps.version.outputs.exists != 'true'
@@ -63,16 +66,31 @@ jobs:
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
+            dist/release/steerloom.tgz
             dist/release/steerloom-local.tar.gz
-            dist/release/install.sh
-            dist/release/install.ps1
             dist/release/latest.json
+      # npm first: if it fails, no release exists yet and the run can simply
+      # be started again. The package carries npm's own provenance record.
+      - if: steps.version.outputs.exists != 'true'
+        name: Publish to npm
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::warning::The NPM_TOKEN secret is not set: the npm package was not published."
+            exit 0
+          fi
+          packed=$(tar -xzOf dist/release/steerloom.tgz package/package.json | sed -n 's/^  "version": "\(.*\)",$/\1/p')
+          if npm view "steerloom@$packed" version >/dev/null 2>&1; then
+            echo "steerloom@$packed is already on npm."
+            exit 0
+          fi
+          npm publish dist/release/steerloom.tgz --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - if: steps.version.outputs.exists != 'true'
         run: |
           gh release create "${{ steps.version.outputs.tag }}" \
+            dist/release/steerloom.tgz \
             dist/release/steerloom-local.tar.gz \
-            dist/release/install.sh \
-            dist/release/install.ps1 \
             dist/release/latest.json \
             --title "Steerloom ${{ steps.version.outputs.tag }}" \
             --notes-file dist/release/notes.md \

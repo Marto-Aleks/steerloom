@@ -32,8 +32,12 @@ import { RELEASE } from '../http/release'
 import { keepServing } from '../http/keep-serving'
 import { openApp, showMessage, startPage } from './open-window'
 import { currentCode, issueCode, useCode } from './start-code'
+import { appLayout } from './home'
 
 const here = dirname(fileURLToPath(import.meta.url))
+// Installed with npm, settings and data live in the person's home folder
+// and npm updates the program (home.ts); entry.ts has moved there already.
+const layout = appLayout(here)
 // Company networks that inspect HTTPS: trust what the computer trusts.
 trustSystemCertificates()
 const env = localEnvironment()
@@ -236,7 +240,7 @@ const server = createServer(
       request.method === 'GET' &&
       request.url?.startsWith('/api/local/update-command')
     ) {
-      void updates.command().then((command) => {
+      void updates.command(layout.packaged).then((command) => {
         response.setHeader('Content-Type', 'application/json')
         response.setHeader('Cache-Control', 'no-store')
         response.end(JSON.stringify(command))
@@ -318,7 +322,13 @@ const server = createServer(
     }
     if (request.url === '/healthz') {
       response.setHeader('Content-Type', 'application/json')
-      response.end('{"ok":true,"app":"steerloom-local"}')
+      response.end(
+        JSON.stringify({
+          ok: true,
+          app: 'steerloom-local',
+          version: RELEASE.version,
+        }),
+      )
       return
     }
     let index = 0
@@ -370,7 +380,8 @@ server.on('error', (error: NodeJS.ErrnoException) => {
     console.error(message)
     // Started from the app icon there is no terminal: say it on screen,
     // or the browser quietly shows whatever else answers on that port.
-    if (shouldOpen) showMessage(message, dirname(here))
+    if (shouldOpen)
+      showMessage(message, layout.packaged ? layout.home : dirname(here))
     process.exit(1)
   })
 })

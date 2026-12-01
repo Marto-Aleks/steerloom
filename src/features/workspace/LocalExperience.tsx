@@ -12,8 +12,10 @@ import { SpotIcon } from '../../components/SpotIcon'
 import { UiIcon } from '../../components/UiIcon'
 import { readJsonBody } from '../../lib/progress'
 import {
-  installCommands,
+  INSTALL_COMMAND,
   latestAsset,
+  START_COMMAND,
+  UPDATE_COMMAND,
 } from '../../lib/workspace/install-commands'
 import { LocalFlow } from './local/LocalFlow'
 import { SendToComputer } from './SendToComputer'
@@ -83,35 +85,16 @@ const END = SCENE_TICKS * 4 - 1
 const stepStart = [0, SCENE_TICKS, SCENE_TICKS * 3]
 const sceneToStep = [0, 1, 1, 2]
 
-function downloadHref(productionHosted: boolean) {
-  return productionHosted
-    ? latestAsset('steerloom-local.tar.gz')
-    : '#local-title'
-}
-
 type InstallPlatform = 'unix' | 'windows'
 
-const installCopy: Record<
-  InstallPlatform,
-  {
-    label: string
-    lead: string
-    placeholder: string
-    next: string
-  }
-> = {
+const installCopy: Record<InstallPlatform, { label: string; lead: string }> = {
   unix: {
     label: 'macOS / Linux',
-    lead: 'Open Terminal (Command + Space, type Terminal), paste this and press Return. It sets everything up and opens Steerloom in its own window.',
-    placeholder:
-      'curl -fsSL "https://steerloom.app/api/hosted/install.sh?t=…" | sh',
-    next: 'open Steerloom from Launchpad or Spotlight (on Linux, from your applications menu)',
+    lead: 'Open Terminal (Command + Space, type Terminal). Paste each line and press Return.',
   },
   windows: {
     label: 'Windows 10 / 11',
-    lead: 'Open Start, type PowerShell and press Enter. Paste this and press Enter. It sets everything up and opens Steerloom in its own window.',
-    placeholder: 'irm "https://steerloom.app/api/hosted/install.ps1?t=…" | iex',
-    next: 'open Steerloom from the Start menu or your desktop',
+    lead: 'Open Start, type PowerShell and press Enter. Paste each line and press Enter.',
   },
 }
 
@@ -123,11 +106,10 @@ function defaultInstallPlatform(): InstallPlatform {
 }
 
 /**
- * One command for macOS, Linux (sh) and Windows (PowerShell): installs
- * Node.js if needed, downloads the prebuilt app, adds a Steerloom icon
- * (Applications, applications menu, Start menu and desktop) and opens it. The
- * command downloads from Steerloom's GitHub releases, never expires, and needs
- * no account.
+ * Installing with npm, the same two lines on macOS, Linux and Windows: npm
+ * installs the ready-built package with the Node.js already on the computer,
+ * and "steerloom" starts it. No script is downloaded and run, and no account
+ * is needed.
  */
 function OneCommandInstall({
   productionHosted,
@@ -135,11 +117,12 @@ function OneCommandInstall({
   productionHosted: boolean
 }) {
   const [platform, setPlatform] = useState(defaultInstallPlatform)
-  const { command: unix, windowsCommand: windows } = installCommands()
-  const commands: Record<InstallPlatform, string> = { unix, windows }
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState('')
   const copy = installCopy[platform]
-  const command = commands[platform]
+  const lines = [
+    { step: 'Install', name: 'install', command: INSTALL_COMMAND },
+    { step: 'Start', name: 'start', command: START_COMMAND },
+  ]
   return (
     <section
       className="lp-install lp-glass"
@@ -155,7 +138,7 @@ function OneCommandInstall({
               aria-pressed={platform === os}
               onClick={() => {
                 setPlatform(os)
-                setCopied(false)
+                setCopied('')
               }}
             >
               {installCopy[os].label}
@@ -164,31 +147,35 @@ function OneCommandInstall({
         </div>
       </div>
       <span className="lp-install__blob" aria-hidden="true" />
-      <h2 id="local-install-title">Install with one command</h2>
+      <h2 id="local-install-title">Install with npm</h2>
       <p className="lp-install__lead">{copy.lead}</p>
-      <div className="lp-install__command">
-        <code>{command || copy.placeholder}</code>
-        <button
-          type="button"
-          className="lp-btn lp-btn--primary"
-          disabled={!command}
-          onClick={() => {
-            void navigator.clipboard
-              ?.writeText(command)
-              .then(() => setCopied(true))
-              .catch(() => undefined)
-          }}
-        >
-          {copied ? 'Copied' : 'Copy'}
-        </button>
-      </div>
+      {lines.map(({ step, name, command }) => (
+        <div className="lp-install__command" key={name}>
+          <span className="lp-install__step">{step}</span>
+          <code>{command}</code>
+          <button
+            type="button"
+            className="lp-btn lp-btn--primary"
+            aria-label={
+              copied === command ? 'Copied' : `Copy the ${name} command`
+            }
+            onClick={() => {
+              void navigator.clipboard
+                ?.writeText(command)
+                .then(() => setCopied(command))
+                .catch(() => undefined)
+            }}
+          >
+            {copied === command ? 'Copied' : 'Copy'}
+          </button>
+        </div>
+      ))}
       <ul className="lp-install__facts">
         {[
-          'Installs into a Steerloom folder in your home folder',
-          'Adds a Steerloom icon you can open like any app',
-          'Adds Node.js just for Steerloom if yours is missing or old',
-          'No admin rights needed',
-          'Downloads from Steerloom’s GitHub releases',
+          'Needs Node.js 22 or newer',
+          'npm installs it: no script is downloaded and run',
+          'One ready-built package, no dependencies',
+          'Your boards and settings stay in your home folder',
         ].map((fact) => (
           <li key={fact}>
             <UiIcon icon={Check} size={16} />
@@ -197,8 +184,17 @@ function OneCommandInstall({
         ))}
       </ul>
       <p className="lp-install__note">
-        Next time, {copy.next}. Running the command again updates Steerloom and
-        keeps your data.
+        No Node.js yet? On a company computer, request it from your company’s
+        software catalogue. Otherwise get it from{' '}
+        <a
+          href="https://nodejs.org/en/download"
+          target="_blank"
+          rel="noreferrer"
+        >
+          nodejs.org
+        </a>
+        . Next time, run <code>{START_COMMAND}</code> again;{' '}
+        <code>steerloom stop</code> stops it.
         {productionHosted && (
           <>
             {' '}
@@ -289,7 +285,7 @@ function KeepPosted() {
   )
 }
 
-function SetupSteps({ productionHosted }: { productionHosted: boolean }) {
+function SetupSteps() {
   const [platform, setPlatform] = useState<'mac' | 'windows'>('mac')
   const [playRequested, setPlaying] = useState(false)
   const [progress, setProgress] = useState(0)
@@ -302,54 +298,36 @@ function SetupSteps({ productionHosted }: { productionHosted: boolean }) {
   const playing = playRequested && progress < END
   const shell = mac ? 'Terminal' : 'PowerShell'
   const enter = mac ? 'Return' : 'Enter'
-  const commands = mac
-    ? [
-        'cd ~/Downloads',
-        'tar -xzf steerloom-local.tar.gz',
-        'cd steerloom-local',
-        'node server.mjs --open',
-      ]
-    : [
-        'cd "$HOME\\Downloads"',
-        'tar -xzf .\\steerloom-local.tar.gz',
-        'cd .\\steerloom-local',
-        'node server.mjs --open',
-      ]
+  const commands = [INSTALL_COMMAND, START_COMMAND]
   const steps = [
     {
-      title: 'Install Node.js and download',
+      title: 'Get Node.js',
       body: (
         <>
-          Install{' '}
+          Steerloom runs on{' '}
           <a
             href="https://nodejs.org/en/download"
             target="_blank"
             rel="noreferrer"
           >
             Node.js 22 or newer
-          </a>{' '}
-          with the {mac ? 'macOS' : 'Windows'} installer. Download the{' '}
-          <a
-            href={downloadHref(productionHosted)}
-            download={productionHosted || undefined}
-          >
-            Steerloom package
-          </a>{' '}
-          and save it in Downloads, then unpack it.
+          </a>
+          . On a company computer, request it from your company’s software
+          catalogue. Otherwise use the {mac ? 'macOS' : 'Windows'} installer.
         </>
       ),
-      commands: commands.slice(0, 2),
+      commands: [] as string[],
     },
     {
-      title: 'Start Steerloom',
+      title: 'Install and start Steerloom',
       body: mac
         ? 'Press Command + Space, type Terminal and press Return. Paste one command at a time and let each finish.'
         : 'Open Start, type PowerShell and press Enter. Paste one command at a time and let each finish.',
-      commands: commands.slice(2),
+      commands,
     },
     {
       title: 'Open your workspace',
-      body: 'Steerloom opens at the address below. Create a local account, then try the fictional sample report or connect your Jira with a read-only token. Keep the command window open while you work.',
+      body: 'Steerloom opens at the address below, signed in. Try the fictional sample report or connect your Jira with a read-only token. You can close the command window.',
       commands: ['http://127.0.0.1:5173/'],
     },
   ]
@@ -357,7 +335,7 @@ function SetupSteps({ productionHosted }: { productionHosted: boolean }) {
   const stepIndex = sceneToStep[scene] ?? 0
   const current = steps[stepIndex] ?? steps[0]!
   const screen = [
-    'Install Node.js & download Steerloom',
+    'Get Node.js',
     mac ? 'Spotlight search' : 'Windows search',
     shell,
     'Your browser',
@@ -392,8 +370,8 @@ function SetupSteps({ productionHosted }: { productionHosted: boolean }) {
         <div>
           <h2 id="local-steps-title">Running in about five minutes</h2>
           <p className="lp-section-head__lead">
-            Three steps, copied one command at a time. Nothing in this
-            demonstration runs on your computer.
+            Three steps, two commands. Nothing in this demonstration runs on
+            your computer.
           </p>
         </div>
         <div className="lp-seg" role="group" aria-label="Operating system">
@@ -427,7 +405,7 @@ function SetupSteps({ productionHosted }: { productionHosted: boolean }) {
               <h3>{step.title}</h3>
             </div>
             <p>{step.body}</p>
-            <div className="lp-code">
+            <div className="lp-code" hidden={!step.commands.length}>
               {step.commands.map((command) => {
                 const isAddress = command.startsWith('http')
                 const number = isAddress ? null : ++commandNumber
@@ -519,9 +497,8 @@ function SetupSteps({ productionHosted }: { productionHosted: boolean }) {
         </div>
       </div>
       <p className="lp-setup__help">
-        On a managed work computer? Ask IT to help with the first installation.
-        To return another day, open the Steerloom folder in {shell}, run{' '}
-        <code>node server.mjs --open</code> again and press {enter}.
+        To return another day, open {shell}, type <code>{START_COMMAND}</code>{' '}
+        and press {enter}. To update, run <code>{UPDATE_COMMAND}</code>.
       </p>
     </section>
   )
@@ -581,9 +558,9 @@ export function LocalSetupPage({
             size={16}
             className="lp-manual__chevron"
           />
-          Prefer to install step by step?
+          New to the command line? See it step by step
         </summary>
-        <SetupSteps productionHosted={productionHosted} />
+        <SetupSteps />
       </details>
       <LocalFlow />
       <section className="lp-closing" aria-labelledby="local-closing">
@@ -599,13 +576,11 @@ export function LocalSetupPage({
         <div className="lp-closing__actions">
           <a
             className="lp-btn"
-            href={
-              productionHosted ? latestAsset('steerloom-local.tar.gz') : '/'
-            }
+            href={productionHosted ? latestAsset('steerloom.tgz') : '/'}
             download={productionHosted || undefined}
           >
             {productionHosted
-              ? 'Download steerloom-local.tar.gz'
+              ? 'Download the package (steerloom.tgz)'
               : 'Open local workspace'}
           </a>
           <button

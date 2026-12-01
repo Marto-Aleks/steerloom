@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   AI_SKILL_IDS,
   isAiSkillId,
@@ -45,16 +46,26 @@ const skills = new Map<AiSkillId, AiSkillDefinition>(
       {
         id,
         ...metadata,
-        instructions: skillBody(
-          readFileSync(
-            resolve(process.cwd(), 'server', 'ai', 'skills', id, 'SKILL.md'),
-            'utf8',
-          ),
-        ),
+        instructions: skillBody(readFileSync(skillFile(id), 'utf8')),
       },
     ]
   }),
 )
+
+/**
+ * A skill's file: in the folder the server runs in (the hosted server, the
+ * development server, an unpacked local app), or beside the program itself
+ * (installed with npm, where it runs in the person's home folder).
+ */
+function skillFile(id: AiSkillId): string {
+  const beside = dirname(fileURLToPath(import.meta.url))
+  const places = [
+    resolve(process.cwd(), 'server', 'ai', 'skills', id, 'SKILL.md'),
+    resolve(beside, 'server', 'ai', 'skills', id, 'SKILL.md'),
+    resolve(beside, id, 'SKILL.md'),
+  ]
+  return places.find((path) => existsSync(path)) ?? places[0]!
+}
 
 export function getAiSkill(id: AiSkillId): AiSkillDefinition {
   return skills.get(id) ?? skills.get('flow-diagnosis')!

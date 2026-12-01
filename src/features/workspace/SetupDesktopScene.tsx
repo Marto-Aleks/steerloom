@@ -3,7 +3,6 @@ import {
   ChevronDown,
   CornerDownLeft,
   Download,
-  FileArchive,
   Folder,
   Globe,
   MousePointer2,
@@ -29,10 +28,10 @@ export function SetupDesktopScene({
   playing: boolean
 }) {
   const prompt = platform === 'mac' ? '%' : 'PS>'
-  // The ready-to-run package: unpack, then start. No install step.
+  // npm installs the ready-built package; "steerloom" starts it.
   const transcript = [
     ...commands.map((command) => `${prompt} ${command}`),
-    'Steerloom is running at http://127.0.0.1:5173/',
+    'Steerloom is starting at http://127.0.0.1:5173/',
   ].join('\n')
   return (
     <div
@@ -64,8 +63,8 @@ export function SetupDesktopScene({
                   : 'Windows Search'
                 : stage === 2
                   ? platform === 'mac'
-                    ? 'Terminal — steerloom-local'
-                    : 'PowerShell — steerloom-local'
+                    ? 'Terminal'
+                    : 'PowerShell'
                   : '127.0.0.1:5173'}
           </span>
         </div>
@@ -94,17 +93,7 @@ export function SetupDesktopScene({
             <div className="desktop-installer">
               <SpotIcon name="download" size={48} />
               <h3>Follow the installer’s prompts</h3>
-              <p>Once Node.js is installed, download the Steerloom package.</p>
-              <div className="desktop-file">
-                <span aria-hidden="true">
-                  <UiIcon icon={FileArchive} size={24} />
-                </span>
-                <span>
-                  <strong>steerloom-local.tar.gz</strong>
-                  <small>Save in Downloads</small>
-                </span>
-                <UiIcon icon={Download} size={16} />
-              </div>
+              <p>Once Node.js is installed, two commands do the rest.</p>
               <small>Installer screens vary by operating system.</small>
             </div>
           )

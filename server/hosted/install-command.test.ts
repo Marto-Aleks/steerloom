@@ -15,22 +15,6 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, it } from 'vitest'
 import { installPowerShellScript, installScript } from './install-command'
-import { installCommands } from '../../src/lib/workspace/install-commands'
-
-it('gives one command per system that installs from the GitHub releases', () => {
-  const { command, windowsCommand } = installCommands()
-  // Reads the Mac's proxy setting first; Terminal does not follow it.
-  expect(command).toMatch(
-    /^curl -fsSL \$\(scutil --proxy .+\) "https:\/\/github\.com\/Marto-Aleks\/steerloom\/releases\/latest\/download\/install\.sh" \| sh$/,
-  )
-  // PowerShell follows the Windows proxy settings by itself.
-  expect(windowsCommand).toBe(
-    'irm "https://github.com/Marto-Aleks/steerloom/releases/latest/download/install.ps1" | iex',
-  )
-  const file = join(mkdtempSync(join(tmpdir(), 'steerloom-command-')), 'c.sh')
-  writeFileSync(file, command)
-  expect(() => execFileSync('sh', ['-n', file])).not.toThrow()
-})
 
 it('builds a syntactically valid shell installer with the archive address', () => {
   const script = installScript(

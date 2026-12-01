@@ -1,40 +1,63 @@
 /*
- * Where the local app comes from: the GitHub releases of the public
- * Steerloom repository. Each release carries the package
- * (steerloom-local.tar.gz), the two installers (install.sh, install.ps1) and
- * latest.json, which installed copies read to offer an update. GitHub is
- * reachable from most company networks that block a newer site such as
- * steerloom.app, and the commands never expire.
+ * How the local app is installed: as the npm package "steerloom", with the
+ * Node.js already on the computer. Nothing is downloaded and run as a
+ * script; npm installs a ready-built package with no dependencies and no
+ * install scripts.
+ *
+ * Each GitHub release of the public repository carries the same package as a
+ * file (steerloom.tgz), for installing without the npm registry, and
+ * latest.json, which running copies read to say that an update is out.
  */
 export const RELEASES_URL = 'https://github.com/Marto-Aleks/steerloom/releases'
+export const NPM_PACKAGE = 'steerloom'
 
+/** Installs Steerloom; the same on macOS, Windows and Linux. */
+export const INSTALL_COMMAND = `npm install -g ${NPM_PACKAGE}`
+/** Starts Steerloom in the background and opens it in the browser. */
+export const START_COMMAND = 'steerloom'
 /**
- * Part of the macOS/Linux command: on a Mac whose network settings use a
- * proxy (common on company laptops, where the web is only reachable through
- * it), adds curl's -x with that proxy; elsewhere it adds nothing. Terminal
- * does not follow the system proxy on its own.
+ * Stops Steerloom, installs the newest version and starts it again. The
+ * steps are joined with ";", which works in Terminal and in PowerShell
+ * (Windows PowerShell 5.1 has no "&&").
  */
-export const SYSTEM_PROXY_FLAG =
-  '$(scutil --proxy 2>/dev/null | awk \'/HTTPSEnable : 1/{e=1}/HTTPSProxy :/{h=$3}/HTTPSPort :/{p=$3}END{if(e&&h)printf "-x http://%s:%s",h,p}\')'
+export const UPDATE_COMMAND = `steerloom stop; ${INSTALL_COMMAND}@latest; ${START_COMMAND}`
 
 /** The latest release's files, by name. */
 export const latestAsset = (name: string, releases = RELEASES_URL) =>
   `${releases}/latest/download/${name}`
 
-/** One release's files, by name: what latest.json and the installers point to. */
+/** One release's files, by name: what latest.json points to. */
 export const releaseAsset = (
   version: string,
   name: string,
   releases = RELEASES_URL,
 ) => `${releases}/download/v${version}/${name}`
 
-/** The commands people paste to install or update the local app. */
-export function installCommands(releases = RELEASES_URL): {
+/**
+ * The command that moves a copy set up before the npm package to it: install,
+ * then start, which carries the data over. One line for every system.
+ */
+export function installCommands(): {
   command: string
   windowsCommand: string
 } {
-  return {
-    command: `curl -fsSL ${SYSTEM_PROXY_FLAG} "${latestAsset('install.sh', releases)}" | sh`,
-    windowsCommand: `irm "${latestAsset('install.ps1', releases)}" | iex`,
-  }
+  const command = `${INSTALL_COMMAND}; ${START_COMMAND}`
+  return { command, windowsCommand: command }
+}
+
+/** The command that updates a copy installed with npm. */
+export function updateCommands(): { command: string; windowsCommand: string } {
+  return { command: UPDATE_COMMAND, windowsCommand: UPDATE_COMMAND }
+}
+
+/**
+ * A release version (YYYY.MM.DD or YYYY.MM.DD.n) as the three numbers npm
+ * accepts: year, month and day together, then the release of that day.
+ * "2026.12.1.2" becomes "2026.1201.2". Later releases stay larger.
+ */
+export function npmVersion(release: string): string {
+  const match = /^(\d{4})\.(\d{1,2})\.(\d{1,2})(?:\.(\d{1,3}))?$/.exec(release)
+  if (!match) throw new Error(`Not a release version: ${release}`)
+  const [, year, month, day, extra] = match
+  return `${Number(year)}.${Number(month) * 100 + Number(day)}.${Number(extra ?? 0)}`
 }

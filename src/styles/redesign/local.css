@@ -355,6 +355,17 @@
 .lp-install__command .lp-btn {
   flex: none;
 }
+/* "Install" / "Start" before each command line */
+.lp-install__step {
+  flex: none;
+  min-width: 3.5rem;
+  color: var(--lp-ink-3);
+  font-size: var(--text-small);
+  font-weight: var(--font-weight-semibold);
+}
+.lp-install__note code {
+  color: var(--lp-ink-2);
+}
 .lp-install__facts {
   display: flex;
   flex-wrap: wrap;

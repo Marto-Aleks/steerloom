@@ -78,26 +78,18 @@ installation (`127.0.0.1`) never shows the landing page.
 ## Local setup page
 
 The local setup page uses the same light theme as the rest of the app (it
-follows the theme toggle). Its main section is a one-command install with a
-macOS / Linux | Windows 10 / 11 toggle (Windows is preselected when the browser reports
-Windows): the commands are fixed and come from the GitHub releases of the
-public repository (`src/lib/workspace/install-commands.ts`):
-`curl -fsSL ".../releases/latest/download/install.sh" | sh` and
-`irm ".../releases/latest/download/install.ps1" | iex` (PowerShell 5.1 and 7).
-Each release (`.github/workflows/release-local.yml`, on a raised
-`RELEASE.version`) carries the package, both installers, which name that
-release's package and SHA-256, and `latest.json`. Commands from before the
-move, with a `?t=` link to steerloom.app, are answered with "expired". No
-account is needed: the plain download on steerloom.app is limited to 30 an
-hour per address, and
-the page offers an optional "Keep me posted" email, sent as feedback. The script installs Node.js 22 into
-`~/steerloom/node` when needed (checksum-verified), unpacks the package, runs
-`npm ci`, writes `~/steerloom/start-steerloom` and starts the app. The
-PowerShell script does the same on Windows (Node.js zip from nodejs.org checked
-with `Get-FileHash`, the built-in `tar.exe`, `npm.cmd` so the execution policy
-does not block npm) and writes `%USERPROFILE%\steerloom\start-steerloom.cmd`.
-It reports errors without calling `exit`, because `iex` runs in the person's
-own window. The step-by-step guide is in a collapsed section below. It:
+follows the theme toggle). Its main section installs with npm, with a
+macOS / Linux | Windows 10 / 11 toggle (Windows is preselected when the browser
+reports Windows) that only changes how to open the command window: the two
+commands are the same everywhere and fixed
+(`src/lib/workspace/install-commands.ts`): `npm install -g steerloom`, then
+`steerloom`. Each release (`.github/workflows/release-local.yml`, on a raised
+`RELEASE.version`) publishes the package to npm and attaches it to the GitHub
+release as `steerloom.tgz`, with `latest.json` and the package for copies set
+up before npm. No script is offered: commands from before, with a `?t=` link
+to steerloom.app, are answered with "expired". No account is needed, and the
+page offers an optional "Keep me posted" email, sent as feedback. A walkthrough
+for people new to the command line is in a collapsed section below. It:
 
 - The interactive fictional report preview now lives on the landing page; it
   uses the board's chart library, palette, and deterministic sample
@@ -118,18 +110,19 @@ own window. The step-by-step guide is in a collapsed section below. It:
   approval. Promotional interactions never call an AI endpoint.
 - Includes an illustrated desktop setup walkthrough for macOS and Windows.
   Playback and seeking controls are integrated into the demonstration; the
-  Node.js and Steerloom downloads are inline links in step 1. Commands remain
+  Node.js download is an inline link in step 1. Commands remain
   available to read and copy independently of the demonstration. Decorative
   motion respects reduced-motion preferences.
-- Explains what runs on the user's machine, offers operating-system specific
-  setup commands, and provides a signed-in download of `steerloom-local.tar.gz`.
+- Explains what runs on the user's machine and links the package file
+  (`steerloom.tgz`) on the latest GitHub release.
 
 ## Local package
 
-`steerloom-local.tar.gz` is a source archive with the local workspace server and
-browser UI, not a native desktop installer. It can run on macOS, Linux or
-Windows with Node.js 22+ and npm; Windows 10 and 11 extract the archive with
-the built-in `tar` command.
+The local app is the npm package `steerloom`: the built local server and
+browser UI with a `package.json`, no dependencies and no install scripts. It
+runs on macOS, Linux or Windows with Node.js 22+. `scripts/release-assets.mts`
+makes it (`steerloom.tgz`) from `steerloom-local.tar.gz`, the same files as an
+archive, which copies set up before the npm package still update from.
 
 It is built by `npm run package:local` (also part of `npm run build:hosted`)
 from an explicit allowlist; local environment files, saved accounts, and

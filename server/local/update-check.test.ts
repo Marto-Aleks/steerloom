@@ -112,19 +112,19 @@ it('gives the package only from its own releases, with its size and SHA-256', as
   expect(await updates.latestPackage()).toBeNull()
 })
 
-it('gives the install command for its releases without asking anyone', async () => {
+it('gives the update command without asking anyone: npm for a copy installed with npm', async () => {
   const site = fakeSite(() => new Error('offline'))
   const updates = updateChecker({
     current: '2026.10.27',
     releases: RELEASES,
     request: site.request,
   })
-  const command = await updates.command()
-  expect(command.command).toContain(
-    `"${RELEASES}/latest/download/install.sh" | sh`,
+  expect((await updates.command(true)).command).toBe(
+    'steerloom stop; npm install -g steerloom@latest; steerloom',
   )
-  expect(command.windowsCommand).toBe(
-    `irm "${RELEASES}/latest/download/install.ps1" | iex`,
+  // An earlier install is moved to the npm package.
+  expect((await updates.command()).command).toBe(
+    'npm install -g steerloom; steerloom',
   )
   expect(site.asked).toEqual([])
 })

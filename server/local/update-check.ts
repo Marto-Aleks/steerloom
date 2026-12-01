@@ -4,6 +4,7 @@ import {
   installCommands,
   latestAsset,
   RELEASES_URL,
+  updateCommands,
 } from '../../src/lib/workspace/install-commands'
 import type { PackageInfo } from './app-update'
 
@@ -93,9 +94,12 @@ export function updateChecker({
       if (!latest.package.url.startsWith(`${releases}/download/`)) return null
       return { version: latest.version, ...latest.package }
     },
-    /** The command that installs or updates this copy; it never expires. */
-    async command(): Promise<UpdateCommand> {
-      return installCommands(releases)
+    /**
+     * The command that updates this copy: for one installed with npm, the
+     * npm update; for an earlier install, the move to the npm package.
+     */
+    async command(packaged = false): Promise<UpdateCommand> {
+      return packaged ? updateCommands() : installCommands()
     },
     /** Checks now and every hour while the app runs. */
     start() {
