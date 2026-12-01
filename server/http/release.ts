@@ -7,7 +7,7 @@
  * when a change is worth installing, and say what is new in plain words.
  */
 export const RELEASE = {
-  version: '2026.12.1.2',
+  version: '2026.12.1.3',
   notes: [
     'Maintenance release: a development tool is updated. Nothing changes in the app',
     'Steerloom now installs with npm: “npm install -g steerloom”, then “steerloom”. It uses the Node.js already on your computer; no script is downloaded and run, and the package has no dependencies and no install scripts',
