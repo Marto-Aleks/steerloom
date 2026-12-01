@@ -85,12 +85,10 @@ it('plays the demonstration by itself, starts over at the end and can be paused'
   expect(screen.getByText('Step 1 of 4 · Open Terminal')).toBeInTheDocument()
 })
 
-it('plays the step whose command is copied and rests on what the command window should show', () => {
+it('plays the chosen step and rests on what the command window should show', () => {
   vi.useFakeTimers()
   render(<LocalSetupPage productionHosted onBack={() => {}} />)
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Copy the install command' }),
-  )
+  fireEvent.click(screen.getByRole('button', { name: 'Install Steerloom' }))
   act(() => {
     vi.advanceTimersByTime(20000)
   })
@@ -112,6 +110,30 @@ it('plays the step whose command is copied and rests on what the command window 
   expect(screen.getByText(/permission denied/)).toHaveTextContent(
     '“EACCES” or “permission denied”: run npx steerloom instead and skip step 4.',
   )
+})
+
+it('goes back to an earlier step when it is chosen', () => {
+  vi.useFakeTimers()
+  render(<LocalSetupPage productionHosted onBack={() => {}} />)
+  act(() => {
+    vi.advanceTimersByTime(20000)
+  })
+  expect(screen.getByText('Step 4 of 4 · Start Steerloom')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Check Node.js' }))
+  expect(screen.getByText('Step 2 of 4 · Check Node.js')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Check Node.js' })).toHaveAttribute(
+    'aria-current',
+    'step',
+  )
+  act(() => {
+    vi.advanceTimersByTime(20000)
+  })
+  expect(screen.getByText('Step 2 of 4 · Check Node.js')).toBeInTheDocument()
+  // Clicking anywhere on a step shows it too.
+  fireEvent.click(
+    screen.getByText('It keeps running after you close the window.'),
+  )
+  expect(screen.getByText('Step 4 of 4 · Start Steerloom')).toBeInTheDocument()
 })
 
 it('shows still scenes and never plays for people who asked for less motion', () => {

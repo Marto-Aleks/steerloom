@@ -148,8 +148,8 @@ function guideSteps(windows: boolean): GuideStep[] {
 /**
  * The install guide: four steps beside a demonstration of what the command
  * window shows at each one. The demonstration plays by itself while it is
- * on screen and starts over at the end; copying a step's command plays that
- * step and rests on its result. The same commands on every system; the platform only
+ * on screen and starts over at the end; choosing a step plays that step and
+ * rests on its result. The same commands on every system; the platform only
  * changes how the command window is opened and what it looks like. Nothing
  * in the demonstration runs.
  */
@@ -256,12 +256,22 @@ export function InstallGuide({ footer }: { footer?: ReactNode }) {
                 key={step.title}
                 className="lp-step"
                 data-active={stepIndex === index}
+                // Anywhere on the step shows it; its title is the button.
+                onClick={() => show(index)}
               >
                 <div className="lp-step__head">
                   <span className="lp-step__number" aria-hidden="true">
                     {index + 1}
                   </span>
-                  <h3>{step.title}</h3>
+                  <h3>
+                    <button
+                      type="button"
+                      aria-current={stepIndex === index ? 'step' : undefined}
+                      onClick={() => show(index)}
+                    >
+                      {step.title}
+                    </button>
+                  </h3>
                 </div>
                 <p>{step.body}</p>
                 {step.command && (
@@ -270,11 +280,7 @@ export function InstallGuide({ footer }: { footer?: ReactNode }) {
                       command={step.command.text}
                       name={step.command.name}
                       copied={copied === step.command.text}
-                      onCopy={(command) => {
-                        // Copying a command means doing that step now.
-                        show(index)
-                        void copy(command)
-                      }}
+                      onCopy={(command) => void copy(command)}
                     />
                   </div>
                 )}

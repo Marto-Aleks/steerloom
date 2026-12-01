@@ -531,7 +531,29 @@
     background-color var(--duration-standard) var(--ease-glass),
     box-shadow var(--duration-standard) var(--ease-glass);
 }
-.lp-step[data-active='true'] {
+.lp-step {
+  cursor: pointer;
+}
+.lp-step:hover {
+  background: var(--lp-glass);
+}
+.lp-step__head h3 button {
+  border: 0;
+  border-radius: var(--radius-small);
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lp-step__head h3 button:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-focus);
+}
+.lp-step[data-active='true'],
+.lp-step[data-active='true']:hover {
   background: var(--surface-raised);
   box-shadow: var(--lp-ring-active);
 }
