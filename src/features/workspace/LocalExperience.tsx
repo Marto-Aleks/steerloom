@@ -1,4 +1,4 @@
-import { ArrowLeft, Download, ExternalLink, Lock } from 'lucide-react'
+import { ArrowLeft, Download, ExternalLink } from 'lucide-react'
 import { SpotIcon } from '../../components/SpotIcon'
 import { UiIcon } from '../../components/UiIcon'
 import { DayToDay, InstallGuide } from './local/InstallGuide'
@@ -61,56 +61,32 @@ export function ConnectionIllustration({ mode }: { mode: 'hosted' | 'local' }) {
   )
 }
 
-/**
- * What a person needs before installing, and where to get it: Node.js. The
- * command window is already on the computer, and step 1 opens it.
- */
+/** What to have before installing, and where to get it: Node.js. */
 function Requirements() {
   return (
     <section
-      className="lp-need"
+      className="lp-need lp-glass"
       id="local-need"
       aria-labelledby="local-need-title"
     >
-      <div className="lp-section-head">
-        <div>
-          <h2 id="local-need-title">Before you install</h2>
-          <p className="lp-section-head__lead">
-            Node.js is the one thing to install first.
-          </p>
-        </div>
+      <span className="lp-need__icon" aria-hidden="true">
+        <UiIcon icon={Download} />
+      </span>
+      <div>
+        <h2 id="local-need-title">First, Node.js 22 or newer</h2>
+        <p>
+          On a company computer, request it from your company’s software
+          catalogue. Otherwise use the installer from nodejs.org.
+        </p>
       </div>
-      <div className="lp-need__card lp-glass">
-        <div className="lp-need__what">
-          <span className="lp-need__icon" aria-hidden="true">
-            <UiIcon icon={Download} />
-          </span>
-          <div>
-            <h3>Node.js 22 or newer</h3>
-            <p>
-              Runs Steerloom on your computer and brings npm, which installs it.
-            </p>
-            <a
-              className="lp-btn"
-              href="https://nodejs.org/en/download"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Get Node.js <UiIcon icon={ExternalLink} size={16} />
-            </a>
-          </div>
-        </div>
-        <dl className="lp-need__where">
-          <div>
-            <dt>Company computer</dt>
-            <dd>Request Node.js from your company’s software catalogue.</dd>
-          </div>
-          <div>
-            <dt>Your own computer</dt>
-            <dd>Use the installer from nodejs.org.</dd>
-          </div>
-        </dl>
-      </div>
+      <a
+        className="lp-btn"
+        href="https://nodejs.org/en/download"
+        target="_blank"
+        rel="noreferrer"
+      >
+        Get Node.js <UiIcon icon={ExternalLink} size={16} />
+      </a>
     </section>
   )
 }
@@ -133,73 +109,38 @@ export function LocalSetupPage({
         <button className="lp-top__back" type="button" onClick={onBack}>
           <UiIcon icon={ArrowLeft} /> {backLabel}
         </button>
-        <nav className="lp-top__nav" aria-label="Local workspace page">
-          <a href="#local-need">Before you install</a>
-          <a href="#local-steps">Install</a>
-          <a href="#local-how">How it works</a>
-        </nav>
       </div>
       {/* First on a phone: nobody installs there, so the next step is to
           send the page to a computer. */}
       <SendToComputer />
       <section className="lp-hero" aria-labelledby="local-title">
-        <ul className="lp-hero__facts" aria-label="At a glance">
-          <li className="lp-hero__badge">
-            <UiIcon icon={Lock} size={16} />
-            Read-only
-          </li>
-          <li>macOS, Linux &amp; Windows</li>
-          <li>Jira, Trello, Azure DevOps &amp; GitHub</li>
-          <li>No telemetry</li>
-        </ul>
         <h1 id="local-title">
           Your board data stays inside.{' '}
           <span className="lp-gradient-text">The briefing comes out.</span>
         </h1>
         <p className="lp-hero__lead">
-          Run Steerloom on a computer that can already reach your company’s
-          board. Every metric is calculated there, and board data never reaches
-          Steerloom’s hosted service. <a href="#local-how">See how it works</a>
+          Steerloom runs on your computer and calculates everything there. Board
+          data never reaches Steerloom’s hosted service.{' '}
+          <a href="#local-how">See how it works</a>
         </p>
       </section>
       <Requirements />
       <InstallGuide
         feedback={feedback}
         footer={
-          productionHosted && (
-            <p className="lp-install__note">
-              By installing, you agree to the <a href="/terms.html">Terms</a>.
-            </p>
-          )
+          <p className="lp-install__note">
+            {productionHosted && (
+              <>
+                By installing, you agree to the <a href="/terms.html">Terms</a>
+                .{' '}
+              </>
+            )}
+            Check your company’s policy before connecting company data.
+          </p>
         }
       />
       <DayToDay />
       <LocalFlow />
-      <section className="lp-closing" aria-labelledby="local-closing">
-        <div>
-          <h2 id="local-closing">Ready when your team is</h2>
-          <p>
-            Local accounts are separate from your hosted account, and nothing
-            syncs between them. Optional AI only uses an endpoint your
-            organisation approves. Check your company’s policy before connecting
-            company data.
-          </p>
-        </div>
-        <div className="lp-closing__actions">
-          <a className="lp-btn" href={productionHosted ? '#local-steps' : '/'}>
-            {productionHosted
-              ? 'Go to the install steps'
-              : 'Open local workspace'}
-          </a>
-          <button
-            type="button"
-            className="lp-btn lp-btn--quiet"
-            onClick={onBack}
-          >
-            {backLabel}
-          </button>
-        </div>
-      </section>
     </div>
   )
 }

@@ -31,7 +31,6 @@ it('opens the local design preview and keeps the destination in the URL', () => 
     screen.getByRole('heading', { name: /Your board data stays inside/ }),
   ).toBeInTheDocument()
   expect(window.location.search).toContain('view=local')
-  expect(screen.getByText('Read-only')).toBeInTheDocument()
   expect(
     screen.getByRole('heading', { name: 'Install and start' }),
   ).toBeInTheDocument()
@@ -40,11 +39,8 @@ it('opens the local design preview and keeps the destination in the URL', () => 
 it('says what is needed before installing and where Node.js comes from', () => {
   render(<LocalSetupPage productionHosted onBack={() => {}} />)
   const need = within(
-    screen.getByRole('region', { name: 'Before you install' }),
+    screen.getByRole('region', { name: 'First, Node.js 22 or newer' }),
   )
-  expect(
-    need.getByRole('heading', { name: 'Node.js 22 or newer' }),
-  ).toBeInTheDocument()
   expect(
     need.getByText(/your company’s software catalogue/),
   ).toBeInTheDocument()
@@ -131,9 +127,7 @@ it('goes back to an earlier step when it is chosen', () => {
   })
   expect(screen.getByText('Step 2 of 4 · Check Node.js')).toBeInTheDocument()
   // Clicking anywhere on a step shows it too.
-  fireEvent.click(
-    screen.getByText('It keeps running after you close the window.'),
-  )
+  fireEvent.click(screen.getByText('steerloom', { selector: 'li code' }))
   expect(screen.getByText('Step 4 of 4 · Start Steerloom')).toBeInTheDocument()
 })
 
@@ -274,18 +268,17 @@ it('says where Steerloom comes from and links the package file, for installing w
   )
 })
 
-it('lists the commands for after the install', () => {
+it('keeps the commands for after the install in one closed row', () => {
   render(<LocalSetupPage productionHosted onBack={() => {}} />)
-  const daily = within(
-    screen.getByRole('region', { name: 'After the install' }),
-  )
+  const row = screen.getByText('After the install').closest('details')!
+  expect(row).not.toHaveAttribute('open')
   for (const command of [
     'steerloom',
     'steerloom stop',
     UPDATE_COMMAND,
     'steerloom uninstall; npm uninstall -g steerloom',
   ])
-    expect(daily.getByText(command)).toBeInTheDocument()
+    expect(within(row).getByText(command)).toBeInTheDocument()
 })
 
 it('shows the install steps without an account, with the terms', () => {
@@ -306,10 +299,8 @@ it('shows the install steps without an account, with the terms', () => {
     'href',
     '/terms.html',
   )
-  expect(
-    screen.getByText(/Next, in Steerloom:/).parentElement,
-  ).toHaveTextContent(
-    'Next, in Steerloom: connect your board with a read-only token, or open the sample report.',
+  expect(screen.getByText(/Check your company’s policy/)).toHaveTextContent(
+    'By installing, you agree to the Terms. Check your company’s policy before connecting company data.',
   )
 })
 
@@ -319,7 +310,9 @@ it('lets someone who is stuck send what their command window shows', () => {
   render(<LocalSetupPage productionHosted feedback onBack={() => {}} />)
   fireEvent.click(screen.getByRole('button', { name: 'Install Steerloom' }))
   fireEvent.click(
-    screen.getByRole('button', { name: 'Send us what the window shows' }),
+    screen.getByRole('button', {
+      name: 'Still stuck? Send us what the window shows',
+    }),
   )
   expect(opened).toHaveBeenCalledWith({
     kind: 'problem',
@@ -331,5 +324,5 @@ it('lets someone who is stuck send what their command window shows', () => {
 
 it('offers no way to send feedback where the page has no feedback form', () => {
   render(<LocalSetupPage productionHosted onBack={() => {}} />)
-  expect(screen.queryByText('Still stuck?')).not.toBeInTheDocument()
+  expect(screen.queryByText(/Still stuck\?/)).not.toBeInTheDocument()
 })

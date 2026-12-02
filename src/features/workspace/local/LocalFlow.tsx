@@ -28,7 +28,6 @@ const wires = ['read-only token', 'calculated in memory']
 
 const guarantees = [
   'Board token encrypted on this computer',
-  'Board rows, responses and chats never saved or logged',
   'Your hosted sign-in does not unlock the local app or sync its data',
   'No telemetry. No write access to your board.',
 ]
@@ -82,12 +81,10 @@ export function LocalFlow() {
         </span>
         <div>
           <p>
-            <strong>Nothing crosses this line.</strong> Board rows, API
-            responses and conversations are used for your reports in memory and
-            are never saved or logged. Steerloom’s hosted service never receives
-            them. The only optional outbound path is an AI endpoint your
-            organisation approves. It gets a minimised report snapshot and
-            selected board evidence, and only if you configure it.
+            <strong>Nothing crosses this line.</strong> Board data is used in
+            memory for your reports and never saved, logged or sent to
+            Steerloom. Optional AI only uses an endpoint your organisation
+            approves.
           </p>
           <ul className="lp-guarantee__facts">
             {guarantees.map((fact) => (

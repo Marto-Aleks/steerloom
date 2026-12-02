@@ -172,24 +172,6 @@
 .lp-top__back:hover {
   color: var(--accent);
 }
-.lp-top__nav {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-5);
-  font-size: var(--text-small);
-}
-.lp-top__nav a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--touch-target);
-  color: var(--lp-ink-2);
-  font-weight: var(--font-weight-semibold);
-  text-decoration: none;
-}
-.lp-top__nav a:hover {
-  color: var(--accent);
-}
 
 /* Hero: a calm heading that hands over to the install card. */
 .lp-hero {
@@ -216,29 +198,6 @@
 .lp-hero__lead a {
   font-weight: var(--font-weight-semibold);
   white-space: nowrap;
-}
-.lp-hero__facts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  color: var(--lp-ink-3);
-  font-size: var(--text-small);
-}
-.lp-hero__badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--status-info-border);
-  border-radius: var(--radius-pill);
-  padding: 4px 12px;
-  background: var(--status-info-surface);
-  color: var(--status-info-text);
-  font-size: var(--text-caption);
-  font-weight: var(--font-weight-semibold);
 }
 
 /* Phones only: send this page to a computer, where Steerloom installs. */
@@ -283,35 +242,17 @@
   flex: 1 1 auto;
 }
 
-/* Before you install: one card, what to get beside where to get it. */
-.lp-need,
-.lp-daily {
+/* Before installing: one strip, what to get and where. */
+.lp-need {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
+  align-items: center;
+  gap: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  padding: var(--space-5) var(--space-6);
   scroll-margin-top: var(--space-5);
 }
-.lp-need__card {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  align-items: center;
-  gap: var(--space-6) var(--space-10);
-  border-radius: var(--radius-card);
-  padding: var(--space-6) var(--space-8);
-  background: var(--lp-glass-strong);
-  box-shadow: var(--shadow-level-2), var(--shadow-inner);
-}
-.lp-need__what {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-4);
-  min-width: 0;
-}
-.lp-need__what > div {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
+.lp-need > div {
+  flex: 1;
   min-width: 0;
 }
 .lp-need__icon {
@@ -324,33 +265,18 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
-.lp-need__card h3 {
-  font-size: 1.25rem;
+.lp-need h2 {
+  font-size: 1.125rem;
   font-weight: var(--font-weight-bold);
 }
-.lp-need__card p,
-.lp-need__where {
+.lp-need p {
+  margin-top: 2px;
   color: var(--lp-ink-2);
   font-size: var(--text-body);
-  line-height: 1.55;
+  line-height: 1.5;
 }
-.lp-need__card .lp-btn {
-  margin-top: var(--space-2);
-}
-.lp-need__where {
-  display: grid;
-  gap: var(--space-4);
-  margin: 0;
-  border-left: 1px solid var(--lp-line);
-  padding-left: var(--space-8);
-}
-.lp-need__where dt {
-  color: var(--lp-ink);
-  font-size: var(--text-small);
-  font-weight: var(--font-weight-semibold);
-}
-.lp-need__where dd {
-  margin: 0;
+.lp-need .lp-btn {
+  flex: none;
 }
 
 /* Install guide: the hero. Showcase panel on a soft gradient. */
@@ -388,24 +314,6 @@
   background: color-mix(in srgb, var(--brand-cyan) 22%, transparent);
   filter: blur(70px);
   pointer-events: none;
-}
-.lp-install__facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-5);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  color: var(--lp-ink-2);
-  font-size: var(--text-small);
-}
-.lp-install__facts li {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.lp-install__facts li svg {
-  color: var(--lp-safe);
 }
 .lp-install__note {
   max-width: 720px;
@@ -846,55 +754,64 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
-/* After the last step: what to do in Steerloom itself. Lines up with the
- * step text. */
-.lp-guide__next {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  margin-left: 52px;
-  padding: var(--space-2) var(--space-6) 0;
-  color: var(--lp-ink-2);
-  font-size: var(--text-body);
-  line-height: 1.55;
-}
-.lp-guide__next svg {
+.lp-code__label {
   flex: none;
-  margin-top: 0.25em;
-  color: var(--accent);
-}
-.lp-guide__next strong {
-  color: var(--lp-ink);
+  min-width: 4rem;
+  color: var(--lp-ink-2);
+  font-size: var(--text-small);
   font-weight: var(--font-weight-semibold);
 }
-/* Under the walkthrough: what the step should show, and what to do if not. */
+
+/* Under the demonstration: what the step should show, and one link to
+ * what to do when it shows something else. */
 .lp-expect {
-  display: grid;
-  align-content: start;
-  gap: var(--space-2);
-  min-height: 6.5rem;
-  margin: 0;
-  padding: var(--space-2) var(--space-5) var(--space-5);
-  font-size: var(--text-small);
+  padding: 0 var(--space-5);
+  color: var(--lp-ink);
+  font-size: var(--text-body);
   line-height: 1.5;
 }
-.lp-expect > div {
-  display: grid;
-  grid-template-columns: 8.5rem minmax(0, 1fr);
-  gap: var(--space-3);
-}
-.lp-expect dt {
+.lp-expect span {
   color: var(--lp-ink-3);
   font-weight: var(--font-weight-semibold);
 }
-.lp-expect dd {
-  margin: 0;
-  color: var(--lp-ink);
+.lp-else {
+  padding: var(--space-1) var(--space-5) var(--space-4);
+  color: var(--lp-ink-2);
+  font-size: var(--text-small);
+  line-height: 1.5;
 }
-.lp-expect code {
+.lp-else > summary,
+.lp-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
+  list-style: none;
+  cursor: pointer;
+}
+.lp-else > summary {
+  margin-left: -2px;
+  color: var(--accent);
+  font-weight: var(--font-weight-semibold);
+}
+.lp-else > summary::-webkit-details-marker,
+.lp-more > summary::-webkit-details-marker {
+  display: none;
+}
+.lp-else > summary svg,
+.lp-more > summary svg {
+  flex: none;
+  transition: transform var(--duration-standard) var(--ease-glass);
+}
+.lp-else[open] > summary svg,
+.lp-more[open] > summary svg {
+  transform: rotate(90deg);
+}
+.lp-else code {
   color: var(--accent);
 }
-.lp-expect__ask {
+.lp-else__ask {
+  margin-top: var(--space-2);
   border: 0;
   border-radius: var(--radius-small);
   padding: 0;
@@ -905,25 +822,46 @@
   text-align: left;
   cursor: pointer;
 }
-.lp-expect__ask:hover {
+.lp-else__ask:hover {
   text-decoration: underline;
 }
-.lp-expect__ask:focus-visible {
+.lp-else__ask:focus-visible {
   outline: none;
   box-shadow: var(--ring-focus);
 }
 
-/* After the install: the everyday commands, one per row. */
-.lp-daily .lp-code {
+/* After the install: one closed row; the everyday commands inside. */
+.lp-more {
+  border: 1px solid var(--lp-line);
+  border-radius: var(--radius-card);
+  padding: var(--space-2) var(--space-6);
+  scroll-margin-top: var(--space-5);
+}
+.lp-more > summary {
+  display: flex;
+  gap: var(--space-3);
+  color: var(--lp-ink);
+}
+.lp-more > summary svg {
+  color: var(--lp-ink-3);
+}
+.lp-more__title {
+  font: var(--font-weight-bold) 1.125rem var(--font-display);
+  letter-spacing: var(--tracking-title);
+}
+.lp-more__hint {
+  color: var(--lp-ink-3);
+  font-size: var(--text-small);
+}
+.lp-more[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-bottom: var(--space-6);
+}
+.lp-more .lp-code {
   max-width: none;
   background: var(--lp-glass);
-}
-.lp-code__label {
-  flex: none;
-  min-width: 4rem;
-  color: var(--lp-ink-2);
-  font-size: var(--text-small);
-  font-weight: var(--font-weight-semibold);
 }
 
 /* How local works */
@@ -1154,37 +1092,6 @@
   color: var(--accent-hover);
 }
 
-/* Closing */
-.lp-closing {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-6);
-  border-top: 1px solid var(--lp-line);
-  padding-top: var(--space-8);
-}
-.lp-closing > div:first-child {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  max-width: 620px;
-}
-.lp-closing h2 {
-  font-size: clamp(1.35rem, 2.2vw, 1.6rem);
-  font-weight: var(--font-weight-bold);
-}
-.lp-closing p {
-  color: var(--lp-ink-2);
-  font-size: var(--text-body);
-  line-height: 1.55;
-}
-.lp-closing__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
-
 @keyframes lp-rise {
   from {
     opacity: 0;
@@ -1204,14 +1111,19 @@
   }
 }
 @media (max-width: 960px) {
-  .lp-guide,
-  .lp-need__card {
+  .lp-guide {
     grid-template-columns: minmax(0, 1fr);
   }
-  .lp-need__where {
-    border-top: 1px solid var(--lp-line);
-    border-left: 0;
-    padding: var(--space-5) 0 0;
+}
+@media (max-width: 640px) {
+  .lp-need {
+    flex-wrap: wrap;
+  }
+  .lp-need > div {
+    flex-basis: calc(100% - var(--touch-target) - var(--space-5));
+  }
+  .lp-more__hint {
+    display: none;
   }
 }
 
@@ -1239,10 +1151,6 @@
   }
   .lp-guarantee {
     flex-direction: column;
-  }
-  .lp-expect > div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
   }
 }
 @keyframes lp-travel-y {
@@ -1273,10 +1181,6 @@
   .lp-step {
     margin-left: 44px;
     padding: var(--space-4);
-  }
-  .lp-guide__next {
-    margin-left: 44px;
-    padding-inline: var(--space-4);
   }
   .lp-step__number {
     left: -44px;

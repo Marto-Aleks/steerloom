@@ -78,27 +78,27 @@ installation (`127.0.0.1`) never shows the landing page.
 ## Local setup page
 
 The local setup page uses the same light theme as the rest of the app (it
-follows the theme toggle). It reads top to bottom as a guide:
+follows the theme toggle). It is kept bare: a heading and two sentences, then
 
-1. **Before you install**: Node.js 22 or newer, and where it comes from (the
+1. **First, Node.js 22 or newer**: one strip saying where it comes from (the
    company software catalogue, or nodejs.org).
 2. **Install and start**, the main section: four steps (open the command
-   window, `node --version`, `npm install -g steerloom`, `steerloom`) beside a
-   demonstration of what the command window shows at each one, and a line on
-   what to do next in Steerloom. It plays by
-   itself while it is on screen and starts over at the end, with a small pause
-   control; choosing a step plays that step and rests on its result. Under it
-   the page says what to expect and what to do when something else appears. A
-   macOS / Linux | Windows toggle (Windows is preselected when the browser
-   reports Windows) changes how the command window is opened and what it looks
-   like; the commands are the same everywhere and fixed
-   (`src/lib/workspace/install-commands.ts`). The demonstration is an
-   illustration (`src/features/workspace/local/install-guide.ts`): nothing
-   runs, and with reduced motion it does not play: each step shows its
-   finished scene.
-3. **After the install**: the commands to start, stop, update and remove, and
-   where the package comes from (the npm page, and the package file for
-   installing without the registry).
+   window, `node --version`, `npm install -g steerloom`, `steerloom`), each a
+   title and its command, beside a demonstration of what the command window
+   shows. It plays by itself while it is on screen and starts over at the
+   end, with a small pause control; choosing a step plays that step and rests
+   on its result. Under it one line says what the step should show;
+   "Something else?" opens what to do otherwise. A macOS / Linux | Windows
+   toggle (Windows is preselected when the browser reports Windows) changes
+   how the command window is opened and what it looks like; the commands are
+   the same everywhere and fixed (`src/lib/workspace/install-commands.ts`).
+   The demonstration is an illustration
+   (`src/features/workspace/local/install-guide.ts`): nothing runs, and with
+   reduced motion it does not play: each step shows its finished scene.
+3. **After the install**, one closed row: the commands to start, stop, update
+   and remove, and where the package comes from (the npm page, and the package
+   file for installing without the registry).
+4. **How local works**: the data path and what never leaves the computer.
 
 Each release (`.github/workflows/release-local.yml`, on a raised
 `RELEASE.version`) publishes the package to npm and attaches it to the GitHub
@@ -106,8 +106,8 @@ release as `steerloom.tgz`, with `latest.json` and the package for copies set
 up before npm. No
 script is offered: commands from before, with a `?t=` link to steerloom.app,
 are answered with "expired". No account is needed. Someone stuck at a
-step can open the feedback form from under the demonstration, started with the
-step and the operating system. It:
+step can open the feedback form from "Something else?", started with the step
+and the operating system. It:
 
 - The interactive fictional report preview now lives on the landing page; it
   uses the board's chart library, palette, and deterministic sample
@@ -119,9 +119,8 @@ step and the operating system. It:
   lines, and purple marks for tickets above P85. Charts animate on entry and tab
   changes, with replay controls and no hover highlights or tooltips.
   Reduced-motion preferences disable chart animation.
-- Keeps the hero to introductory copy and the report preview; setup links,
-  downloads, and requirements appear in the setup instructions and closing
-  action rather than beside the hero copy.
+- Keeps the hero to introductory copy; setup links, downloads, and
+  requirements appear in the setup instructions rather than beside it.
 - Describes flow investigation, aging work, and suggested next steps in the
   agent section, with static layered-glass icons matching the workspace choices.
   Optional AI uses a configured endpoint and additional read-only checks require

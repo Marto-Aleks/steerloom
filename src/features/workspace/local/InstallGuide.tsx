@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, Check, Pause, Play } from 'lucide-react'
+import { ChevronRight, Pause, Play } from 'lucide-react'
 import { openFeedback } from '../../../components/feedback-open'
 import { UiIcon } from '../../../components/UiIcon'
 import {
@@ -83,7 +83,8 @@ function CommandLine({
 
 interface GuideStep {
   title: string
-  body: string
+  /** How to do it, where the command alone does not say. */
+  body?: string
   command?: { text: string; name: string }
   /** What the command window shows when the step went well. */
   expect: string
@@ -105,7 +106,6 @@ function guideSteps(windows: boolean): GuideStep[] {
     },
     {
       title: 'Check Node.js',
-      body: 'Confirms Node.js is ready.',
       command: { text: NODE_CHECK_COMMAND, name: 'check' },
       expect: 'A version number, 22 or higher.',
       otherwise: (
@@ -117,7 +117,6 @@ function guideSteps(windows: boolean): GuideStep[] {
     },
     {
       title: 'Install Steerloom',
-      body: 'npm installs one ready-built package.',
       command: { text: INSTALL_COMMAND, name: 'install' },
       expect: '“added 1 package”, after a few seconds.',
       otherwise: windows ? (
@@ -134,9 +133,9 @@ function guideSteps(windows: boolean): GuideStep[] {
     },
     {
       title: 'Start Steerloom',
-      body: 'It keeps running after you close the window.',
       command: { text: START_COMMAND, name: 'start' },
-      expect: 'Your browser opens Steerloom, signed in.',
+      expect:
+        'Your browser opens Steerloom, signed in. Connect a board or open the sample report.',
       otherwise: (
         <>
           No browser window: run <code>{START_COMMAND}</code> again.
@@ -236,8 +235,7 @@ export function InstallGuide({
         <div>
           <h2 id="local-install-title">Install and start</h2>
           <p className="lp-section-head__lead">
-            Paste each command and press {enter}. The demonstration shows what
-            you should see.
+            Paste each command and press {enter}.
           </p>
         </div>
         <div className="lp-seg" role="group" aria-label="Operating system">
@@ -281,7 +279,7 @@ export function InstallGuide({
                     </button>
                   </h3>
                 </div>
-                <p>{step.body}</p>
+                {step.body && <p>{step.body}</p>}
                 {step.command && (
                   <div className="lp-code">
                     <CommandLine
@@ -295,13 +293,6 @@ export function InstallGuide({
               </li>
             ))}
           </ol>
-          <p className="lp-guide__next">
-            <UiIcon icon={ArrowRight} size={16} />
-            <span>
-              <strong>Next, in Steerloom:</strong> connect your board with a
-              read-only token, or open the sample report.
-            </span>
-          </p>
           <p className="lp-setup__status" role="status">
             {status}
           </p>
@@ -335,55 +326,43 @@ export function InstallGuide({
               </button>
             )}
           </div>
-          <dl className="lp-expect">
-            <div>
-              <dt>You should see</dt>
-              <dd>{current.expect}</dd>
-            </div>
-            <div>
-              <dt>Something else?</dt>
-              <dd>{current.otherwise}</dd>
-            </div>
+          <p className="lp-expect">
+            <span>You should see:</span> {current.expect}
+          </p>
+          {/* One per step, so a note opened for one step is closed again
+              at the next. */}
+          <details className="lp-else" key={stepIndex}>
+            <summary>
+              <UiIcon icon={ChevronRight} size={16} />
+              Something else?
+            </summary>
+            <p>{current.otherwise}</p>
             {feedback && (
-              <div>
-                <dt>Still stuck?</dt>
-                <dd>
-                  <button
-                    type="button"
-                    className="lp-expect__ask"
-                    onClick={() =>
-                      openFeedback({
-                        kind: 'problem',
-                        message: `Installing Steerloom on ${platformLabel[platform]}, stuck at step ${stepIndex + 1}: ${current.title}.\n\nThe command window shows:\n`,
-                      })
-                    }
-                  >
-                    Send us what the window shows
-                  </button>
-                </dd>
-              </div>
+              <button
+                type="button"
+                className="lp-else__ask"
+                onClick={() =>
+                  openFeedback({
+                    kind: 'problem',
+                    message: `Installing Steerloom on ${platformLabel[platform]}, stuck at step ${stepIndex + 1}: ${current.title}.\n\nThe command window shows:\n`,
+                  })
+                }
+              >
+                Still stuck? Send us what the window shows
+              </button>
             )}
-          </dl>
+          </details>
         </div>
       </div>
-      <ul className="lp-install__facts">
-        {[
-          'No script is downloaded and run',
-          'One ready-built package, no dependencies',
-          'Your boards and settings stay in your home folder',
-        ].map((fact) => (
-          <li key={fact}>
-            <UiIcon icon={Check} size={16} />
-            {fact}
-          </li>
-        ))}
-      </ul>
       {footer}
     </section>
   )
 }
 
-/** The four commands for after the install. */
+/**
+ * The four commands for after the install, and where the package comes
+ * from. Closed until someone asks: the page is about installing.
+ */
 export function DayToDay() {
   const { copied, status, copy } = useCopy()
   const commands = [
@@ -397,20 +376,12 @@ export function DayToDay() {
     },
   ]
   return (
-    <section
-      className="lp-daily"
-      id="local-daily"
-      aria-labelledby="local-daily-title"
-    >
-      <div className="lp-section-head">
-        <div>
-          <h2 id="local-daily-title">After the install</h2>
-          <p className="lp-section-head__lead">
-            Steerloom tells you when a new version is out. Nothing updates by
-            itself.
-          </p>
-        </div>
-      </div>
+    <details className="lp-more" id="local-daily">
+      <summary>
+        <UiIcon icon={ChevronRight} size={16} />
+        <span className="lp-more__title">After the install</span>
+        <span className="lp-more__hint">Start, stop, update, remove</span>
+      </summary>
       <div className="lp-code">
         {commands.map(({ label, name, command }) => (
           <CommandLine
@@ -442,6 +413,6 @@ export function DayToDay() {
         and run <code>npm install -g ./steerloom.tgz</code> in the folder you
         saved it to.
       </p>
-    </section>
+    </details>
   )
 }
