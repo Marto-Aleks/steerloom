@@ -421,51 +421,6 @@
   color: var(--accent);
 }
 
-/* Optional "keep me posted" address under the install command */
-.lp-keep {
-  display: grid;
-  gap: var(--space-2);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--lp-line);
-}
-.lp-keep label {
-  color: var(--lp-ink-2);
-  font-size: var(--text-small);
-}
-.lp-keep__row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.lp-keep__row input {
-  flex: 1 1 220px;
-  min-width: 0;
-  min-height: var(--touch-target);
-  padding: 0 var(--space-4);
-  border: 1px solid var(--lp-line);
-  border-radius: var(--radius-control);
-  background: var(--surface-raised);
-  color: var(--lp-ink);
-  font: inherit;
-  font-size: var(--text-small);
-}
-.lp-keep__row input:focus-visible {
-  outline: none;
-  box-shadow: var(--ring-focus);
-}
-.lp-keep__done {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--lp-line);
-  color: var(--lp-ink-2);
-  font-size: var(--text-small);
-}
-.lp-keep__done svg {
-  color: var(--lp-safe);
-}
-
 /* Section heads shared by setup */
 .lp-section-head {
   display: flex;
@@ -891,6 +846,27 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
+/* After the last step: what to do in Steerloom itself. Lines up with the
+ * step text. */
+.lp-guide__next {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-left: 52px;
+  padding: var(--space-2) var(--space-6) 0;
+  color: var(--lp-ink-2);
+  font-size: var(--text-body);
+  line-height: 1.55;
+}
+.lp-guide__next svg {
+  flex: none;
+  margin-top: 0.25em;
+  color: var(--accent);
+}
+.lp-guide__next strong {
+  color: var(--lp-ink);
+  font-weight: var(--font-weight-semibold);
+}
 /* Under the walkthrough: what the step should show, and what to do if not. */
 .lp-expect {
   display: grid;
@@ -917,6 +893,24 @@
 }
 .lp-expect code {
   color: var(--accent);
+}
+.lp-expect__ask {
+  border: 0;
+  border-radius: var(--radius-small);
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+.lp-expect__ask:hover {
+  text-decoration: underline;
+}
+.lp-expect__ask:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-focus);
 }
 
 /* After the install: the everyday commands, one per row. */
@@ -1279,6 +1273,10 @@
   .lp-step {
     margin-left: 44px;
     padding: var(--space-4);
+  }
+  .lp-guide__next {
+    margin-left: 44px;
+    padding-inline: var(--space-4);
   }
   .lp-step__number {
     left: -44px;

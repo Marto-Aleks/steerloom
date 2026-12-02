@@ -1,8 +1,6 @@
-import { useState, type FormEvent } from 'react'
-import { ArrowLeft, Check, Download, ExternalLink, Lock } from 'lucide-react'
+import { ArrowLeft, Download, ExternalLink, Lock } from 'lucide-react'
 import { SpotIcon } from '../../components/SpotIcon'
 import { UiIcon } from '../../components/UiIcon'
-import { readJsonBody } from '../../lib/progress'
 import { DayToDay, InstallGuide } from './local/InstallGuide'
 import { LocalFlow } from './local/LocalFlow'
 import { SendToComputer } from './SendToComputer'
@@ -64,84 +62,6 @@ export function ConnectionIllustration({ mode }: { mode: 'hosted' | 'local' }) {
 }
 
 /**
- * Optional: an address to hear about updates or help shape Steerloom. No
- * account is needed for the local version, so this is the only way to know
- * who is trying it. Sent as feedback, never required.
- */
-function KeepPosted() {
-  const [email, setEmail] = useState('')
-  const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle')
-  const [error, setError] = useState('')
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    setState('sending')
-    setError('')
-    fetch('/api/hosted/feedback', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify({
-        kind: 'idea',
-        message: 'Keep me posted about the local version.',
-        email: email.trim(),
-        page: `${window.location.pathname}${window.location.search}`,
-      }),
-    })
-      .then(async (response) => {
-        const value = await readJsonBody<{ error?: string }>(response)
-        if (!response.ok)
-          throw new Error(value.error ?? 'That didn’t send. Try again.')
-        setState('sent')
-      })
-      .catch((caught: unknown) => {
-        setState('idle')
-        setError(
-          caught instanceof Error
-            ? caught.message
-            : 'That didn’t send. Try again.',
-        )
-      })
-  }
-  if (state === 'sent')
-    return (
-      <p className="lp-keep__done" role="status">
-        <UiIcon icon={Check} size={16} />
-        Thanks. We’ll write when there’s something worth knowing.
-      </p>
-    )
-  return (
-    <form className="lp-keep" onSubmit={submit}>
-      <label htmlFor="lp-keep-email">
-        Want to hear about updates, or help shape Steerloom? Leave your email.
-        Optional.
-      </label>
-      <div className="lp-keep__row">
-        <input
-          id="lp-keep-email"
-          type="email"
-          required
-          autoComplete="email"
-          placeholder="you@company.com"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-        />
-        <button
-          type="submit"
-          className="lp-btn lp-btn--quiet"
-          disabled={state === 'sending'}
-        >
-          {state === 'sending' ? 'Sending…' : 'Keep me posted'}
-        </button>
-      </div>
-      {error && <p className="lp-install__note">{error}</p>}
-    </form>
-  )
-}
-
-/**
  * What a person needs before installing, and where to get it: Node.js. The
  * command window is already on the computer, and step 1 opens it.
  */
@@ -199,8 +119,11 @@ export function LocalSetupPage({
   productionHosted,
   onBack,
   backLabel = 'Back to your workspaces',
+  feedback = false,
 }: {
   productionHosted: boolean
+  /** The page shows the feedback button, for someone stuck installing. */
+  feedback?: boolean
   onBack: () => void
   backLabel?: string
 }) {
@@ -235,23 +158,18 @@ export function LocalSetupPage({
         </h1>
         <p className="lp-hero__lead">
           Run Steerloom on a computer that can already reach your company’s
-          board. Every metric is calculated on that machine, and board data
-          never reaches Steerloom’s hosted service. Connect GitHub there too:
-          the briefing shows where each item’s pull request stands, and your
-          token stays on that computer.{' '}
-          <a href="#local-how">See how it works</a>
+          board. Every metric is calculated there, and board data never reaches
+          Steerloom’s hosted service. <a href="#local-how">See how it works</a>
         </p>
       </section>
       <Requirements />
       <InstallGuide
+        feedback={feedback}
         footer={
           productionHosted && (
-            <>
-              <p className="lp-install__note">
-                By installing, you agree to the <a href="/terms.html">Terms</a>.
-              </p>
-              <KeepPosted />
-            </>
+            <p className="lp-install__note">
+              By installing, you agree to the <a href="/terms.html">Terms</a>.
+            </p>
           )
         }
       />

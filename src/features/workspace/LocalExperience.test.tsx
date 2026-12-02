@@ -7,6 +7,7 @@ import {
   within,
 } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { onFeedbackOpen } from '../../components/feedback-open'
 import { LocalSetupPage } from './LocalExperience'
 import {
   INSTALL_COMMAND,
@@ -287,18 +288,7 @@ it('lists the commands for after the install', () => {
     expect(daily.getByText(command)).toBeInTheDocument()
 })
 
-it('shows the install steps without an account and offers an optional email', async () => {
-  const fetchMock = vi.fn<
-    (url: string, init?: RequestInit) => Promise<Response>
-  >((url) =>
-    Promise.resolve(
-      new Response(JSON.stringify(url ? { ok: true } : {}), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    ),
-  )
-  vi.stubGlobal('fetch', fetchMock)
+it('shows the install steps without an account, with the terms', () => {
   render(
     <LocalSetupPage
       productionHosted
@@ -316,15 +306,30 @@ it('shows the install steps without an account and offers an optional email', as
     'href',
     '/terms.html',
   )
-  fireEvent.change(screen.getByLabelText(/Leave your email/), {
-    target: { value: 'tester@example.com' },
+  expect(
+    screen.getByText(/Next, in Steerloom:/).parentElement,
+  ).toHaveTextContent(
+    'Next, in Steerloom: connect your board with a read-only token, or open the sample report.',
+  )
+})
+
+it('lets someone who is stuck send what their command window shows', () => {
+  const opened = vi.fn()
+  const stop = onFeedbackOpen(opened)
+  render(<LocalSetupPage productionHosted feedback onBack={() => {}} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Install Steerloom' }))
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Send us what the window shows' }),
+  )
+  expect(opened).toHaveBeenCalledWith({
+    kind: 'problem',
+    message:
+      'Installing Steerloom on macOS / Linux, stuck at step 3: Install Steerloom.\n\nThe command window shows:\n',
   })
-  fireEvent.click(screen.getByRole('button', { name: 'Keep me posted' }))
-  expect(await screen.findByText(/Thanks\. We’ll write/)).toBeInTheDocument()
-  const [url, init] = fetchMock.mock.calls.at(-1)!
-  expect(url).toBe('/api/hosted/feedback')
-  expect(JSON.parse(String(init?.body))).toMatchObject({
-    kind: 'idea',
-    email: 'tester@example.com',
-  })
+  stop()
+})
+
+it('offers no way to send feedback where the page has no feedback form', () => {
+  render(<LocalSetupPage productionHosted onBack={() => {}} />)
+  expect(screen.queryByText('Still stuck?')).not.toBeInTheDocument()
 })

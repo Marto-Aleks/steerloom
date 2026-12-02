@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { MessageSquareText, X } from 'lucide-react'
 import { track } from '../lib/usage/track'
 import { onFeedbackAsk, type FeedbackTopic } from './feedback-nudge'
+import { onFeedbackOpen } from './feedback-open'
 import { Loomy, type LoomyFace } from './Loomy'
 import { UiIcon } from './UiIcon'
 import {
@@ -116,6 +117,19 @@ export function FeedbackButton() {
       onFeedbackAsk((about) => {
         setTopic(about)
         setNudge('ask')
+      }),
+    [],
+  )
+  // A page opens the form already started; words already typed are kept.
+  useEffect(
+    () =>
+      onFeedbackOpen((draft) => {
+        setKind(draft.kind)
+        setMessage((typed) => (typed.trim() ? typed : draft.message))
+        setState('idle')
+        setError('')
+        setNudge(null)
+        setOpen(true)
       }),
     [],
   )

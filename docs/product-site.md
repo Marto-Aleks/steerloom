@@ -84,7 +84,8 @@ follows the theme toggle). It reads top to bottom as a guide:
    company software catalogue, or nodejs.org).
 2. **Install and start**, the main section: four steps (open the command
    window, `node --version`, `npm install -g steerloom`, `steerloom`) beside a
-   demonstration of what the command window shows at each one. It plays by
+   demonstration of what the command window shows at each one, and a line on
+   what to do next in Steerloom. It plays by
    itself while it is on screen and starts over at the end, with a small pause
    control; choosing a step plays that step and rests on its result. Under it
    the page says what to expect and what to do when something else appears. A
@@ -95,15 +96,18 @@ follows the theme toggle). It reads top to bottom as a guide:
    illustration (`src/features/workspace/local/install-guide.ts`): nothing
    runs, and with reduced motion it does not play: each step shows its
    finished scene.
-3. **After the install**: the commands to start, stop, update and remove.
+3. **After the install**: the commands to start, stop, update and remove, and
+   where the package comes from (the npm page, and the package file for
+   installing without the registry).
 
 Each release (`.github/workflows/release-local.yml`, on a raised
 `RELEASE.version`) publishes the package to npm and attaches it to the GitHub
 release as `steerloom.tgz`, with `latest.json` and the package for copies set
-up before npm; the guide links both the npm page and the package file. No
+up before npm. No
 script is offered: commands from before, with a `?t=` link to steerloom.app,
-are answered with "expired". No account is needed, and the page offers an
-optional "Keep me posted" email, sent as feedback. It:
+are answered with "expired". No account is needed. Someone stuck at a
+step can open the feedback form from under the demonstration, started with the
+step and the operating system. It:
 
 - The interactive fictional report preview now lives on the landing page; it
   uses the board's chart library, palette, and deterministic sample

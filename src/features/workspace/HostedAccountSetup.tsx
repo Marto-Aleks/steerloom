@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { LocalSetupPage } from './LocalExperience'
 import { LandingPage } from './landing/LandingPage'
 import { entryNavigation } from './entry/navigation'
+import { feedbackAvailable } from '../../components/feedback-available'
 import { Wordmark } from '../../components/Wordmark'
 import { SpotIcon } from '../../components/SpotIcon'
 import { GlassButton, GlassInput, StatusMessage } from '../../components/ui'
@@ -233,6 +234,7 @@ export function HostedAccountSetup() {
           {notice && <StatusMessage variant="info">{notice}</StatusMessage>}
           <LocalSetupPage
             productionHosted={productionHosted}
+            feedback={feedbackAvailable()}
             backLabel={
               session ? 'Back to your workspaces' : 'Back to Steerloom'
             }

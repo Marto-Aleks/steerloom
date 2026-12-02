@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Pause, Play } from 'lucide-react'
+import { ArrowRight, Check, Pause, Play } from 'lucide-react'
+import { openFeedback } from '../../../components/feedback-open'
 import { UiIcon } from '../../../components/UiIcon'
 import {
   INSTALL_COMMAND,
@@ -153,7 +154,14 @@ function guideSteps(windows: boolean): GuideStep[] {
  * changes how the command window is opened and what it looks like. Nothing
  * in the demonstration runs.
  */
-export function InstallGuide({ footer }: { footer?: ReactNode }) {
+export function InstallGuide({
+  feedback = false,
+  footer,
+}: {
+  /** The page has a feedback form: offer it to someone who is stuck. */
+  feedback?: boolean
+  footer?: ReactNode
+}) {
   const [platform, setPlatform] = useState(defaultPlatform)
   const [still] = useState(
     () =>
@@ -287,6 +295,13 @@ export function InstallGuide({ footer }: { footer?: ReactNode }) {
               </li>
             ))}
           </ol>
+          <p className="lp-guide__next">
+            <UiIcon icon={ArrowRight} size={16} />
+            <span>
+              <strong>Next, in Steerloom:</strong> connect your board with a
+              read-only token, or open the sample report.
+            </span>
+          </p>
           <p className="lp-setup__status" role="status">
             {status}
           </p>
@@ -329,6 +344,25 @@ export function InstallGuide({ footer }: { footer?: ReactNode }) {
               <dt>Something else?</dt>
               <dd>{current.otherwise}</dd>
             </div>
+            {feedback && (
+              <div>
+                <dt>Still stuck?</dt>
+                <dd>
+                  <button
+                    type="button"
+                    className="lp-expect__ask"
+                    onClick={() =>
+                      openFeedback({
+                        kind: 'problem',
+                        message: `Installing Steerloom on ${platformLabel[platform]}, stuck at step ${stepIndex + 1}: ${current.title}.\n\nThe command window shows:\n`,
+                      })
+                    }
+                  >
+                    Send us what the window shows
+                  </button>
+                </dd>
+              </div>
+            )}
           </dl>
         </div>
       </div>
@@ -344,22 +378,6 @@ export function InstallGuide({ footer }: { footer?: ReactNode }) {
           </li>
         ))}
       </ul>
-      <p className="lp-install__note">
-        Steerloom comes from{' '}
-        <a
-          href={`https://www.npmjs.com/package/${NPM_PACKAGE}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          the npm registry
-        </a>
-        . No access to it?{' '}
-        <a href={latestAsset('steerloom.tgz')} download>
-          Download the package file
-        </a>{' '}
-        and run <code>npm install -g ./steerloom.tgz</code> in the folder you
-        saved it to.
-      </p>
       {footer}
     </section>
   )
@@ -407,6 +425,22 @@ export function DayToDay() {
       </div>
       <p className="lp-setup__status" role="status">
         {status}
+      </p>
+      <p className="lp-install__note">
+        Steerloom comes from{' '}
+        <a
+          href={`https://www.npmjs.com/package/${NPM_PACKAGE}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          the npm registry
+        </a>
+        . No access to it?{' '}
+        <a href={latestAsset('steerloom.tgz')} download>
+          Download the package file
+        </a>{' '}
+        and run <code>npm install -g ./steerloom.tgz</code> in the folder you
+        saved it to.
       </p>
     </section>
   )

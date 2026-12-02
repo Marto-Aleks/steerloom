@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { FeedbackButton } from './FeedbackButton'
 import { askForFeedbackOnce, askForFeedbackSoon } from './feedback-nudge'
+import { openFeedback } from './feedback-open'
 
 // The test browser has no dialogs of its own.
 HTMLDialogElement.prototype.showModal = function () {
@@ -130,4 +131,21 @@ it('asks its own question on the demo, once, and counts it apart', () => {
   expect(screen.queryByText('Does this look useful for your team?')).toBeNull()
   act(() => askForFeedbackOnce('briefing'))
   expect(screen.getByText('Was this briefing useful?')).toBeVisible()
+})
+
+it('opens the form a page has started, and keeps words already typed', () => {
+  render(<FeedbackButton />)
+  act(() => openFeedback({ kind: 'problem', message: 'Stuck at step 3.\n' }))
+  const message = screen.getByLabelText(
+    'What happened, and what did you expect?',
+  )
+  expect(message).toBeVisible()
+  expect(message).toHaveValue('Stuck at step 3.\n')
+
+  fireEvent.change(message, { target: { value: 'npm said EACCES' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  act(() => openFeedback({ kind: 'problem', message: 'Stuck at step 4.\n' }))
+  expect(
+    screen.getByLabelText('What happened, and what did you expect?'),
+  ).toHaveValue('npm said EACCES')
 })
