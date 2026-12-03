@@ -69,6 +69,28 @@ it('says a sprint past its end date has ended, with what is done and no forecast
   ).toBeInTheDocument()
 })
 
+it('says what changed since yesterday with each key a link, and how the pace compares', () => {
+  render(
+    <SprintView
+      briefing={buildSprintBriefing(scrumDemoSnapshot(NOW))!}
+      onAsk={vi.fn()}
+    />,
+  )
+  // Each key carries its title for hover, so the sentence is read in parts.
+  const since = screen.getByText('Since yesterday:').closest('p')!
+  expect(since).toHaveTextContent(
+    /^Since yesterday: 10 likely, now 8\. Nothing moved: time ran out for SHOP-248.* and SHOP-251.*\.$/,
+  )
+  expect(
+    within(since).getByRole('link', { name: /^SHOP-248: / }),
+  ).toHaveAttribute('href', expect.stringContaining('SHOP-248'))
+  expect(
+    screen.getByText('Behind the usual pace:').closest('p'),
+  ).toHaveTextContent(
+    'Behind the usual pace: 23% done. The last 5 sprints had 62–86% by now.',
+  )
+})
+
 it('gives each running sprint a tab, and says when the board was read', async () => {
   render(
     <FlowAnalysis

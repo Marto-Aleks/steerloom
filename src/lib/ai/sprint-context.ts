@@ -19,6 +19,8 @@ const stateWord: Record<SprintItemState, AiSprintItemState> = {
 }
 
 const round = (value: number) => Math.round(value * 10) / 10
+const keysOf = (refs: Array<{ key: string }>) =>
+  refs.slice(0, ITEM_LIMIT).map((ref) => ref.key)
 
 /*
  * Jira lets a team write a long goal, sprint name or status; the server
@@ -81,6 +83,33 @@ export function toAiSprintContext(
               added: active.added.map((ref) => ref.key),
               removed: active.removed.map((ref) => ref.key),
             },
+            ...(active.since
+              ? {
+                  since: {
+                    comparedWith: active.since.comparedWith,
+                    counts: active.since.counts,
+                    before: active.since.before,
+                    now: active.since.now,
+                    finished: keysOf(active.since.finished),
+                    started: keysOf(active.since.started),
+                    changedColumn: keysOf(active.since.moved),
+                    added: keysOf(active.since.added),
+                    removed: keysOf(active.since.removed),
+                    noLongerLikely: keysOf(active.since.slipped),
+                  },
+                }
+              : {}),
+            ...(active.pace
+              ? {
+                  pace: {
+                    donePercent: active.pace.done,
+                    lowPercent: active.pace.low,
+                    highPercent: active.pace.high,
+                    sprintsCompared: active.pace.sprints,
+                    verdict: active.pace.verdict,
+                  },
+                }
+              : {}),
           },
         }
       : {}),

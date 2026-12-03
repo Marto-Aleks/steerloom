@@ -7,8 +7,13 @@
  * when a change is worth installing, and say what is new in plain words.
  */
 export const RELEASE = {
-  version: '2026.12.3',
+  version: '2026.12.3.2',
   notes: [
+    'Sprint tab: a “Since yesterday” line says how the forecast moved and why: what finished, started, came in or went out, or that time ran out for items nothing happened to. After a weekend it compares with Friday',
+    'Sprint tab: a pace line sets how much of the sprint is done against the same point of the team’s last sprints: behind, on or ahead of the usual pace',
+    'Steerloom AI is given both, and uses them for “What to raise today”',
+    'Sprint tab: the “85% confident of at least N” line is gone; the headline already says it',
+    'The open demo’s Scrum team: its blocked item shows as blocked, and its recorded Steerloom AI answers are new',
     'Sprint tab: a sprint item that is flagged in Jira, or linked as blocked by an item that is still open, says so on its row. Blocked sprint items come first under “Needs a decision today”',
     'Sprint tab: a sprint that is past its end date and still open in Jira reads “Ended N days ago”. It shows what is done, and no longer marks every open item as at risk',
     'Sprint tab: a board that runs several sprints at once gets a tab for each. Steerloom showed only the first',

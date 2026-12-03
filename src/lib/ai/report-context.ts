@@ -149,6 +149,35 @@ export interface AiSprintContext {
       addedMidSprint: boolean
     }>
     scopeChange: { plannedItems: number; added: string[]; removed: string[] }
+    /**
+     * What changed since the same time on the last working day, as keys.
+     * Absent when the sprint had not started then.
+     */
+    since?: {
+      /** "yesterday", or the weekday compared with after a weekend. */
+      comparedWith: string
+      /** What before and now count: items likely done, or items done. */
+      counts: 'likely' | 'done'
+      before: number
+      now: number
+      finished: string[]
+      started: string[]
+      changedColumn: string[]
+      added: string[]
+      removed: string[]
+      noLongerLikely: string[]
+    }
+    /**
+     * Share of the sprint's items done now, and the lowest and highest share
+     * at the same point of the last sprints. Whole percent.
+     */
+    pace?: {
+      donePercent: number
+      lowPercent: number
+      highPercent: number
+      sprintsCompared: number
+      verdict: 'behind' | 'usual' | 'ahead'
+    }
   }
   /** The next sprint's plan against what the last sprints finished. */
   planning?: {

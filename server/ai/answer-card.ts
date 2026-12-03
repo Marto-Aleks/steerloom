@@ -57,6 +57,7 @@ function knownKeys(context: AiReportContext) {
     ...(context.jiraEvidence?.issues ?? []).map((issue) => issue.key),
     ...(context.sprint?.running?.items ?? []).map((item) => item.key),
     ...(context.sprint?.running?.scopeChange.removed ?? []),
+    ...(context.sprint?.running?.since?.removed ?? []),
     ...(context.sprint?.planning?.items ?? []).map((item) => item.key),
     ...(context.flaggedLastWeek?.items ?? []).map((item) => item.key),
   ])

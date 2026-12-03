@@ -282,6 +282,19 @@ tab for each. The time the board was read is shown beside the tabs.
 - **Will it land.** Each open item gets a chance of finishing in the days left,
   from how long the board's finished items took in the last 90 days. The card
   counts the items that are done or likely, and lists the rest.
+- **Since yesterday.** From the sprint's second day, one line says how the
+  count of likely items changed since the same time yesterday (done items, when
+  there is no forecast), and what finished, started, came in or went out. When
+  the count fell and nothing moved, it says the days left ran out for those
+  items. When yesterday was a Saturday or Sunday on the reader's clock, it
+  compares with Friday and says "Since Friday". It is rebuilt from the board's
+  history on every load; nothing is kept between visits.
+- **Pace.** Once a quarter of the sprint has passed, the share of its items
+  that are done is set against the same point of the last three to five
+  sprints: behind, on or ahead of the usual pace. The comparison is with the
+  team's own sprints, not a straight line.
+- Steerloom AI is given both, as item keys and numbers, with the rest of the
+  Sprint tab's facts.
 - **Blocked items.** A sprint item that is flagged, or linked as blocked by an
   item that is still open, says so on its row ("blocked by KEY", "flagged") and
   is raised first under **Needs a decision today**.

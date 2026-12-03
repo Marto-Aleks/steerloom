@@ -9,6 +9,7 @@ import {
   buildSprintBriefing,
   chanceNotStarted,
   chanceStarted,
+  comparisonMoment,
   confidentAtLeast,
   ordinal,
   pointsAt,
@@ -20,7 +21,10 @@ import {
   sprintGoalPrompt,
   sprintHistoryPrompt,
   sprintChart,
+  sprintSinceLine,
+  sprintSinceText,
   sprintTodayPrompt,
+  type SprintSinceView,
 } from './sprint'
 
 const NOW = new Date('2026-11-18T12:00:00.000Z') // a Wednesday
@@ -179,10 +183,11 @@ describe('the Sprint tab on a fictional Scrum team', () => {
     expect(view.rows.map((row) => row.points)).toEqual([1, 2, 3, 5, 8])
   })
 
-  it('raises scope change and carry-over as decisions, with Jira links', () => {
+  it('raises blocked work, scope change and carry-over as decisions, with Jira links', () => {
     const ids = briefing.signals.map((signal) => signal.id)
-    expect(ids).toEqual(['sprint-scope', 'sprint-carry-over'])
-    const carry = briefing.signals[1]!
+    expect(ids).toEqual(['blocked-work', 'sprint-scope', 'sprint-carry-over'])
+    expect(briefing.signals[0]!.evidence).toContain('SHOP-231 waits on PAY-88')
+    const carry = briefing.signals[2]!
     expect(carry.title).toMatch(/is in its 3rd sprint/)
     expect(carry.evidence).toContain('Sprint 22 and Sprint 23')
     expect(briefing.signals.every((signal) => signal.jiraFilter)).toBe(true)
@@ -635,10 +640,16 @@ describe('what a lead must not miss in the running sprint', () => {
   })
 
   it('raises nothing about blocked work on a board without any', () => {
-    const ids = buildSprintBriefing(scrumDemoSnapshot(NOW))!.signals.map(
-      (signal) => signal.id,
-    )
-    expect(ids).not.toContain('blocked-work')
+    const snapshot = scrumDemoSnapshot(NOW)
+    const ids = buildSprintBriefing({
+      ...snapshot,
+      issues: snapshot.issues.map((issue) => {
+        const clear = { ...issue }
+        delete clear.blockedBy
+        return clear
+      }),
+    })!.signals.map((signal) => signal.id)
+    expect(ids).toEqual(['sprint-scope', 'sprint-carry-over'])
   })
 
   it('says a sprint past its end date has ended, and forecasts nothing', () => {
@@ -782,5 +793,233 @@ describe('what a lead must not miss in the running sprint', () => {
     }))
     expect(sprintChart(unestimated, 'points').unit).toBe('items')
     expect(sprintChart([], 'points').finishedShare).toBeNull()
+  })
+})
+
+describe('since yesterday: the same sprint as the board stood a day ago', () => {
+  const HOUR = 3_600_000
+  const DAY = 24 * HOUR
+  /** The fictional team, with these moves made in the last hours. */
+  const afterMoves = (
+    ...moves: Array<[key: string, statusId: string, hoursAgo: number]>
+  ) => {
+    const snapshot = scrumDemoSnapshot(NOW)
+    return buildSprintBriefing({
+      ...snapshot,
+      transitions: [
+        ...snapshot.transitions,
+        ...moves.map(([key, statusId, hoursAgo]) => ({
+          issueId: snapshot.issues.find((issue) => issue.key === key)!.id,
+          statusId,
+          enteredAt: new Date(NOW.getTime() - hoursAgo * HOUR).toISOString(),
+        })),
+      ],
+    })!.active!
+  }
+
+  it('says the count fell because time ran out, when nothing moved', () => {
+    const { since } = buildSprintBriefing(scrumDemoSnapshot(NOW))!.active!
+    expect(since).toMatchObject({ counts: 'likely', before: 10, now: 8 })
+    expect(since!.slipped.map((ref) => ref.key)).toEqual([
+      'SHOP-248',
+      'SHOP-251',
+    ])
+    // Each item reads like any list row: its title on hover, its link.
+    expect(since!.slipped[0]!.title).toBeTruthy()
+    expect(since!.slipped[0]!.browseUrl).toContain('SHOP-248')
+    expect(sprintSinceText(since!)).toBe(
+      '10 likely, now 8. Nothing moved: time ran out for SHOP-248 and SHOP-251.',
+    )
+  })
+
+  it('names what finished and started, and what is no longer likely', () => {
+    const { since } = afterMoves(
+      ['SHOP-243', 'done', 3],
+      ['SHOP-248', 'progress', 5],
+      ['SHOP-244', 'review', 2],
+    )
+    expect(since!.finished.map((ref) => ref.key)).toEqual(['SHOP-243'])
+    expect(since!.started.map((ref) => ref.key)).toEqual(['SHOP-248'])
+    expect(since!.moved).toMatchObject([{ key: 'SHOP-244', column: 'Review' }])
+    // A busy day stays one sentence: the change of column is left out.
+    expect(sprintSinceText(since!)).toBe(
+      '10 likely, now 8. SHOP-243 finished; SHOP-248 started; SHOP-248 and SHOP-251 are no longer likely.',
+    )
+  })
+
+  it('names a change of column when that is all that moved', () => {
+    const text = sprintSinceText(afterMoves(['SHOP-244', 'review', 2]).since!)
+    expect(text).toContain('SHOP-244 moved to Review')
+    expect(text).not.toContain('Nothing moved')
+  })
+
+  it('names work that came into the sprint since yesterday', () => {
+    const snapshot = scrumDemoSnapshot(NOW)
+    const sprintId = snapshot.sprints!.sprints.find(
+      (sprint) => sprint.state === 'active',
+    )!.id
+    const added = snapshot.issues.find((issue) => issue.key === 'SHOP-251')!.id
+    const { since } = buildSprintBriefing({
+      ...snapshot,
+      sprints: {
+        ...snapshot.sprints!,
+        items: snapshot.sprints!.items.map((item) =>
+          item.issueId === added
+            ? {
+                ...item,
+                sprintChanges: item.sprintChanges.map((change) =>
+                  change.to.includes(sprintId) &&
+                  !change.from.includes(sprintId)
+                    ? {
+                        ...change,
+                        at: new Date(NOW.getTime() - 5 * HOUR).toISOString(),
+                      }
+                    : change,
+                ),
+              }
+            : item,
+        ),
+      },
+    })!.active!
+    expect(since!.added.map((ref) => ref.key)).toEqual(['SHOP-251'])
+    expect(since!.removed).toEqual([])
+    expect(sprintSinceText(since!)).toContain('SHOP-251 added')
+  })
+
+  it('counts what is done when there is no forecast, and has no yesterday on day one', () => {
+    const base = scrumDemoSnapshot(NOW)
+    const withActive = (dates: { startAt?: string; endAt: string }) =>
+      buildSprintBriefing({
+        ...base,
+        sprints: {
+          ...base.sprints!,
+          sprints: base.sprints!.sprints.map((sprint) =>
+            sprint.state === 'active' ? { ...sprint, ...dates } : sprint,
+          ),
+        },
+      })!.active!
+    const iso = (time: number) => new Date(time).toISOString()
+    // Past its end date yesterday too: nothing is forecast on either day.
+    const ended = withActive({ endAt: iso(NOW.getTime() - 2 * DAY - HOUR) })
+    expect(ended.since!.counts).toBe('done')
+    expect(sprintSinceText(ended.since!)).toBe('still 3 done. Nothing moved.')
+    expect(ended.pace).toBeUndefined()
+    // Started five hours ago: no yesterday, and too early for pace.
+    const fresh = withActive({
+      startAt: iso(NOW.getTime() - 5 * HOUR),
+      endAt: iso(NOW.getTime() + 13 * DAY),
+    })
+    expect(fresh.since).toBeUndefined()
+    expect(fresh.pace).toBeUndefined()
+  })
+
+  it('compares with the last working day after a weekend, and says which', () => {
+    // 18 November 2026 is a Wednesday; the reader's own clock decides.
+    const noon = (day: number) => new Date(2026, 10, day, 12).getTime()
+    const daysBack = (day: number, everyDay = false) => {
+      const { at, label } = comparisonMoment(noon(day), everyDay)
+      return [Math.round((noon(day) - at) / DAY), label]
+    }
+    expect(daysBack(18)).toEqual([1, 'yesterday'])
+    expect(daysBack(21)).toEqual([1, 'yesterday']) // Saturday against Friday
+    expect(daysBack(22)).toEqual([2, 'Friday']) // Sunday
+    expect(daysBack(23)).toEqual([3, 'Friday']) // Monday
+    expect(daysBack(23, true)).toEqual([1, 'yesterday'])
+
+    // On a Monday, a real board reads against Friday; the fictional team,
+    // which works every day, still reads against yesterday.
+    const monday = scrumDemoSnapshot(new Date(noon(23)))
+    expect(buildSprintBriefing(monday)!.active!.since!.comparedWith).toBe(
+      'yesterday',
+    )
+    const real = buildSprintBriefing({
+      ...monday,
+      source: { ...monday.source, kind: 'jira-cloud' },
+    })!.active!.since!
+    expect(real.comparedWith).toBe('Friday')
+    // Three days back the sprint held one item fewer.
+    expect(real.added.map((ref) => ref.key)).toEqual(['SHOP-251'])
+  })
+
+  it('counts instead of naming when more than two items share a line', () => {
+    const ref = (key: string) => ({ key })
+    const since: SprintSinceView = {
+      comparedWith: 'yesterday',
+      counts: 'likely',
+      before: 9,
+      now: 9,
+      finished: ['WEB-1', 'WEB-2', 'WEB-3'].map(ref),
+      started: [],
+      moved: [],
+      added: [],
+      removed: [],
+      slipped: [ref('WEB-4')],
+    }
+    expect(sprintSinceText(since)).toBe(
+      'still 9 likely. 3 items finished; WEB-4 is no longer likely.',
+    )
+    expect(sprintSinceLine(since).parts[0]).toEqual({
+      refs: [],
+      text: '3 items finished',
+    })
+    expect(
+      sprintSinceText({
+        ...since,
+        before: 9,
+        now: 6,
+        finished: [],
+        slipped: ['WEB-4', 'WEB-5', 'WEB-6'].map(ref),
+      }),
+    ).toBe('9 likely, now 6. Nothing moved: time ran out for 3 items.')
+  })
+})
+
+describe('pace: how much is done, against the last sprints as far in', () => {
+  /** The fictional team with this many more of its open items done an hour ago. */
+  const withDone = (more: number, drop: string[] = []) => {
+    const snapshot = scrumDemoSnapshot(NOW)
+    const open = buildSprintBriefing(snapshot)!
+      .active!.items.filter((item) => item.stage !== 'done')
+      .slice(0, more)
+      .map((item) => snapshot.issues.find((i) => i.key === item.key)!.id)
+    return buildSprintBriefing({
+      ...snapshot,
+      transitions: [
+        ...snapshot.transitions,
+        ...open.map((issueId) => ({
+          issueId,
+          statusId: 'done',
+          enteredAt: new Date(NOW.getTime() - 3_600_000).toISOString(),
+        })),
+      ],
+      sprints: {
+        ...snapshot.sprints!,
+        sprints: snapshot.sprints!.sprints.filter(
+          (sprint) => !drop.includes(sprint.name),
+        ),
+      },
+    })!.active!
+  }
+
+  it('says the sprint is behind when less is done than at this point of any of the last five', () => {
+    expect(withDone(0).pace).toEqual({
+      done: 23,
+      low: 62,
+      high: 86,
+      sprints: 5,
+      verdict: 'behind',
+    })
+  })
+
+  it('says it is on the usual pace inside that range, and ahead above it', () => {
+    // 9 of 13 done is 69%; every item done is above any of the last five.
+    expect(withDone(6).pace).toMatchObject({ done: 69, verdict: 'usual' })
+    expect(withDone(13).pace).toMatchObject({ done: 100, verdict: 'ahead' })
+  })
+
+  it('says nothing with fewer than three closed sprints to compare with', () => {
+    expect(
+      withDone(0, ['Sprint 19', 'Sprint 20', 'Sprint 21']).pace,
+    ).toBeUndefined()
   })
 })

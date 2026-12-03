@@ -94,24 +94,27 @@
   white-space: nowrap;
 }
 
-.sprint-hero__goal {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-small);
-}
-
-.sprint-hero__goal strong {
-  color: var(--text-primary);
-}
-
+/* The card's facts, one line each: a bold lead-in, then the sentence. */
+.sprint-hero__since,
+.sprint-hero__pace,
+.sprint-hero__goal,
 .sprint-hero__points {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--text-small);
 }
 
-.sprint-hero__points strong {
+:is(
+    .sprint-hero__since,
+    .sprint-hero__pace,
+    .sprint-hero__goal,
+    .sprint-hero__points
+  )
+  strong {
   color: var(--text-primary);
+}
+
+:is(.sprint-hero__since, .sprint-hero__pace, .sprint-hero__points) {
   font-variant-numeric: tabular-nums;
 }
 

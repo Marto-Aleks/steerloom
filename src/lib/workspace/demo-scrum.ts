@@ -340,6 +340,10 @@ export function scrumDemoSnapshot(now = new Date()): FlowBoardSnapshot {
       browseUrl: `https://example.atlassian.net/browse/${key}`,
       ...(spec.start !== undefined ? { assignee: owner } : {}),
       ownerKnown: true,
+      // What the item's notes say it waits on shows on the board too.
+      ...(SCRUM_DEMO_NOTES[key]?.blockedBy
+        ? { blockedBy: [SCRUM_DEMO_NOTES[key].blockedBy.key] }
+        : {}),
     })
     transitions.push({ issueId: id, statusId: 'todo', enteredAt: iso(created) })
     const begun =

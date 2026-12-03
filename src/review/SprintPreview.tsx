@@ -32,8 +32,8 @@ const DAY = 86_400_000
 
 /**
  * The same team in the states a real board gets into, by ?case=…: an item
- * blocked and one flagged, the sprint two days past its end date, and two
- * sprints running at once.
+ * blocked and one flagged, the sprint two days past its end date, two
+ * sprints running at once, and a day on which work moved.
  */
 function boardCase(name: string | null): FlowBoardSnapshot {
   const snapshot = scrumDemoSnapshot()
@@ -50,6 +50,22 @@ function boardCase(name: string | null): FlowBoardSnapshot {
             : issue,
       ),
     }
+  if (name === 'busy') {
+    const move = (key: string, statusId: string, hoursAgo: number) => ({
+      issueId: snapshot.issues.find((issue) => issue.key === key)!.id,
+      statusId,
+      enteredAt: new Date(now - hoursAgo * 3_600_000).toISOString(),
+    })
+    return {
+      ...snapshot,
+      transitions: [
+        ...snapshot.transitions,
+        move('SHOP-243', 'done', 3),
+        move('SHOP-248', 'progress', 5),
+        move('SHOP-244', 'review', 2),
+      ],
+    }
+  }
   if (name === 'ended' || name === 'two')
     return {
       ...snapshot,

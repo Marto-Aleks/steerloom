@@ -38,6 +38,20 @@ const keys = (value: unknown) =>
     : null
 const optional = <T>(value: unknown, parse: (value: unknown) => T | null) =>
   value === undefined ? undefined : parse(value)
+const percent = (value: unknown) =>
+  count(value) !== null && (value as number) <= 100 ? (value as number) : null
+/** What a sprint is compared with: yesterday, or a weekday after a weekend. */
+const COMPARED_WITH = new Set([
+  'yesterday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+])
+const PACE = new Set(['behind', 'usual', 'ahead'])
 
 /** undefined: no sprint; null: present but invalid. */
 export function parseSprintContext(
@@ -110,6 +124,8 @@ function parseRunning(
   const plannedItems = count(scope?.plannedItems)
   const added = keys(scope?.added)
   const removed = keys(scope?.removed)
+  const since = optional(value.since, parseSince)
+  const pace = optional(value.pace, parsePace)
   if (
     !name ||
     goal === null ||
@@ -123,7 +139,9 @@ function parseRunning(
     items.some((item) => item === null) ||
     plannedItems === null ||
     !added ||
-    !removed
+    !removed ||
+    since === null ||
+    pace === null
   )
     return null
   return {
@@ -137,6 +155,77 @@ function parseRunning(
     ...(points ? { points } : {}),
     items: items as NonNullable<AiSprintContext['running']>['items'],
     scopeChange: { plannedItems, added, removed },
+    ...(since ? { since } : {}),
+    ...(pace ? { pace } : {}),
+  }
+}
+
+type Running = NonNullable<AiSprintContext['running']>
+
+function parseSince(value: unknown): NonNullable<Running['since']> | null {
+  if (!isRecord(value)) return null
+  const before = count(value.before)
+  const now = count(value.now)
+  const lists = [
+    keys(value.finished),
+    keys(value.started),
+    keys(value.changedColumn),
+    keys(value.added),
+    keys(value.removed),
+    keys(value.noLongerLikely),
+  ]
+  const [finished, started, changedColumn, added, removed, noLongerLikely] =
+    lists
+  if (
+    typeof value.comparedWith !== 'string' ||
+    !COMPARED_WITH.has(value.comparedWith) ||
+    (value.counts !== 'likely' && value.counts !== 'done') ||
+    before === null ||
+    now === null ||
+    !finished ||
+    !started ||
+    !changedColumn ||
+    !added ||
+    !removed ||
+    !noLongerLikely
+  )
+    return null
+  return {
+    comparedWith: value.comparedWith,
+    counts: value.counts,
+    before,
+    now,
+    finished,
+    started,
+    changedColumn,
+    added,
+    removed,
+    noLongerLikely,
+  }
+}
+
+function parsePace(value: unknown): NonNullable<Running['pace']> | null {
+  if (!isRecord(value)) return null
+  const donePercent = percent(value.donePercent)
+  const lowPercent = percent(value.lowPercent)
+  const highPercent = percent(value.highPercent)
+  const sprintsCompared = count(value.sprintsCompared)
+  if (
+    donePercent === null ||
+    lowPercent === null ||
+    highPercent === null ||
+    sprintsCompared === null ||
+    sprintsCompared > SPRINT_LIMIT ||
+    typeof value.verdict !== 'string' ||
+    !PACE.has(value.verdict)
+  )
+    return null
+  return {
+    donePercent,
+    lowPercent,
+    highPercent,
+    sprintsCompared,
+    verdict: value.verdict as NonNullable<Running['pace']>['verdict'],
   }
 }
 

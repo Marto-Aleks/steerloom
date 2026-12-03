@@ -14,6 +14,7 @@ import {
   sprintGoalPrompt,
   sprintHistoryPrompt,
   sprintPlanningPrompt,
+  sprintSinceLine,
   sprintTodayPrompt,
   type ActiveSprintView,
   type PlanningView,
@@ -22,6 +23,7 @@ import {
   type SprintItemState,
   type SprintItemView,
   type SprintRef,
+  type SprintSinceView,
 } from '../../lib/statistics/sprint'
 import { formatNumber } from './format'
 import { ItemKey } from './ItemKey'
@@ -48,6 +50,11 @@ const stateLabel: Record<SprintItemState, string> = {
   risk: 'at risk',
   todo: 'not started',
 }
+const paceLabel = {
+  behind: 'Behind the usual pace',
+  usual: 'On the usual pace',
+  ahead: 'Ahead of the usual pace',
+} as const
 /** Groups on the card, the ones that need a decision first. */
 const GROUPS = ['risk', 'todo', 'open', 'track', 'done'] as const
 
@@ -237,13 +244,25 @@ function SprintHero({
           {forecast ? `likely done ${byWhen}` : 'done'}
         </span>
       </h2>
-      <p className="sprint-hero__basis">
-        {ended
-          ? 'Nothing is forecast after the end date. Complete the sprint in Jira.'
-          : active.sample
-            ? `85% confident of at least ${active.atLeast} · from ${active.sample} items finished in the last 90 days`
+      {/* Only when there is no forecast: why not. */}
+      {(ended || !active.sample) && (
+        <p className="sprint-hero__basis">
+          {ended
+            ? 'Nothing is forecast after the end date. Complete the sprint in Jira.'
             : `No forecast yet: ${active.finishedRecently} ${active.finishedRecently === 1 ? 'item' : 'items'} finished in the last 90 days, and it needs 5.`}
-      </p>
+        </p>
+      )}
+      {active.since && <SinceYesterday since={active.since} />}
+      {active.pace && (
+        <p className="sprint-hero__pace">
+          <strong>{paceLabel[active.pace.verdict]}:</strong> {active.pace.done}%
+          done. The last {active.pace.sprints} sprints had{' '}
+          {active.pace.low === active.pace.high
+            ? `${active.pace.low}%`
+            : `${active.pace.low}–${active.pace.high}%`}{' '}
+          by now.
+        </p>
+      )}
       {sprint.goal && (
         <p className="sprint-hero__goal">
           <strong>Goal:</strong> {sprint.goal}
@@ -373,6 +392,37 @@ function SprintHero({
         )}
       </div>
     </article>
+  )
+}
+
+/**
+ * What changed since the same time on the last working day: the count then
+ * and now, then what moved, each key a link to its item as everywhere else.
+ */
+function SinceYesterday({ since }: { since: SprintSinceView }) {
+  const { lead, parts } = sprintSinceLine(since)
+  return (
+    <p className="sprint-hero__since">
+      <strong>Since {since.comparedWith}:</strong> {lead}.{' '}
+      {parts.map((part, index) => (
+        <Fragment key={index}>
+          {index > 0 ? '; ' : ''}
+          {part.before}
+          {part.refs.map((ref, place) => (
+            <Fragment key={ref.key}>
+              {place > 0 ? ' and ' : ''}
+              <ItemKey
+                itemKey={ref.key}
+                title={ref.title}
+                browseUrl={ref.browseUrl}
+              />
+            </Fragment>
+          ))}
+          {part.text}
+        </Fragment>
+      ))}
+      .
+    </p>
   )
 }
 
