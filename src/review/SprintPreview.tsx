@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { FlowAnalysis } from '../features/analysis/FlowAnalysis'
 import { PlanningCheck } from '../features/analysis/SprintView'
 import type { PlanningView } from '../lib/statistics/sprint'
+import type { FlowBoardSnapshot } from '../types'
 import { Wordmark } from '../components/Wordmark'
 import {
   scrumDemoCode,
@@ -27,8 +28,55 @@ const plan: PlanningView = {
 }
 const ask = () => undefined
 
+const DAY = 86_400_000
+
+/**
+ * The same team in the states a real board gets into, by ?case=…: an item
+ * blocked and one flagged, the sprint two days past its end date, and two
+ * sprints running at once.
+ */
+function boardCase(name: string | null): FlowBoardSnapshot {
+  const snapshot = scrumDemoSnapshot()
+  const now = Date.parse(snapshot.loadedAt)
+  const data = snapshot.sprints!
+  if (name === 'blocked')
+    return {
+      ...snapshot,
+      issues: snapshot.issues.map((issue) =>
+        issue.key === 'SHOP-231'
+          ? { ...issue, blockedBy: ['PAY-88'] }
+          : issue.key === 'SHOP-246'
+            ? { ...issue, flagged: true }
+            : issue,
+      ),
+    }
+  if (name === 'ended' || name === 'two')
+    return {
+      ...snapshot,
+      sprints: {
+        ...data,
+        sprints: data.sprints.map((sprint) =>
+          name === 'ended' && sprint.state === 'active'
+            ? { ...sprint, endAt: new Date(now - 2 * DAY - 1).toISOString() }
+            : name === 'two' && sprint.state === 'future'
+              ? {
+                  ...sprint,
+                  state: 'active',
+                  startAt: new Date(now - DAY).toISOString(),
+                  endAt: new Date(now + 13 * DAY).toISOString(),
+                }
+              : sprint,
+        ),
+      },
+    }
+  return snapshot
+}
+
 export function SprintPreview() {
-  const snapshot = useMemo(() => scrumDemoSnapshot(), [])
+  const snapshot = useMemo(
+    () => boardCase(new URLSearchParams(location.search).get('case')),
+    [],
+  )
   const code = useMemo(() => scrumDemoCode(snapshot), [snapshot])
   return (
     <main className="review-index" id="main-content">

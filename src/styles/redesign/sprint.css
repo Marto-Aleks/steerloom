@@ -10,6 +10,14 @@
   gap: var(--space-3);
 }
 
+/* Beside the tabs: when the board was read, and the menu. */
+.report-tabs__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
 .sprint-view {
   display: grid;
   gap: var(--space-5);

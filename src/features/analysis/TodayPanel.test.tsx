@@ -144,6 +144,24 @@ describe('needs-a-decision cards', () => {
     expect(screen.getByText('Rework')).toBeInTheDocument()
   })
 
+  it('calls a changed sprint a risk only when added work is unlikely to finish', () => {
+    const scope = (severity: FocusSignal['severity']): FocusSignal => ({
+      id: 'sprint-scope',
+      severity,
+      title: 'Sprint 24 changed after it started',
+      evidence: '10 planned when it started. Added since: DEMO-7, DEMO-8.',
+      action: 'Agree whether the added work replaces planned work.',
+    })
+    const { unmount } = render(
+      <TodayPanel signals={[scope('info')]} onAsk={vi.fn()} />,
+    )
+    expect(screen.getByRole('article')).toHaveAttribute('data-status', 'info')
+    unmount()
+    render(<TodayPanel signals={[scope('warning')]} onAsk={vi.fn()} />)
+    expect(screen.getByRole('article')).toHaveAttribute('data-status', 'risk')
+    expect(screen.getByText('At risk')).toBeInTheDocument()
+  })
+
   it('caps the default view at three priorities and keeps the rest reachable', () => {
     render(<TodayPanel signals={signals} onAsk={vi.fn()} />)
     expect(screen.getAllByRole('article')).toHaveLength(4)

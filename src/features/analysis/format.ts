@@ -50,6 +50,18 @@ export function formatEvidenceDate(value: string) {
   return formatDateOnly(value)
 }
 
+/** When the board was read: the time if that was today, the day too if not. */
+export function formatRefreshed(loadedAt: Date, now = new Date()): string {
+  if (!Number.isFinite(loadedAt.getTime())) return 'an unknown time'
+  const time = loadedAt.toLocaleTimeString(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  return loadedAt.toDateString() === now.toDateString()
+    ? time
+    : `${loadedAt.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`
+}
+
 export function formatCount(value: number | null) {
   return value === null ? 'Not available' : value.toLocaleString()
 }

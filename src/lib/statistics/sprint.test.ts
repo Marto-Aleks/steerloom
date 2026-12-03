@@ -19,6 +19,7 @@ import {
   sprintDescopePrompt,
   sprintGoalPrompt,
   sprintHistoryPrompt,
+  sprintChart,
   sprintTodayPrompt,
 } from './sprint'
 
@@ -575,5 +576,211 @@ describe('unfinished work leaves a sprint in three ways', () => {
     )!
     expect(clean.carriedOver).toEqual([])
     expect(clean.movedOn).toEqual([])
+  })
+})
+
+describe('what a lead must not miss in the running sprint', () => {
+  const DAY = 86_400_000
+  const activeOf = (snapshot: FlowBoardSnapshot) =>
+    snapshot.sprints!.sprints.find((sprint) => sprint.state === 'active')!
+  const withSprints = (
+    snapshot: FlowBoardSnapshot,
+    change: (
+      sprint: NonNullable<FlowBoardSnapshot['sprints']>['sprints'][number],
+    ) => NonNullable<FlowBoardSnapshot['sprints']>['sprints'][number],
+  ): FlowBoardSnapshot => ({
+    ...snapshot,
+    sprints: {
+      ...snapshot.sprints!,
+      sprints: snapshot.sprints!.sprints.map(change),
+    },
+  })
+
+  it('shows what blocks a sprint item on its row, and raises it first', () => {
+    const snapshot = scrumDemoSnapshot(NOW)
+    const done = buildSprintBriefing(snapshot)!.active!.items.find(
+      (item) => item.state === 'done',
+    )!.key
+    const briefing = buildSprintBriefing({
+      ...snapshot,
+      issues: snapshot.issues.map((issue) =>
+        issue.key === 'SHOP-231'
+          ? { ...issue, blockedBy: ['PAY-88'] }
+          : issue.key === 'SHOP-246' || issue.key === done
+            ? { ...issue, flagged: true }
+            : issue,
+      ),
+    })!
+    const row = (key: string) =>
+      briefing.active!.items.find((item) => item.key === key)!
+    expect(row('SHOP-231').status).toBe(
+      'Review · blocked by PAY-88 · 3rd sprint',
+    )
+    expect(row('SHOP-246').status).toContain(' · flagged · ')
+    // Finished work is not blocked, whatever its flag still says.
+    expect(row(done).status).not.toContain('flagged')
+
+    const [first] = briefing.signals
+    expect(first!.id).toBe('blocked-work')
+    expect(first!.title).toBe('2 sprint items are blocked')
+    expect(first!.evidence).toContain('SHOP-231 waits on PAY-88')
+    expect(first!.evidence).toContain('SHOP-246 is flagged')
+    expect(first!.evidence).toContain('4 days left in Sprint 24.')
+    expect(first!.jiraFilter?.label).toBe('Open the blocked items in Jira')
+    // Steerloom AI reads the same row.
+    const told = toAiSprintContext(briefing)!.running!.items.find(
+      (item) => item.key === 'SHOP-231',
+    )!
+    expect(told.status).toContain('blocked by PAY-88')
+  })
+
+  it('raises nothing about blocked work on a board without any', () => {
+    const ids = buildSprintBriefing(scrumDemoSnapshot(NOW))!.signals.map(
+      (signal) => signal.id,
+    )
+    expect(ids).not.toContain('blocked-work')
+  })
+
+  it('says a sprint past its end date has ended, and forecasts nothing', () => {
+    const snapshot = scrumDemoSnapshot(NOW)
+    const id = activeOf(snapshot).id
+    const endedAt = (ago: number) =>
+      buildSprintBriefing(
+        withSprints(snapshot, (sprint) =>
+          sprint.id === id
+            ? { ...sprint, endAt: new Date(NOW.getTime() - ago).toISOString() }
+            : sprint,
+        ),
+      )!
+    const late = endedAt(2 * DAY + 3_600_000)
+    const active = late.active!
+    expect(active.endedDaysAgo).toBe(2)
+    expect(active.sample).toBe(0)
+    // What is done, and nothing called on track or at risk.
+    const done = active.items.filter((item) => item.state === 'done').length
+    expect([active.likely, active.atLeast]).toEqual([done, done])
+    expect(
+      active.items.every((item) =>
+        ['done', 'open', 'todo'].includes(item.state),
+      ),
+    ).toBe(true)
+    expect(toAiSprintContext(late)!.running!.forecast).toBeUndefined()
+    // A few hours past the end is still its last day.
+    expect(endedAt(3 * 3_600_000).active!.endedDaysAgo).toBeUndefined()
+  })
+
+  it('gives each running sprint its own view when a board runs two', () => {
+    const base = scrumDemoSnapshot(NOW)
+    const next = base.sprints!.sprints.find((s) => s.state === 'future')!
+    const snapshot = withSprints(base, (sprint) =>
+      sprint.id === next.id
+        ? {
+            ...sprint,
+            state: 'active',
+            startAt: new Date(NOW.getTime() - DAY).toISOString(),
+            endAt: new Date(NOW.getTime() + 13 * DAY).toISOString(),
+          }
+        : sprint,
+    )
+    const first = buildSprintBriefing(snapshot)!
+    expect(first.running.map((sprint) => sprint.name)).toEqual([
+      'Sprint 24',
+      'Sprint 25',
+    ])
+    expect(first.active!.sprint.name).toBe('Sprint 24')
+    const second = buildSprintBriefing(snapshot, next.id)!
+    expect(second.active!.sprint.name).toBe('Sprint 25')
+    expect(second.active!.items.length).toBeGreaterThan(0)
+    expect(
+      second.active!.items.some((item) =>
+        first.active!.items.some((other) => other.key === item.key),
+      ),
+    ).toBe(false)
+    // A sprint that is no longer running falls back to the first one.
+    expect(buildSprintBriefing(snapshot, 'gone')!.active!.sprint.name).toBe(
+      'Sprint 24',
+    )
+  })
+
+  it('words added work that is unlikely to finish, for several items and for one', () => {
+    const snapshot = scrumDemoSnapshot(NOW)
+    const scope = (briefing: ReturnType<typeof buildSprintBriefing>) =>
+      briefing!.signals.find((signal) => signal.id === 'sprint-scope')!
+    expect(scope(buildSprintBriefing(snapshot)).evidence).toContain(
+      '1 of the added items is unlikely to finish.',
+    )
+    // One item added, one planned item taken out.
+    const active = buildSprintBriefing(snapshot)!.active!
+    const sprintId = active.sprint.id
+    const idOf = (key: string) =>
+      snapshot.issues.find((issue) => issue.key === key)!.id
+    const dropped = new Set(['SHOP-249', 'SHOP-250'].map(idOf))
+    const removed = idOf(active.planned[0]!.key)
+    const one = buildSprintBriefing({
+      ...snapshot,
+      sprints: {
+        ...snapshot.sprints!,
+        items: snapshot
+          .sprints!.items.filter((item) => !dropped.has(item.issueId))
+          .map((item) =>
+            item.issueId === removed
+              ? {
+                  ...item,
+                  sprintIds: item.sprintIds.filter((id) => id !== sprintId),
+                  sprintChanges: [
+                    ...item.sprintChanges,
+                    {
+                      at: new Date(NOW.getTime() - DAY).toISOString(),
+                      from: item.sprintIds,
+                      to: item.sprintIds.filter((id) => id !== sprintId),
+                    },
+                  ],
+                }
+              : item,
+          ),
+      },
+    })
+    expect(scope(one).evidence).toContain('Added since: SHOP-251. Removed: ')
+    expect(scope(one).evidence).toMatch(/ It is unlikely to finish\.$/)
+  })
+
+  it('draws the last sprints in points on a points board, in items otherwise', () => {
+    const { history } = buildSprintBriefing(scrumDemoSnapshot(NOW))!
+    const points = sprintChart(history, 'points')
+    expect(points.unit).toBe('points')
+    history.forEach((view, index) => {
+      const row = points.rows[index]!
+      // Finished points are the planned work that finished plus the added
+      // work that did, so the bars and the planning check agree.
+      expect(row.finishedPlanned).toBeLessThanOrEqual(view.finishedPoints)
+      expect(view.finishedPoints).toBeLessThanOrEqual(
+        row.finishedPlanned + row.added,
+      )
+      expect(row.finishedPlanned + row.open).toBeGreaterThan(
+        view.planned.length,
+      )
+    })
+    expect(points.finishedShare).toBeGreaterThan(0.5)
+    expect(points.finishedShare).toBeLessThan(1)
+
+    const items = sprintChart(history, 'items')
+    expect(items.unit).toBe('items')
+    // Added work is counted in items either way: bugs often have no estimate.
+    expect(points.addedPerSprint).toBe(items.addedPerSprint)
+    expect(items.addedPerSprint).toBe(2)
+    expect(items.rows).toEqual(
+      history.map((view) => ({
+        finishedPlanned: view.finishedPlanned,
+        open: view.planned.length - view.finishedPlanned,
+        added: view.added.length,
+      })),
+    )
+    // A points board whose sprints held no estimate counts items.
+    const unestimated = history.map((view) => ({
+      ...view,
+      pointsAtEnd: { finishedPlanned: 0, plannedOpen: 0, added: 0 },
+    }))
+    expect(sprintChart(unestimated, 'points').unit).toBe('items')
+    expect(sprintChart([], 'points').finishedShare).toBeNull()
   })
 })

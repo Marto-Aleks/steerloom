@@ -9,7 +9,12 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import type { ClosedSprintView, SprintRef } from '../../lib/statistics/sprint'
+import {
+  sprintChart,
+  type ClosedSprintView,
+  type SprintChartRow,
+  type SprintRef,
+} from '../../lib/statistics/sprint'
 import { ChartCard, PinnedTooltip } from './chart-parts'
 import { columnIndex, pinAt, type Pin } from './chart-pin'
 import { chartPalette, tooltipStyle } from './chart-theme'
@@ -21,18 +26,15 @@ import { chartAnimation, stagger } from './motion'
  * The last sprints, planned against finished, as the Kanban briefing's
  * "Items finished each week": hover a sprint for its numbers, click it to
  * pin them with its finished items one click from Jira, and what did not
- * finish, came in late or went out. Escape or the × unpins. Loaded on
- * demand with the other charts: the chart library is the bundle's largest
- * part.
+ * finish, came in late or went out. Escape or the × unpins. A board that
+ * estimates in points gets its bars in points, like the planning check
+ * under them. Loaded on demand with the other charts: the chart library is
+ * the bundle's largest part.
  */
 
-interface Row {
+interface Row extends SprintChartRow {
   id: string
   name: string
-  /** Planned items that finished, planned that did not, items added. */
-  finishedPlanned: number
-  open: number
-  added: number
   view: ClosedSprintView
 }
 
@@ -56,19 +58,15 @@ export default function SprintHistoryChart({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [pinned])
-  const rows: Row[] = history.map((view) => ({
+  const chart = sprintChart(history, unit)
+  const inPoints = chart.unit === 'points'
+  const rows: Row[] = history.map((view, index) => ({
     id: view.sprint.id,
     name: view.sprint.name,
-    finishedPlanned: view.finishedPlanned,
-    open: view.planned.length - view.finishedPlanned,
-    added: view.added.length,
+    ...chart.rows[index]!,
     view,
   }))
-  const planned = history.reduce((sum, view) => sum + view.planned.length, 0)
-  const finished = history.reduce((sum, view) => sum + view.finishedPlanned, 0)
-  const added = Math.round(
-    history.reduce((sum, view) => sum + view.added.length, 0) / history.length,
-  )
+  const added = chart.addedPerSprint
   const pinnedRow = rows.find((row) => row.id === pinned?.key)
   const short = (name: string) => name.replace(/^sprint\s+/i, '')
   return (
@@ -77,9 +75,9 @@ export default function SprintHistoryChart({
       style={stagger(4)}
       title={`Last ${history.length} ${history.length === 1 ? 'sprint' : 'sprints'}`}
       insight={
-        planned
-          ? `Finished ${Math.round((finished / planned) * 100)}% of planned work${added ? ` · about ${added} added mid-sprint` : ''}`
-          : undefined
+        chart.finishedShare === null
+          ? undefined
+          : `Finished ${Math.round(chart.finishedShare * 100)}% of planned ${inPoints ? 'points' : 'work'}${added ? ` · about ${added}${inPoints ? (added === 1 ? ' item' : ' items') : ''} added mid-sprint` : ''}`
       }
       footer={footer}
       legend={
@@ -152,7 +150,7 @@ export default function SprintHistoryChart({
                 stroke: 'var(--separator-soft)',
                 strokeWidth: 1,
               }}
-              content={<SprintTooltip unit={unit} />}
+              content={<SprintTooltip inPoints={inPoints} />}
             />
             <Bar
               dataKey="finishedPlanned"
@@ -207,33 +205,40 @@ export default function SprintHistoryChart({
   )
 }
 
+/** The bar's own numbers, in the unit it is drawn in. */
 function SprintTooltip({
   active,
   payload,
-  unit,
+  inPoints,
 }: {
   active?: boolean
   payload?: Array<{ payload: Row }>
-  unit: 'points' | 'items'
+  inPoints: boolean
 }) {
   if (!active || !payload?.length) return null
   const row = payload[0]?.payload
   if (!row) return null
   const { view } = row
+  const word = inPoints ? ' points' : ''
   return (
     <div style={tooltipStyle} className="chart-tooltip">
       <p className="chart-tooltip__title">{row.name}</p>
       <p className="chart-tooltip__value">
-        {view.finishedPlanned} of {view.planned.length} planned finished
+        {formatNumber(row.finishedPlanned)} of{' '}
+        {formatNumber(row.finishedPlanned + row.open)} planned{word} finished
       </p>
       {view.added.length > 0 && (
         <p className="chart-tooltip__detail">
           {view.added.length} added mid-sprint
+          {inPoints
+            ? ` · ${formatNumber(row.added)} ${row.added === 1 ? 'point' : 'points'}`
+            : ''}
         </p>
       )}
-      {unit === 'points' && (
+      {inPoints && (
         <p className="chart-tooltip__detail">
-          {formatNumber(view.finishedPoints)} points finished
+          {formatNumber(view.finishedPoints)} points finished, added work
+          included
         </p>
       )}
       <p className="chart-tooltip__detail">Click to see the items</p>

@@ -7,8 +7,13 @@
  * when a change is worth installing, and say what is new in plain words.
  */
 export const RELEASE = {
-  version: '2026.12.1.3',
+  version: '2026.12.3',
   notes: [
+    'Sprint tab: a sprint item that is flagged in Jira, or linked as blocked by an item that is still open, says so on its row. Blocked sprint items come first under “Needs a decision today”',
+    'Sprint tab: a sprint that is past its end date and still open in Jira reads “Ended N days ago”. It shows what is done, and no longer marks every open item as at risk',
+    'Sprint tab: a board that runs several sprints at once gets a tab for each. Steerloom showed only the first',
+    'Sprint tab: on boards that estimate in story points, the last sprints’ chart is in points, so its bars compare with the planning check under it',
+    'Sprint tab: a sprint that changed after it started is marked “At risk” when added work is unlikely to finish. The time the board was read is shown beside the tabs',
     'Maintenance release: a development tool is updated. Nothing changes in the app',
     'Steerloom now installs with npm: “npm install -g steerloom”, then “steerloom”. It uses the Node.js already on your computer; no script is downloaded and run, and the package has no dependencies and no install scripts',
     'New commands: steerloom (start), steerloom stop, steerloom status and steerloom uninstall. No icon is added, and your boards and settings live in a .steerloom folder in your home folder',

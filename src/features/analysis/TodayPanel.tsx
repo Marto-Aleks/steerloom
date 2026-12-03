@@ -58,6 +58,9 @@ const signalStatus: Record<FocusSignal['id'], BriefingStatus> = {
 }
 
 function statusOf(signal: FocusSignal): BriefingStatus {
+  // A sprint that changed is a fact; added work unlikely to finish is a risk.
+  if (signal.id === 'sprint-scope' && signal.severity === 'warning')
+    return 'risk'
   return signalStatus[signal.id]
 }
 

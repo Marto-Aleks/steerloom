@@ -273,6 +273,31 @@ signal evidence. Existing provider evidence confirmations still apply. If AI is
 unavailable or the request fails, chat shows the rule-based guidance; failed
 prompts remain available to retry.
 
+## Sprint tab (Jira Scrum boards)
+
+A Jira Scrum board opens on a tab named after its running sprint; the flow
+briefing is the tab beside it. A board that runs several sprints at once gets a
+tab for each. The time the board was read is shown beside the tabs.
+
+- **Will it land.** Each open item gets a chance of finishing in the days left,
+  from how long the board's finished items took in the last 90 days. The card
+  counts the items that are done or likely, and lists the rest.
+- **Blocked items.** A sprint item that is flagged, or linked as blocked by an
+  item that is still open, says so on its row ("blocked by KEY", "flagged") and
+  is raised first under **Needs a decision today**.
+- **Past its end date.** A sprint that is still open in Jira a day or more after
+  its end date reads "Ended N days ago · still open in Jira". It shows what is
+  done and forecasts nothing until the sprint is completed in Jira.
+- **Scope change and carry-over.** A sprint that changed after its first day
+  (two items or more, and at least 15% of its plan), an item in its third
+  sprint, and three or more items carried over are raised as decisions. A
+  changed sprint is marked "At risk" only when added work is unlikely to finish.
+- **Last sprints.** Planned work that finished, planned work that did not, and
+  work added. A board that estimates in story points gets these bars in points,
+  each item at its estimate when the sprint ended, so they compare with the
+  planning check under the chart; other boards count items. Added work is always
+  counted in items, because it often has no estimate.
+
 ## Where work sits now
 
 Beside the hero, **Where work sits now** shows the active items per measured

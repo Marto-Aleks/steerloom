@@ -596,7 +596,9 @@ function formatMultiple(value: number) {
 }
 
 /** Up to three blocked items, each with what it waits on. */
-function blockedExamples(items: CurrentWorkItem[]) {
+export function blockedExamples(
+  items: Array<Pick<CurrentWorkItem, 'item' | 'flagged' | 'blockedBy'>>,
+) {
   const shown = items
     .slice(0, 3)
     .map(({ item, flagged, blockedBy }) =>

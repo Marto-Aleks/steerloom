@@ -3,7 +3,7 @@ import type {
   SprintItemRecord,
   SprintRecord,
 } from '../../types'
-import { buildJiraFilter, type FocusSignal } from './focus-now'
+import { blockedExamples, buildJiraFilter, type FocusSignal } from './focus-now'
 import { percentile } from './index'
 
 /*
@@ -52,6 +52,10 @@ export interface SprintItemView extends SprintRef {
   added: boolean
   /** Days in the measured stages so far, when started. */
   ageDays?: number
+  /** Jira: flagged as an impediment now. Open items only. */
+  flagged?: boolean
+  /** Jira: keys of the open items this one waits on now. Open items only. */
+  blockedBy?: string[]
 }
 
 export interface ActiveSprintView {
@@ -69,6 +73,11 @@ export interface ActiveSprintView {
   sample: number
   /** Items finished in the last 90 days, forecast or not. */
   finishedRecently: number
+  /**
+   * Whole days since its end date, when the sprint is past it and still
+   * open in Jira. Nothing is forecast then: the card says what is done.
+   */
+  endedDaysAgo?: number
   points?: {
     likely: number
     total: number
@@ -103,6 +112,12 @@ export interface ClosedSprintView {
   plannedPoints: number
   /** Points finished, added work included: the sprint's velocity. */
   finishedPoints: number
+  /**
+   * The same three parts the chart stacks, in points: planned work that
+   * finished, planned work that did not, and work added. Each item counts
+   * at its estimate when the sprint ended, so the parts add up.
+   */
+  pointsAtEnd: { finishedPlanned: number; plannedOpen: number; added: number }
 }
 
 export interface PlanningView {
@@ -136,6 +151,9 @@ export interface PointsTimeView {
 export interface SprintBriefing {
   unit: 'points' | 'items'
   unavailable?: 'permission'
+  /** Every sprint running on the board, in board order. */
+  running: SprintRecord[]
+  /** The running sprint the tab shows: the one asked for, or the first. */
   active?: ActiveSprintView
   history: ClosedSprintView[]
   planning?: PlanningView
@@ -149,12 +167,20 @@ export interface SprintBriefing {
 
 export function buildSprintBriefing(
   snapshot: FlowBoardSnapshot,
+  /** Which running sprint to show, on a board that runs several at once. */
+  sprintId?: string,
 ): SprintBriefing | undefined {
   const data = snapshot.sprints
   if (!data) return undefined
   const unit = data.estimate.kind
   if (data.unavailable)
-    return { unit, unavailable: data.unavailable, history: [], signals: [] }
+    return {
+      unit,
+      unavailable: data.unavailable,
+      running: [],
+      history: [],
+      signals: [],
+    }
   const now = Date.parse(snapshot.loadedAt)
   const board = boardModel(snapshot)
   /** When the plan is read: the first day after the sprint really started. */
@@ -237,6 +263,9 @@ export function buildSprintBriefing(
       const wentOn = (id: string) =>
         [...everIn(id)].some((sprintId) => later.has(sprintId))
       const removed = planned.filter((id) => !endSet.has(id))
+      const finishedSet = new Set(finished)
+      const pointsAtEnd = (ids: string[]) =>
+        ids.reduce((sum, id) => sum + (pointsAt(records.get(id), end) ?? 0), 0)
       // The three ways unfinished work leaves a sprint: Jira moves it on
       // when the sprint is completed (it stays in this sprint too), someone
       // takes it out and adds it to the next sprint, or someone takes it out
@@ -263,10 +292,16 @@ export function buildSprintBriefing(
           (sum, id) => sum + (pointsAt(records.get(id), start) ?? 0),
           0,
         ),
-        finishedPoints: finished.reduce(
-          (sum, id) => sum + (pointsAt(records.get(id), end) ?? 0),
-          0,
-        ),
+        finishedPoints: pointsAtEnd(finished),
+        pointsAtEnd: {
+          finishedPlanned: pointsAtEnd(
+            finished.filter((id) => plannedSet.has(id)),
+          ),
+          plannedOpen: pointsAtEnd(
+            planned.filter((id) => !finishedSet.has(id)),
+          ),
+          added: pointsAtEnd(atEnd.filter((id) => !plannedSet.has(id))),
+        },
       }
     })
 
@@ -276,8 +311,9 @@ export function buildSprintBriefing(
   const sized =
     pointsTime && pointsTime.verdict !== 'no' ? pointsTime : undefined
 
-  const running = data.sprints.find((sprint) => sprint.state === 'active')
-  const active = running ? activeView(running) : undefined
+  const running = data.sprints.filter((sprint) => sprint.state === 'active')
+  const shown = running.find((sprint) => sprint.id === sprintId) ?? running[0]
+  const active = shown ? activeView(shown) : undefined
 
   function activeView(sprint: SprintRecord): ActiveSprintView {
     const start = Date.parse(sprint.startAt ?? '') || now
@@ -289,9 +325,13 @@ export function buildSprintBriefing(
     const plannedSet = new Set(planned)
     const currentSet = new Set(current)
     const left = Math.max(0, (end - now) / DAY)
-    const forecast = sample.length >= 5
+    // Past its end date and still open: a chance of finishing "in the days
+    // left" would call every open item late, every day, until it is closed.
+    const endedDaysAgo = Math.max(0, Math.floor((now - end) / DAY))
+    const forecast = sample.length >= 5 && !endedDaysAgo
     const items = current.map((issueId): SprintItemView => {
       const record = records.get(issueId)!
+      const issue = board.issues.get(issueId)!
       const points = pointsAt(record, now)
       const stage = board.stageNow(issueId)
       const sprints = record.sprintIds.filter((id) => !future.has(id)).length
@@ -327,11 +367,23 @@ export function buildSprintBriefing(
               : age !== undefined
                 ? formatDays(age)
                 : undefined
+      // What holds it up comes before how long it has been there.
+      const blockedBy = stage === 'done' ? [] : (issue.blockedBy ?? [])
+      const flagged = stage !== 'done' && issue.flagged === true
+      const waits = blockedBy.length
+        ? `blocked by ${blockedBy[0]}${blockedBy.length > 1 ? ` and ${blockedBy.length - 1} more` : ''}`
+        : flagged
+          ? 'flagged'
+          : undefined
       return {
         ...ref(issueId),
         state,
         ...(chance !== undefined ? { chance } : {}),
-        status: [board.columnName(issueId), detail].filter(Boolean).join(' · '),
+        status: [board.columnName(issueId), waits, detail]
+          .filter(Boolean)
+          .join(' · '),
+        ...(flagged ? { flagged } : {}),
+        ...(blockedBy.length ? { blockedBy } : {}),
         sprints,
         carriedFrom: record.sprintIds
           .filter((id) => id !== sprint.id && !future.has(id))
@@ -376,6 +428,7 @@ export function buildSprintBriefing(
       atLeast: forecast ? Math.min(atLeast, likely) : done,
       sample: forecast ? sample.length : 0,
       finishedRecently: sample.length,
+      ...(endedDaysAgo ? { endedDaysAgo } : {}),
       ...(unit === 'points'
         ? {
             points: {
@@ -442,6 +495,7 @@ export function buildSprintBriefing(
 
   return {
     unit,
+    running,
     ...(active ? { active } : {}),
     history,
     ...(planning ? { planning } : { planningGap }),
@@ -758,6 +812,70 @@ export function spearman(x: number[], y: number[]): number {
 }
 
 /* ---------------------------------------------------------------------------
+ * The last sprints, as their chart draws them.
+ * ------------------------------------------------------------------------- */
+
+export interface SprintChartRow {
+  /** Planned work that finished, planned work that did not, work added. */
+  finishedPlanned: number
+  open: number
+  added: number
+}
+
+/**
+ * The last sprints' bars in the board's own unit: points on a board that
+ * estimates in points, so the bars compare with the planning check under
+ * them, and items otherwise or when no sprint held an estimate.
+ */
+export function sprintChart(
+  history: ClosedSprintView[],
+  unit: 'points' | 'items',
+): {
+  unit: 'points' | 'items'
+  rows: SprintChartRow[]
+  /** Share of the planned work that finished, over these sprints. */
+  finishedShare: number | null
+  /**
+   * Items added mid-sprint, per sprint. Always items: added work is often
+   * unestimated, and would vanish from a count in points.
+   */
+  addedPerSprint: number
+} {
+  const inPoints =
+    unit === 'points' &&
+    history.some(
+      ({ pointsAtEnd: p }) => p.finishedPlanned + p.plannedOpen + p.added > 0,
+    )
+  const rows = history.map((view) =>
+    inPoints
+      ? {
+          finishedPlanned: view.pointsAtEnd.finishedPlanned,
+          open: view.pointsAtEnd.plannedOpen,
+          added: view.pointsAtEnd.added,
+        }
+      : {
+          finishedPlanned: view.finishedPlanned,
+          open: view.planned.length - view.finishedPlanned,
+          added: view.added.length,
+        },
+  )
+  const sum = (pick: (row: SprintChartRow) => number) =>
+    rows.reduce((total, row) => total + pick(row), 0)
+  const planned = sum((row) => row.finishedPlanned + row.open)
+  return {
+    unit: inPoints ? 'points' : 'items',
+    rows,
+    finishedShare: planned ? sum((row) => row.finishedPlanned) / planned : null,
+    addedPerSprint: history.length
+      ? Math.round(
+          history.reduce((total, view) => total + view.added.length, 0) /
+            history.length,
+        )
+      : 0,
+  }
+}
+
+/* ---------------------------------------------------------------------------
  * Signals that need a decision this sprint.
  * ------------------------------------------------------------------------- */
 
@@ -767,6 +885,36 @@ function sprintSignals(
 ): FocusSignal[] {
   const signals: FocusSignal[] = []
   const { sprint, planned, added, removed, items } = active
+  // Blocked work first, as on the flow briefing: the team cannot clear it
+  // alone, and a sprint leaves the least time to chase it.
+  const blocked = items.filter((item) => item.flagged || item.blockedBy?.length)
+  if (blocked.length) {
+    const left = active.days - active.day
+    signals.push({
+      id: 'blocked-work',
+      severity: 'warning',
+      title: `${blocked.length} sprint ${blocked.length === 1 ? 'item is' : 'items are'} blocked`,
+      evidence: `${blockedExamples(
+        blocked.map((item) => ({
+          item: item.key,
+          ...(item.flagged ? { flagged: true } : {}),
+          ...(item.blockedBy ? { blockedBy: item.blockedBy } : {}),
+        })),
+      )}. ${
+        active.endedDaysAgo
+          ? `${sprint.name} is past its end date.`
+          : left > 0
+            ? `${formatDays(left)} left in ${sprint.name}.`
+            : `${sprint.name} ends today.`
+      }`,
+      itemCount: blocked.length,
+      action: 'Raise these first and agree who chases each one today.',
+      jiraFilter: buildJiraFilter(
+        blocked.map(asTicket),
+        'Open the blocked items in Jira',
+      ),
+    })
+  }
   const changed = added.length + removed.length
   if (changed >= Math.max(2, Math.ceil(planned.length * 0.15))) {
     const unlikely = items.filter(
@@ -780,9 +928,11 @@ function sprintSignals(
         `${planned.length} planned when it started.`,
         added.length ? `Added since: ${keyList(added)}.` : '',
         removed.length ? `Removed: ${keyList(removed)}.` : '',
-        unlikely
-          ? `${unlikely} of the added ${unlikely === 1 ? 'item is' : 'items are'} unlikely to finish.`
-          : '',
+        !unlikely
+          ? ''
+          : added.length === 1
+            ? 'It is unlikely to finish.'
+            : `${unlikely} of the added items ${unlikely === 1 ? 'is' : 'are'} unlikely to finish.`,
       ]
         .filter(Boolean)
         .join(' '),

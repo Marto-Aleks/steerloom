@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   describeTrend,
+  formatRefreshed,
   formatWeekLabel,
   isPartialWeek,
   metricTitle,
@@ -83,5 +84,28 @@ describe('labels', () => {
     expect(formatWeekLabel('Days 0–6')).toBe('Days 0–6')
     expect(metricTitle('median-cycle-time')).toBe('Cycle time (median)')
     expect(metricTitle('exit-throughput')).toBe('Throughput (items per week)')
+  })
+})
+
+describe('formatRefreshed', () => {
+  const read = new Date(2026, 10, 18, 9, 5)
+  const time = read.toLocaleTimeString(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+
+  it('gives the time alone when the board was read today', () => {
+    expect(formatRefreshed(read, new Date(2026, 10, 18, 17, 0))).toBe(time)
+  })
+
+  it('adds the day when it was read on another day', () => {
+    const label = formatRefreshed(read, new Date(2026, 10, 19, 8, 0))
+    expect(label).toContain(time)
+    expect(label).toContain('18')
+    expect(label.length).toBeGreaterThan(time.length)
+  })
+
+  it('says so when the time is unknown', () => {
+    expect(formatRefreshed(new Date(NaN))).toBe('an unknown time')
   })
 })

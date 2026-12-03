@@ -174,6 +174,8 @@ function SprintHero({
   )
   const [opened, setOpened] = useState<SprintItemState>()
   const listId = useId()
+  // Past its end date and still open in Jira: what is done, no forecast.
+  const ended = active.endedDaysAgo
   const forecast = active.sample > 0
   // Without a forecast nothing is called late: the list is what is open.
   const listed = opened
@@ -182,7 +184,13 @@ function SprintHero({
       ? unlikely
       : items.filter((item) => item.state !== 'done')
   const share = items.length ? active.likely / items.length : 1
-  const status = !forecast ? 'info' : share >= 0.85 ? 'ok' : 'risk'
+  const status = ended
+    ? 'aging'
+    : !forecast
+      ? 'info'
+      : share >= 0.85
+        ? 'ok'
+        : 'risk'
   const end = sprint.endAt ? new Date(sprint.endAt) : undefined
   // Days left, not a weekday: the same on every board and every day.
   const left = active.days - active.day
@@ -202,19 +210,24 @@ function SprintHero({
       <div className="hero-signal__head">
         <StatusSpot status={status} />
         <p className="hero-signal__status">
-          {status === 'info'
-            ? 'Sprint so far'
-            : status === 'ok'
-              ? 'On track'
-              : 'At risk'}
+          {status === 'aging'
+            ? 'Ended'
+            : status === 'info'
+              ? 'Sprint so far'
+              : status === 'ok'
+                ? 'On track'
+                : 'At risk'}
         </p>
         <p className="sprint-hero__when">
-          Day {active.day} of {active.days}
-          {end
-            ? left > 0
-              ? ` · ${left} ${left === 1 ? 'day' : 'days'} left`
-              : ' · last day'
-            : ''}
+          {ended
+            ? `${ended} ${ended === 1 ? 'day' : 'days'} ago · still open in Jira`
+            : `Day ${active.day} of ${active.days}${
+                end
+                  ? left > 0
+                    ? ` · ${left} ${left === 1 ? 'day' : 'days'} left`
+                    : ' · last day'
+                  : ''
+              }`}
         </p>
       </div>
       <h2 id="sprint-hero-title" className="hero-signal__title">
@@ -225,9 +238,11 @@ function SprintHero({
         </span>
       </h2>
       <p className="sprint-hero__basis">
-        {active.sample
-          ? `85% confident of at least ${active.atLeast} · from ${active.sample} items finished in the last 90 days`
-          : `No forecast yet: ${active.finishedRecently} ${active.finishedRecently === 1 ? 'item' : 'items'} finished in the last 90 days, and it needs 5.`}
+        {ended
+          ? 'Nothing is forecast after the end date. Complete the sprint in Jira.'
+          : active.sample
+            ? `85% confident of at least ${active.atLeast} · from ${active.sample} items finished in the last 90 days`
+            : `No forecast yet: ${active.finishedRecently} ${active.finishedRecently === 1 ? 'item' : 'items'} finished in the last 90 days, and it needs 5.`}
       </p>
       {sprint.goal && (
         <p className="sprint-hero__goal">
@@ -336,7 +351,7 @@ function SprintHero({
               Will we meet the goal? <span aria-hidden="true">→</span>
             </button>
           )}
-          {unlikely.length > 0 && (
+          {unlikely.length > 0 && !ended && (
             <button
               type="button"
               className="briefing-link"

@@ -35,7 +35,7 @@ import {
   raiseTodayPrompt,
 } from '../../lib/ai/review-prompts'
 import { AgingWorkPanel } from './AgingWorkPanel'
-import { formatNumber, metricTitle } from './format'
+import { formatNumber, formatRefreshed, metricTitle } from './format'
 import { MetricEvidenceView } from './MetricEvidenceView'
 import { stagger } from './motion'
 import { ReportMenu } from './ReportMenu'
@@ -217,13 +217,21 @@ export function FlowAnalysis({
     [report, review],
   )
   // Scrum boards open on the Sprint tab; the briefing is one click away.
+  // A board that runs several sprints at once gets a tab for each.
+  const [sprintId, setSprintId] = useState<string>()
   const sprintBriefing = useMemo(
-    () => buildSprintBriefing(snapshot),
-    [snapshot],
+    () => buildSprintBriefing(snapshot, sprintId),
+    [snapshot, sprintId],
   )
   const [tab, setTab] = useState<'sprint' | 'briefing'>('sprint')
   const sprintTab = sprintBriefing !== undefined && tab === 'sprint'
   const sprintName = sprintBriefing?.active?.sprint.name
+  const sprintTabs = sprintBriefing?.running.length
+    ? sprintBriefing.running.map((sprint) => ({
+        value: `sprint:${sprint.id}`,
+        label: sprint.name,
+      }))
+    : [{ value: 'sprint', label: 'Sprint' }]
   // The code behind the running sprint: its active items only.
   const sprintCode = useMemo(() => {
     const active = sprintBriefing?.active
@@ -454,29 +462,44 @@ export function FlowAnalysis({
           <SegmentedControl
             label="Dashboard view"
             options={[
-              { value: 'sprint', label: sprintName ?? 'Sprint' },
+              ...sprintTabs,
               { value: 'briefing', label: 'Flow briefing' },
             ]}
-            value={tab}
-            onChange={setTab}
+            value={
+              tab === 'briefing'
+                ? 'briefing'
+                : sprintBriefing.active
+                  ? `sprint:${sprintBriefing.active.sprint.id}`
+                  : 'sprint'
+            }
+            onChange={(value) => {
+              setTab(value === 'briefing' ? 'briefing' : 'sprint')
+              if (value.startsWith('sprint:'))
+                setSprintId(value.slice('sprint:'.length))
+            }}
           />
           {sprintTab && (
-            <ReportMenu
-              items={[
-                ...(onRefresh
-                  ? [
-                      {
-                        label: refreshing ? 'Refreshing…' : 'Refresh board',
-                        onSelect: onRefresh,
-                        disabled: refreshing,
-                      },
-                    ]
-                  : []),
-                ...(onAdjust
-                  ? [{ label: 'Adjust report', onSelect: onAdjust }]
-                  : []),
-              ]}
-            />
+            <div className="report-tabs__meta">
+              <span className="metadata-copy">
+                Refreshed {formatRefreshed(loadedAt)}
+              </span>
+              <ReportMenu
+                items={[
+                  ...(onRefresh
+                    ? [
+                        {
+                          label: refreshing ? 'Refreshing…' : 'Refresh board',
+                          onSelect: onRefresh,
+                          disabled: refreshing,
+                        },
+                      ]
+                    : []),
+                  ...(onAdjust
+                    ? [{ label: 'Adjust report', onSelect: onAdjust }]
+                    : []),
+                ]}
+              />
+            </div>
           )}
         </div>
       )}
