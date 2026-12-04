@@ -12,7 +12,10 @@ import {
   SegmentedControl,
   StatusMessage,
 } from '../../components/ui'
-import { buildSprintBriefing } from '../../lib/statistics/sprint'
+import {
+  buildSprintBriefing,
+  shownSprintLink,
+} from '../../lib/statistics/sprint'
 import { rankSignals } from '../../lib/statistics/focus-now'
 import { NotYet, SprintView } from './SprintView'
 import {
@@ -226,6 +229,9 @@ export function FlowAnalysis({
   const [tab, setTab] = useState<'sprint' | 'briefing'>('sprint')
   const sprintTab = sprintBriefing !== undefined && tab === 'sprint'
   const sprintName = sprintBriefing?.active?.sprint.name
+  const sprintLink = sprintBriefing
+    ? shownSprintLink(sprintBriefing)
+    : undefined
   const sprintTabs = sprintBriefing?.running.length
     ? sprintBriefing.running.map((sprint) => ({
         value: `sprint:${sprint.id}`,
@@ -496,6 +502,19 @@ export function FlowAnalysis({
                     : []),
                   ...(onAdjust
                     ? [{ label: 'Adjust report', onSelect: onAdjust }]
+                    : []),
+                  ...(sprintLink
+                    ? [
+                        {
+                          label: 'Open the sprint in Jira',
+                          onSelect: () =>
+                            window.open(
+                              sprintLink,
+                              '_blank',
+                              'noopener,noreferrer',
+                            ),
+                        },
+                      ]
                     : []),
                 ]}
               />

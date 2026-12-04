@@ -59,25 +59,16 @@
   box-shadow: inset 0 0 0 1.5px var(--chart-orange);
 }
 
+.sprint-history-chart .chart-legend__dot[data-part='plan'] {
+  background: transparent;
+  outline: 1.5px dashed var(--chart-primary);
+  outline-offset: -1.5px;
+}
+
 @media (max-width: 40rem) {
   .sprint-hero__when {
     flex-basis: 100%;
     margin-left: 0;
-  }
-
-  /* Phones have one column: the list shows in full instead of scrolling. */
-  .sprint-hero__list {
-    max-height: none;
-  }
-
-  /* Phones: each item's details sit under its key, one row per item. */
-  .sprint-hero__list .code-review__items li {
-    grid-template-columns: auto minmax(0, 1fr);
-    row-gap: 2px;
-  }
-
-  .sprint-hero__list .code-review__items li > span:last-child {
-    grid-column: 2;
   }
 
   /* Too narrow for a middle tick: 0 and the end are enough. */
@@ -116,58 +107,6 @@
 
 :is(.sprint-hero__since, .sprint-hero__pace, .sprint-hero__points) {
   font-variant-numeric: tabular-nums;
-}
-
-/* Planning check: the team's usual range, and where the plan sits. */
-.planning-check__track {
-  position: relative;
-  height: 12px;
-  margin: var(--space-6) 0 var(--space-8);
-  border-radius: var(--radius-pill);
-  background: var(--separator-soft);
-}
-
-.planning-check__range {
-  position: absolute;
-  inset: 0 auto;
-  border-radius: inherit;
-  background: var(--chart-primary);
-}
-
-.planning-check__usual,
-.planning-check__plan {
-  position: absolute;
-  top: -6px;
-  bottom: -6px;
-  border-left: 2px dashed var(--chart-purple);
-}
-
-.planning-check__plan {
-  border-left: 3px solid var(--chart-primary-strong);
-}
-
-.planning-check__plan[data-over='true'] {
-  border-left-color: var(--chart-alert);
-}
-
-.planning-check__usual small,
-.planning-check__plan small {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  color: var(--text-tertiary);
-  font-size: var(--text-caption);
-  white-space: nowrap;
-  transform: translateX(-50%);
-}
-
-.planning-check__plan small {
-  color: var(--text-secondary);
-  font-weight: var(--font-weight-semibold);
-}
-
-.planning-check__plan[data-over='true'] small {
-  color: var(--status-risk-ink);
 }
 
 /* Do points predict time: one range per estimate. */
@@ -280,10 +219,21 @@
   box-shadow: inset 0 0 0 1.5px var(--chart-alert);
 }
 
-/* The list under the groups: at risk and not started unless a group is chosen. */
+/* The last sprint: what continued in a later sprint, and what was left out. */
+[data-group='sprint-carried'] .code-review__chip {
+  background: var(--chart-orange);
+}
+
+[data-group='sprint-left'] .code-review__chip {
+  background: var(--separator);
+}
+
+/* The list under the groups: at risk and not started unless a group is
+   chosen. In full: it is the card's point, never a box to scroll. */
 .sprint-hero__list {
   display: grid;
   gap: var(--space-2);
+  max-height: none;
 }
 
 .sprint-hero__list-title {
@@ -293,11 +243,63 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* The usual mark is labelled above the bar, the plan below: never on top of
-   each other when they are close. */
-.planning-check__usual small {
-  top: auto;
-  bottom: calc(100% + 4px);
+.sprint-hero__list-title:not(:first-child) {
+  margin-top: var(--space-2);
+}
+
+.sprint-hero__list .code-review__items li {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.sprint-hero__list .code-review__items .code-review__chip {
+  margin-top: 2px;
+}
+
+.sprint-item {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sprint-item__name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* The key never breaks; the title gives way and ends in an ellipsis. */
+.sprint-item__name .item-key {
+  flex: none;
+  white-space: nowrap;
+}
+
+.sprint-item__title {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sprint-item__detail {
+  color: var(--text-tertiary);
+  font-size: var(--text-caption);
+}
+
+.sprint-item__chance {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Next planning: its own heading, the chart and the points card beside it. */
+.sprint-planning {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
 }
 
 /* Under the last sprints' chart: the next sprint's plan, then the question. */

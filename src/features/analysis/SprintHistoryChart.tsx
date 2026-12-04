@@ -4,6 +4,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -12,10 +13,11 @@ import {
 import {
   sprintChart,
   type ClosedSprintView,
+  type PlanningView,
   type SprintChartRow,
   type SprintRef,
 } from '../../lib/statistics/sprint'
-import { ChartCard, PinnedTooltip } from './chart-parts'
+import { ChartCard, PinnedTooltip, ReferencePill } from './chart-parts'
 import { columnIndex, pinAt, type Pin } from './chart-pin'
 import { chartPalette, tooltipStyle } from './chart-theme'
 import { formatNumber } from './format'
@@ -28,23 +30,32 @@ import { chartAnimation, stagger } from './motion'
  * pin them with its finished items one click from Jira, and what did not
  * finish, came in late or went out. Escape or the × unpins. A board that
  * estimates in points gets its bars in points, like the planning check
- * under them. Loaded on demand with the other charts: the chart library is
- * the bundle's largest part.
+ * under them. The next sprint's plan stands after them as an outlined bar,
+ * with a line at what the team usually finishes. Loaded on demand with the
+ * other charts: the chart library is the bundle's largest part.
  */
 
 interface Row extends SprintChartRow {
   id: string
   name: string
-  view: ClosedSprintView
+  /** The next sprint's plan, on its own bar; absent on the last sprints. */
+  next?: number
+  view?: ClosedSprintView
 }
+
+/** The plan's bar: an id no Jira sprint has. */
+const PLAN = 'next-plan'
 
 export default function SprintHistoryChart({
   history,
   unit,
+  planning,
   footer,
 }: {
   history: ClosedSprintView[]
   unit: 'points' | 'items'
+  /** The next sprint's plan, drawn after the last sprints. */
+  planning?: PlanningView
   /** Under the chart: the next sprint's plan and the AI question. */
   footer?: ReactNode
 }) {
@@ -58,17 +69,33 @@ export default function SprintHistoryChart({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [pinned])
-  const chart = sprintChart(history, unit)
+  const chart = sprintChart(history, unit, planning)
   const inPoints = chart.unit === 'points'
-  const rows: Row[] = history.map((view, index) => ({
-    id: view.sprint.id,
-    name: view.sprint.name,
-    ...chart.rows[index]!,
-    view,
-  }))
+  const { plan } = chart
+  const rows: Row[] = [
+    ...history.map((view, index) => ({
+      id: view.sprint.id,
+      name: view.sprint.name,
+      ...chart.rows[index]!,
+      view,
+    })),
+    ...(plan
+      ? [
+          {
+            id: PLAN,
+            name: plan.name,
+            finishedPlanned: 0,
+            open: 0,
+            added: 0,
+            next: plan.planned,
+          },
+        ]
+      : []),
+  ]
   const added = chart.addedPerSprint
   const pinnedRow = rows.find((row) => row.id === pinned?.key)
   const short = (name: string) => name.replace(/^sprint\s+/i, '')
+  const word = inPoints ? 'points' : 'items'
   return (
     <ChartCard
       className="sl-rise sprint-history-chart"
@@ -88,6 +115,12 @@ export default function SprintHistoryChart({
           planned, not finished
           <span className="chart-legend__dot" data-part="added" />
           added
+          {plan && (
+            <>
+              <span className="chart-legend__dot" data-part="plan" />
+              next plan
+            </>
+          )}
         </>
       }
     >
@@ -135,7 +168,9 @@ export default function SprintHistoryChart({
               tick={{ fontSize: 11, fill: chartPalette.label }}
               tickLine={false}
               axisLine={false}
-              tickFormatter={short}
+              tickFormatter={(name: string) =>
+                plan && name === plan.name ? `${short(name)} plan` : short(name)
+              }
             />
             <YAxis
               allowDecimals={false}
@@ -150,8 +185,25 @@ export default function SprintHistoryChart({
                 stroke: 'var(--separator-soft)',
                 strokeWidth: 1,
               }}
-              content={<SprintTooltip inPoints={inPoints} />}
+              content={
+                <SprintTooltip
+                  inPoints={inPoints}
+                  usual={plan?.usual}
+                  sprints={history.length}
+                />
+              }
             />
+            {plan && (
+              <ReferenceLine
+                y={plan.usual}
+                stroke={chartPalette.percentile}
+                strokeDasharray="5 4"
+                strokeWidth={1.5}
+                label={
+                  <ReferencePill value={`usual ${formatNumber(plan.usual)}`} />
+                }
+              />
+            )}
             <Bar
               dataKey="finishedPlanned"
               stackId="sprint"
@@ -186,9 +238,26 @@ export default function SprintHistoryChart({
               maxBarSize={54}
               {...chartAnimation}
             />
+            {plan && (
+              // Outlined, not filled: planned, nothing done yet. Red when
+              // it is above the most any of the last sprints finished.
+              <Bar
+                dataKey="next"
+                stackId="sprint"
+                fill="color-mix(in srgb, var(--chart-primary) 8%, transparent)"
+                stroke={
+                  plan.over ? 'var(--chart-alert)' : 'var(--chart-primary)'
+                }
+                strokeWidth={1.5}
+                strokeDasharray="5 3"
+                radius={[6, 6, 0, 0]}
+                maxBarSize={54}
+                {...chartAnimation}
+              />
+            )}
           </BarChart>
         </ResponsiveContainer>
-        {pinned && pinnedRow && (
+        {pinned && pinnedRow?.view && (
           <PinnedTooltip
             x={pinned.x}
             y={pinned.y}
@@ -197,6 +266,24 @@ export default function SprintHistoryChart({
             countLabel="finished"
             details={details(pinnedRow.view, unit)}
             items={pinnedRow.view.finished.map(asPoint)}
+            onClose={() => setPinned(null)}
+          />
+        )}
+        {/* The plan's bar opens what the next sprint holds now. */}
+        {pinned && pinnedRow && !pinnedRow.view && plan && (
+          <PinnedTooltip
+            x={pinned.x}
+            y={pinned.y}
+            title={`${plan.name}, planned`}
+            count={plan.items.length}
+            countLabel="planned"
+            details={[
+              <p key="plan" className="chart-tooltip__detail">
+                {formatNumber(plan.planned)} {word} so far · the team usually
+                finishes {formatNumber(plan.usual)}
+              </p>,
+            ]}
+            items={plan.items.map(asPoint)}
             onClose={() => setPinned(null)}
           />
         )}
@@ -210,16 +297,37 @@ function SprintTooltip({
   active,
   payload,
   inPoints,
+  usual,
+  sprints,
 }: {
   active?: boolean
   payload?: Array<{ payload: Row }>
   inPoints: boolean
+  /** What the team usually finishes, for the plan's bar. */
+  usual?: number | undefined
+  sprints: number
 }) {
   if (!active || !payload?.length) return null
   const row = payload[0]?.payload
   if (!row) return null
   const { view } = row
   const word = inPoints ? ' points' : ''
+  if (!view)
+    return (
+      <div style={tooltipStyle} className="chart-tooltip">
+        <p className="chart-tooltip__title">{row.name}, planned</p>
+        <p className="chart-tooltip__value">
+          {formatNumber(row.next ?? 0)}
+          {word || ' items'} so far
+        </p>
+        {usual !== undefined && (
+          <p className="chart-tooltip__detail">
+            The last {sprints} sprints usually finished {formatNumber(usual)}
+          </p>
+        )}
+        <p className="chart-tooltip__detail">Click to see the items</p>
+      </div>
+    )
   return (
     <div style={tooltipStyle} className="chart-tooltip">
       <p className="chart-tooltip__title">{row.name}</p>

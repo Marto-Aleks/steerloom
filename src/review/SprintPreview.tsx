@@ -1,7 +1,5 @@
 import { useMemo } from 'react'
 import { FlowAnalysis } from '../features/analysis/FlowAnalysis'
-import { PlanningCheck } from '../features/analysis/SprintView'
-import type { PlanningView } from '../lib/statistics/sprint'
 import type { FlowBoardSnapshot } from '../types'
 import { Wordmark } from '../components/Wordmark'
 import {
@@ -16,24 +14,14 @@ import './review.css'
  * Sprint tab can be checked exactly as a Scrum board gets it. Every number
  * is calculated from the team's made-up history; nothing is drawn by hand.
  */
-const plan: PlanningView = {
-  sprint: { id: '125', name: 'Sprint 25', state: 'future' },
-  items: [],
-  planned: 40,
-  unestimated: 0,
-  low: 24,
-  high: 44,
-  usual: 31,
-  sprints: 5,
-}
-const ask = () => undefined
 
 const DAY = 86_400_000
 
 /**
  * The same team in the states a real board gets into, by ?case=…: an item
  * blocked and one flagged, the sprint two days past its end date, two
- * sprints running at once, and a day on which work moved.
+ * sprints running at once, a day on which work moved, and the days between
+ * two sprints, when the next one is planned and not started.
  */
 function boardCase(name: string | null): FlowBoardSnapshot {
   const snapshot = scrumDemoSnapshot()
@@ -64,6 +52,25 @@ function boardCase(name: string | null): FlowBoardSnapshot {
         move('SHOP-248', 'progress', 5),
         move('SHOP-244', 'review', 2),
       ],
+    }
+  }
+  if (name === 'between') {
+    const running = data.sprints.find((sprint) => sprint.state === 'active')!
+    return {
+      ...snapshot,
+      sprints: {
+        ...data,
+        sprints: data.sprints
+          // The sprint after it would only be planned later.
+          .filter((sprint) => sprint.state !== 'future')
+          .map((sprint) => {
+            if (sprint.id !== running.id) return sprint
+            const { startAt, activatedAt, ...planned } = sprint
+            void startAt
+            void activatedAt
+            return { ...planned, state: 'future' }
+          }),
+      },
     }
   }
   if (name === 'ended' || name === 'two')
@@ -113,43 +120,6 @@ export function SprintPreview() {
           branches={code.branches}
         />
       </div>
-      <section
-        className="review-sprint review-plans"
-        aria-label="Planning check cases"
-      >
-        <h2>Planning the next sprint: the three cases</h2>
-        <p>
-          Shown under the last sprints’ chart. Fictional numbers: the last 5
-          sprints finished 24–44 points, usually 31.
-        </p>
-        <div className="review-plans__grid">
-          <div className="chart-card__footer">
-            <p className="review-plans__case">Planned within the usual range</p>
-            <PlanningCheck
-              planning={{ ...plan, planned: 34 }}
-              unit="points"
-              onAsk={ask}
-            />
-          </div>
-          <div className="chart-card__footer">
-            <p className="review-plans__case">
-              Planned above what the team finishes
-            </p>
-            <PlanningCheck
-              planning={{ ...plan, planned: 52, unestimated: 3 }}
-              unit="points"
-              onAsk={ask}
-            />
-          </div>
-          <div className="chart-card__footer">
-            <p className="review-plans__case">Next sprint not created yet</p>
-            <p className="planning-check__sub">
-              Create the next sprint in Jira to check its plan against what the
-              team usually finishes.
-            </p>
-          </div>
-        </div>
-      </section>
     </main>
   )
 }

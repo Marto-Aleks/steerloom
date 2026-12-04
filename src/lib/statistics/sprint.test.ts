@@ -20,6 +20,7 @@ import {
   sprintDescopePrompt,
   sprintGoalPrompt,
   sprintHistoryPrompt,
+  shownSprintLink,
   sprintChart,
   sprintSinceLine,
   sprintSinceText,
@@ -1021,5 +1022,166 @@ describe('pace: how much is done, against the last sprints as far in', () => {
     expect(
       withDone(0, ['Sprint 19', 'Sprint 20', 'Sprint 21']).pace,
     ).toBeUndefined()
+  })
+})
+
+describe('what counts as started, finished and reliable', () => {
+  const HOUR = 3_600_000
+  const DAY = 24 * HOUR
+  const idOf = (snapshot: FlowBoardSnapshot, key: string) =>
+    snapshot.issues.find((issue) => issue.key === key)!.id
+  const moved = (
+    snapshot: FlowBoardSnapshot,
+    key: string,
+    statusId: string,
+  ): FlowBoardSnapshot => ({
+    ...snapshot,
+    transitions: [
+      ...snapshot.transitions,
+      {
+        issueId: idOf(snapshot, key),
+        statusId,
+        enteredAt: new Date(NOW.getTime() - HOUR).toISOString(),
+      },
+    ],
+  })
+
+  it('counts a Ready column before work starts as not started', () => {
+    const base = scrumDemoSnapshot(NOW)
+    const withReady: FlowBoardSnapshot = {
+      ...base,
+      board: {
+        ...base.board,
+        columns: [
+          base.board.columns[0]!,
+          { id: 'col-ready', name: 'Ready', statusIds: ['ready'] },
+          ...base.board.columns.slice(1),
+        ],
+        statuses: [
+          ...base.board.statuses,
+          { id: 'ready', name: 'Ready', category: 'todo' },
+        ],
+      },
+    }
+    const item = buildSprintBriefing(
+      moved(withReady, 'SHOP-248', 'ready'),
+    )!.active!.items.find((entry) => entry.key === 'SHOP-248')!
+    expect(item.stage).toBe('todo')
+    expect(item.state).toBe('todo')
+    expect(item.status).toMatch(/^Ready/)
+  })
+
+  it('leaves work closed as Won’t Do out of finished work and the forecast', () => {
+    const base = scrumDemoSnapshot(NOW)
+    const before = buildSprintBriefing(base)!
+    // In the running sprint: taken out, so no longer one of its items.
+    const cancelled = (snapshot: FlowBoardSnapshot, key: string) => ({
+      ...snapshot,
+      issues: snapshot.issues.map((issue) =>
+        issue.key === key ? { ...issue, resolution: 'Won’t Do' } : issue,
+      ),
+    })
+    const running = buildSprintBriefing(
+      cancelled(moved(base, 'SHOP-248', 'done'), 'SHOP-248'),
+    )!.active!
+    expect(running.items.map((item) => item.key)).not.toContain('SHOP-248')
+    expect(running.items).toHaveLength(before.active!.items.length - 1)
+    expect(running.removed.map((ref) => ref.key)).toContain('SHOP-248')
+
+    // In a closed sprint: in its last column, but not finished.
+    const last = before.history.at(-1)!
+    const key = last.finished.find((ref) =>
+      last.planned.some((planned) => planned.key === ref.key),
+    )!.key
+    const after = buildSprintBriefing(cancelled(base, key))!
+    const closed = after.history.at(-1)!
+    expect(closed.finishedPlanned).toBe(last.finishedPlanned - 1)
+    expect(closed.notFinished.map((ref) => ref.key)).toContain(key)
+    // And its time from start to done says nothing about delivery.
+    expect(after.active!.finishedRecently).toBe(
+      before.active!.finishedRecently - 1,
+    )
+  })
+
+  it('says how close the forecast came at this point of the last sprints', () => {
+    const { active } = buildSprintBriefing(scrumDemoSnapshot(NOW))!
+    expect(active!.record).toEqual({ within: 4, sprints: 5 })
+    // A sprint past its end date forecasts nothing, so it has no record.
+    const base = scrumDemoSnapshot(NOW)
+    const late = buildSprintBriefing({
+      ...base,
+      sprints: {
+        ...base.sprints!,
+        sprints: base.sprints!.sprints.map((sprint) =>
+          sprint.state === 'active'
+            ? {
+                ...sprint,
+                endAt: new Date(NOW.getTime() - 2 * DAY).toISOString(),
+              }
+            : sprint,
+        ),
+      },
+    })!
+    expect(late.active!.record).toBeUndefined()
+  })
+
+  it('leads with the last sprint between sprints, and checks the next plan', () => {
+    const base = scrumDemoSnapshot(NOW)
+    const running = base.sprints!.sprints.find(
+      (sprint) => sprint.state === 'active',
+    )!
+    const between = buildSprintBriefing({
+      ...base,
+      sprints: {
+        ...base.sprints!,
+        sprints: base
+          .sprints!.sprints.filter((sprint) => sprint.state !== 'future')
+          .map((sprint) => {
+            if (sprint.id !== running.id) return sprint
+            const { startAt, activatedAt, ...planned } = sprint
+            void startAt
+            void activatedAt
+            return { ...planned, state: 'future' as const }
+          }),
+      },
+    })!
+    expect(between.active).toBeUndefined()
+    expect(between.lastSprint!.view.sprint.name).toBe('Sprint 23')
+    expect(between.lastSprint!.endedDaysAgo).toBeGreaterThanOrEqual(9)
+    expect(between.planning!.sprint.name).toBe('Sprint 24')
+    expect(between.signals).toEqual([])
+    // With a sprint running there is no "last sprint" card.
+    expect(buildSprintBriefing(base)!.lastSprint).toBeUndefined()
+  })
+
+  it('draws the next plan as the chart’s last bar only in the bars’ own unit', () => {
+    const briefing = buildSprintBriefing(scrumDemoSnapshot(NOW))!
+    const chart = sprintChart(briefing.history, 'points', briefing.planning)
+    expect(chart.plan).toMatchObject({
+      name: 'Sprint 25',
+      planned: 52,
+      usual: 31,
+      over: true,
+    })
+    expect(chart.plan!.items).toHaveLength(briefing.planning!.items.length)
+    // Bars in items, a plan in points: nothing to set side by side.
+    const unestimated = briefing.history.map((view) => ({
+      ...view,
+      pointsAtEnd: { finishedPlanned: 0, plannedOpen: 0, added: 0 },
+    }))
+    expect(
+      sprintChart(unestimated, 'points', briefing.planning).plan,
+    ).toBeUndefined()
+    expect(sprintChart(briefing.history, 'points').plan).toBeUndefined()
+  })
+
+  it('opens the sprint the tab shows in Jira’s issue search', () => {
+    const briefing = buildSprintBriefing(scrumDemoSnapshot(NOW))!
+    const link = new URL(shownSprintLink(briefing)!)
+    expect(link.origin).toBe('https://example.atlassian.net')
+    expect(link.pathname).toBe('/issues/')
+    expect(link.searchParams.get('jql')).toBe(
+      `sprint = ${briefing.active!.sprint.id}`,
+    )
   })
 })

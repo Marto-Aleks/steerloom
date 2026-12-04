@@ -131,3 +131,94 @@ it('gives each running sprint a tab, and says when the board was read', async ()
   ).toBeInTheDocument()
   expect(screen.getByText(/^Day 2 of 14/)).toBeInTheDocument()
 })
+
+it('splits what needs a decision into what could still land and what is unlikely to', () => {
+  render(
+    <SprintView
+      briefing={buildSprintBriefing(scrumDemoSnapshot(NOW))!}
+      onAsk={vi.fn()}
+    />,
+  )
+  const hero = screen.getByRole('article', { name: /likely done/ })
+  // The days left are said once, in the headline.
+  expect(within(hero).getByText('Day 10 of 14')).toBeInTheDocument()
+  expect(
+    within(hero).getByText(
+      'Forecast record: within 1 item at this point in 4 of the last 5 sprints.',
+    ),
+  ).toBeInTheDocument()
+  const rows = (name: string) =>
+    within(within(hero).getByRole('list', { name }))
+      .getAllByRole('listitem')
+      .map((row) => row.textContent)
+  // Each row: key, title, then where it stands; its chance on the right.
+  expect(rows('Could still land')).toEqual([
+    'SHOP-246Stock alert emailsIn Progress · 5 days · 5 pts54%',
+    'SHOP-248Returns label downloadTo Do · 3 pts54%',
+    'SHOP-251Product size guideTo Do · added on day 8 · 3 pts54%',
+  ])
+  expect(rows('Unlikely to land')).toEqual([
+    'SHOP-247Checkout v2: rollout switch for 10%To Do · 5 pts8%',
+    'SHOP-231Checkout v2: 3-D Secure payment stepReview · blocked by PAY-88 · 3rd sprint · 8 pts5%',
+  ])
+  // The Jira link moved to the menu: the card keeps only its questions.
+  expect(
+    within(hero).queryByRole('link', { name: /Open the sprint in Jira/ }),
+  ).not.toBeInTheDocument()
+})
+
+it('leads with how the last sprint ended when none is running', () => {
+  const base = scrumDemoSnapshot(NOW)
+  const running = base.sprints!.sprints.find((s) => s.state === 'active')!
+  const briefing = buildSprintBriefing({
+    ...base,
+    sprints: {
+      ...base.sprints!,
+      sprints: base
+        .sprints!.sprints.filter((sprint) => sprint.state !== 'future')
+        .map((sprint) => {
+          if (sprint.id !== running.id) return sprint
+          const { startAt, activatedAt, ...planned } = sprint
+          void startAt
+          void activatedAt
+          return { ...planned, state: 'future' as const }
+        }),
+    },
+  })!
+  render(<SprintView briefing={briefing} onAsk={vi.fn()} />)
+  const hero = screen.getByRole('article', { name: /planned items finished/ })
+  expect(hero).toHaveTextContent('9 of 10 planned items finished in Sprint 23')
+  expect(within(hero).getByText('Completed')).toBeInTheDocument()
+  expect(
+    within(within(hero).getByRole('list', { name: 'Not finished' }))
+      .getAllByRole('listitem')
+      .map((row) => row.textContent),
+  ).toEqual([
+    'SHOP-231Checkout v2: 3-D Secure payment stepContinued in a later sprint · 8 pts',
+  ])
+  // The next planning follows: its heading, and the plan for Sprint 24.
+  expect(
+    screen.getByRole('heading', { level: 2, name: 'Next planning' }),
+  ).toBeInTheDocument()
+})
+
+it('opens the sprint in Jira from the menu', () => {
+  const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+  render(
+    <FlowAnalysis
+      snapshot={scrumDemoSnapshot(NOW)}
+      filters={SCRUM_DEMO_FILTERS}
+      aiChat={false}
+    />,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Report options' }))
+  fireEvent.click(
+    screen.getByRole('menuitem', { name: 'Open the sprint in Jira' }),
+  )
+  expect(open).toHaveBeenCalledWith(
+    expect.stringContaining('/issues/?jql=sprint'),
+    '_blank',
+    'noopener,noreferrer',
+  )
+  open.mockRestore()
+})

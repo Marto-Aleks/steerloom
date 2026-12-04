@@ -17,6 +17,7 @@ import {
   sprintSinceLine,
   sprintTodayPrompt,
   type ActiveSprintView,
+  type ClosedSprintView,
   type PlanningView,
   type PointsTimeView,
   type SprintBriefing,
@@ -31,11 +32,13 @@ import { stagger } from './motion'
 import { StatusSpot, TodayPanel } from './TodayPanel'
 
 /*
- * The Sprint tab, for Scrum boards: will the running sprint land, the code
- * behind it, what needs a decision, the next plan against what the team
- * usually finishes, whether points predict time, and the last sprints. The
- * Briefing tab stays as it is. Same rules as the briefing: every key links to
- * its item with the title on hover, lists open on click, nothing per person.
+ * The Sprint tab, for Scrum boards, laid out as the flow briefing. This
+ * sprint first: will it land, the code behind it in a row of its own, what
+ * needs a decision. Then the next planning: the last
+ * sprints with the next plan beside them, and whether points predict time.
+ * Between sprints, the last sprint's result leads. Same rules as the
+ * briefing: every key links to its item, lists open on click, nothing per
+ * person.
  */
 
 type Ask = (prompt: string, fallback?: string, label?: string) => void
@@ -57,6 +60,11 @@ const paceLabel = {
 } as const
 /** Groups on the card, the ones that need a decision first. */
 const GROUPS = ['risk', 'todo', 'open', 'track', 'done'] as const
+/**
+ * Below this chance an item at risk is unlikely to land at all: the list
+ * puts it apart from the items that could still land with help.
+ */
+const UNLIKELY = 0.2
 
 export function SprintView({
   briefing,
@@ -78,6 +86,7 @@ export function SprintView({
     )
   const {
     active,
+    lastSprint,
     planning,
     planningGap,
     pointsTime,
@@ -85,80 +94,95 @@ export function SprintView({
     history,
     unit,
   } = briefing
-  // Beside the forecast: the code behind it, the next plan, and whether
-  // points predict time, so the column ends with the forecast.
-  // Two balanced columns: the forecast with "points vs time" under it, the
-  // code behind the sprint with the next plan beside them. The last card of
-  // each column takes up the slack, never the forecast.
   const pointsCard = pointsTime ? (
-    <PointsTime key="points" view={pointsTime} />
+    <PointsTime view={pointsTime} />
   ) : pointsTimeGap ? (
     <NotYet
-      key="points"
       title="Do your points predict time?"
       why={`${pointsTimeGap.estimated} finished ${pointsTimeGap.estimated === 1 ? 'item had' : 'items had'} an estimate in the last 90 days; this needs ${pointsTimeGap.needed}.`}
     />
   ) : null
-  // Beside the forecast: the code behind the sprint, and whether points
-  // predict time. The next sprint's plan sits under the last sprints' chart.
-  const side = [
-    code && <Fragment key="code">{code}</Fragment>,
-    pointsCard,
-  ].filter(Boolean)
   return (
     <div className="sprint-view">
-      <div
-        className="briefing-stage"
-        data-hero="signal"
-        data-layout={side.length ? 'split' : 'single'}
-      >
+      {/* As on the flow briefing: the card that matters most, then the code
+          in a row of its own. */}
+      <div className="briefing-stage" data-hero="signal" data-layout="single">
         <div className="briefing-stage__side">
           {active ? (
             <SprintHero active={active} unit={unit} onAsk={onAsk} />
+          ) : lastSprint ? (
+            <LastSprintHero
+              view={lastSprint.view}
+              endedDaysAgo={lastSprint.endedDaysAgo}
+              unit={unit}
+            />
           ) : (
             <section className="work-stages sprint-none sl-rise">
               <p className="code-review__headline">No sprint is running</p>
-              <p className="code-review__sub">
-                Start one in Jira and refresh. The last sprints are below.
-              </p>
+              <p className="code-review__sub">Start one in Jira and refresh.</p>
             </section>
           )}
         </div>
-        {side.length > 0 && <div className="briefing-stage__side">{side}</div>}
       </div>
+      {code}
       {briefing.signals.length > 0 && (
         <TodayPanel signals={briefing.signals} onAsk={onAsk} baseDelay={120} />
       )}
-      {history.length > 0 && (
-        <Suspense
-          fallback={<div className="chart-card__plot" aria-hidden="true" />}
+      {(history.length > 0 || pointsCard) && (
+        <section
+          className="sprint-planning"
+          aria-labelledby="sprint-planning-title"
         >
-          <SprintHistoryChart
-            history={history}
-            unit={unit}
-            footer={
-              <div className="sprint-history-footer">
-                {planning ? (
-                  <PlanningCheck
-                    planning={planning}
-                    unit={unit}
-                    onAsk={onAsk}
-                  />
-                ) : planningGap ? (
-                  <p className="planning-check__sub">{planningGap}</p>
-                ) : null}
-                <button
-                  type="button"
-                  className="briefing-link"
-                  onClick={() => onAsk(sprintHistoryPrompt(history))}
+          <div className="signals__header">
+            <h2 id="sprint-planning-title" className="signals__title">
+              Next planning
+            </h2>
+          </div>
+          <div
+            className="briefing-stage"
+            data-layout={history.length > 0 && pointsCard ? 'split' : 'single'}
+          >
+            {history.length > 0 && (
+              <div className="briefing-stage__side">
+                <Suspense
+                  fallback={
+                    <div className="chart-card__plot" aria-hidden="true" />
+                  }
                 >
-                  <AskAiTag /> · What do the last sprints tell us?{' '}
-                  <span aria-hidden="true">→</span>
-                </button>
+                  <SprintHistoryChart
+                    history={history}
+                    unit={unit}
+                    planning={planning}
+                    footer={
+                      <div className="sprint-history-footer">
+                        {planning ? (
+                          <PlanningCheck
+                            planning={planning}
+                            unit={unit}
+                            onAsk={onAsk}
+                          />
+                        ) : planningGap ? (
+                          <p className="planning-check__sub">{planningGap}</p>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="briefing-link"
+                          onClick={() => onAsk(sprintHistoryPrompt(history))}
+                        >
+                          <AskAiTag /> · What do the last sprints tell us?{' '}
+                          <span aria-hidden="true">→</span>
+                        </button>
+                      </div>
+                    }
+                  />
+                </Suspense>
               </div>
-            }
-          />
-        </Suspense>
+            )}
+            {pointsCard && (
+              <div className="briefing-stage__side">{pointsCard}</div>
+            )}
+          </div>
+        </section>
       )}
     </div>
   )
@@ -184,12 +208,6 @@ function SprintHero({
   // Past its end date and still open in Jira: what is done, no forecast.
   const ended = active.endedDaysAgo
   const forecast = active.sample > 0
-  // Without a forecast nothing is called late: the list is what is open.
-  const listed = opened
-    ? items.filter((item) => item.state === opened)
-    : forecast
-      ? unlikely
-      : items.filter((item) => item.state !== 'done')
   const share = items.length ? active.likely / items.length : 1
   const status = ended
     ? 'aging'
@@ -206,7 +224,43 @@ function SprintHero({
     : left <= 0
       ? 'by today’s end'
       : `in the ${left} ${left === 1 ? 'day' : 'days'} left`
-  const sprintLink = sprintJiraLink(items, sprint.id)
+  // The headline says how many days are left when it forecasts; the line
+  // above it says so only when it does not.
+  const when = ended
+    ? `${ended} ${ended === 1 ? 'day' : 'days'} ago · still open in Jira`
+    : `Day ${active.day} of ${active.days}${
+        !end || forecast
+          ? ''
+          : left > 0
+            ? ` · ${left} ${left === 1 ? 'day' : 'days'} left`
+            : ' · last day'
+      }`
+  // The list: what needs a decision, the items that could still land with
+  // help apart from those unlikely to land at all; a chosen group otherwise.
+  const groups: ListGroup[] = opened
+    ? [
+        {
+          title: `${count(opened)} ${stateLabel[opened]}`,
+          items: items.filter((item) => item.state === opened),
+        },
+      ]
+    : forecast
+      ? [
+          {
+            title: 'Could still land',
+            items: unlikely.filter((item) => (item.chance ?? 0) >= UNLIKELY),
+          },
+          {
+            title: 'Unlikely to land',
+            items: unlikely.filter((item) => (item.chance ?? 0) < UNLIKELY),
+          },
+        ]
+      : [
+          {
+            title: 'Still open',
+            items: items.filter((item) => item.state !== 'done'),
+          },
+        ]
   return (
     <article
       className="briefing-hero hero-signal sprint-hero sl-rise"
@@ -225,33 +279,27 @@ function SprintHero({
                 ? 'On track'
                 : 'At risk'}
         </p>
-        <p className="sprint-hero__when">
-          {ended
-            ? `${ended} ${ended === 1 ? 'day' : 'days'} ago · still open in Jira`
-            : `Day ${active.day} of ${active.days}${
-                end
-                  ? left > 0
-                    ? ` · ${left} ${left === 1 ? 'day' : 'days'} left`
-                    : ' · last day'
-                  : ''
-              }`}
-        </p>
+        <p className="sprint-hero__when">{when}</p>
       </div>
       <h2 id="sprint-hero-title" className="hero-signal__title">
-        <span className="hero-signal__number">{active.likely}</span>
+        <span className="hero-signal__number">{active.likely}</span>{' '}
         <span className="hero-signal__unit">
           of {items.length} sprint {items.length === 1 ? 'item' : 'items'}{' '}
           {forecast ? `likely done ${byWhen}` : 'done'}
         </span>
       </h2>
-      {/* Only when there is no forecast: why not. */}
-      {(ended || !active.sample) && (
+      {/* Under the number: how far to trust it, or why there is none. */}
+      {ended || !active.sample ? (
         <p className="sprint-hero__basis">
           {ended
             ? 'Nothing is forecast after the end date. Complete the sprint in Jira.'
             : `No forecast yet: ${active.finishedRecently} ${active.finishedRecently === 1 ? 'item' : 'items'} finished in the last 90 days, and it needs 5.`}
         </p>
-      )}
+      ) : active.record ? (
+        <p className="sprint-hero__basis">
+          {recordText(active.record.within, active.record.sprints)}
+        </p>
+      ) : null}
       {active.since && <SinceYesterday since={active.since} />}
       {active.pace && (
         <p className="sprint-hero__pace">
@@ -318,32 +366,7 @@ function SprintHero({
           </li>
         ))}
       </ul>
-      {/* What needs a decision is listed without a click; another group
-          swaps the list to its items. */}
-      {listed.length > 0 && (
-        <div id={listId} className="code-review__open sprint-hero__list">
-          <p className="sprint-hero__list-title">
-            {opened
-              ? `${count(opened)} ${stateLabel[opened]}`
-              : forecast
-                ? 'At risk and not started'
-                : 'Still open'}
-          </p>
-          <ul className="code-review__items" aria-label="Sprint items">
-            {listed.map((item) => (
-              <li key={item.key} data-group={`sprint-${item.state}`}>
-                <span className="code-review__chip" aria-hidden="true" />
-                <ItemKey
-                  itemKey={item.key}
-                  title={item.title}
-                  browseUrl={item.browseUrl}
-                />
-                <span>{itemDetail(item, unit)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <ItemList id={listId} groups={groups} unit={unit} />
       <div className="hero-signal__actions">
         {/* The sprint's questions, ready to send, as in the briefing's header. */}
         <div
@@ -380,17 +403,239 @@ function SprintHero({
             </button>
           )}
         </div>
-        {sprintLink && (
-          <a
-            className="briefing-link"
-            href={sprintLink}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Open the sprint in Jira
-          </a>
-        )}
       </div>
+    </article>
+  )
+}
+
+/** "within 1 item in 4 of the last 5 sprints", in words that fit every count. */
+function recordText(within: number, sprints: number) {
+  const howMany =
+    within === sprints ? 'all' : within === 0 ? 'none' : String(within)
+  return `Forecast record: within 1 item at this point in ${howMany} of the last ${sprints} sprints.`
+}
+
+interface ListItem extends SprintRef {
+  /** Where it sits now and what matters: column, age, sprints, estimate. */
+  detail?: string
+  chance?: number
+  /** Chip colour, as the group it belongs to. */
+  group: string
+}
+
+interface ListGroup {
+  title: string
+  items: Array<SprintItemView | ListItem>
+}
+
+/**
+ * A card's list of items: each one by key and title, what matters about it
+ * under them, and its chance of finishing on the right, most likely first.
+ * Empty groups are left out.
+ */
+function ItemList({
+  id,
+  groups,
+  unit,
+}: {
+  id: string
+  groups: ListGroup[]
+  unit: 'points' | 'items'
+}) {
+  const shown = groups.filter((group) => group.items.length)
+  if (!shown.length) return null
+  return (
+    <div id={id} className="code-review__open sprint-hero__list">
+      {shown.map((group) => (
+        <Fragment key={group.title}>
+          <p className="sprint-hero__list-title">{group.title}</p>
+          <ul className="code-review__items" aria-label={group.title}>
+            {[...group.items]
+              .sort((a, b) => (b.chance ?? -1) - (a.chance ?? -1))
+              .map((item) => (
+                <li
+                  key={item.key}
+                  data-group={
+                    'group' in item ? item.group : `sprint-${item.state}`
+                  }
+                >
+                  <span className="code-review__chip" aria-hidden="true" />
+                  <span className="sprint-item">
+                    <span className="sprint-item__name">
+                      {/* The title is on the row: no tooltip to repeat it. */}
+                      <ItemKey itemKey={item.key} browseUrl={item.browseUrl} />
+                      {item.title && (
+                        <span className="sprint-item__title">{item.title}</span>
+                      )}
+                    </span>
+                    <span className="sprint-item__detail">
+                      {'group' in item ? item.detail : itemDetail(item, unit)}
+                    </span>
+                  </span>
+                  {item.chance !== undefined && (
+                    <span className="sprint-item__chance">
+                      {Math.round(item.chance * 100)}%
+                    </span>
+                  )}
+                </li>
+              ))}
+          </ul>
+        </Fragment>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * Between sprints: how the last one ended. What finished, what continued in
+ * a later sprint and what was left out, as on the running sprint's card;
+ * the next planning follows under it.
+ */
+function LastSprintHero({
+  view,
+  endedDaysAgo,
+  unit,
+}: {
+  view: ClosedSprintView
+  endedDaysAgo: number
+  unit: 'points' | 'items'
+}) {
+  const listId = useId()
+  const [opened, setOpened] = useState<string>()
+  const finished = new Set(view.finished.map((ref) => ref.key))
+  const carried = new Set(view.carriedOver.map((ref) => ref.key))
+  const left = [...view.notFinished, ...view.removed].filter(
+    (ref, index, all) =>
+      !finished.has(ref.key) &&
+      !carried.has(ref.key) &&
+      all.findIndex((other) => other.key === ref.key) === index,
+  )
+  const item = (ref: SprintRef, group: string, detail: string): ListItem => ({
+    ...ref,
+    group,
+    detail: [
+      detail,
+      unit === 'points'
+        ? ref.points !== undefined
+          ? `${formatNumber(ref.points)} pts`
+          : 'no estimate'
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  })
+  const groups = [
+    {
+      id: 'finished',
+      label: 'finished',
+      items: view.finished.map((ref) => item(ref, 'sprint-done', 'Finished')),
+    },
+    {
+      id: 'carried',
+      label: 'carried over',
+      items: view.carriedOver.map((ref) =>
+        item(ref, 'sprint-carried', 'Continued in a later sprint'),
+      ),
+    },
+    {
+      id: 'left',
+      label: 'left out',
+      items: left.map((ref) =>
+        item(ref, 'sprint-left', 'Not finished, not in a later sprint'),
+      ),
+    },
+  ].filter((group) => group.items.length)
+  const chosen = groups.find((group) => group.id === opened)
+  const listed: ListGroup[] = chosen
+    ? [{ title: `${chosen.items.length} ${chosen.label}`, items: chosen.items }]
+    : [
+        {
+          title: 'Not finished',
+          items: groups
+            .filter((group) => group.id !== 'finished')
+            .flatMap((group) => group.items),
+        },
+      ]
+  const word = view.planned.length === 1 ? 'item' : 'items'
+  const added = view.added.length
+  return (
+    <article
+      className="briefing-hero hero-signal sprint-hero sl-rise"
+      data-status="info"
+      aria-labelledby="sprint-hero-title"
+      style={stagger(0)}
+    >
+      <div className="hero-signal__head">
+        <StatusSpot status="info" />
+        <p className="hero-signal__status">Completed</p>
+        <p className="sprint-hero__when">
+          {endedDaysAgo === 0
+            ? 'today'
+            : endedDaysAgo === 1
+              ? 'yesterday'
+              : `${endedDaysAgo} days ago`}
+        </p>
+      </div>
+      <h2 id="sprint-hero-title" className="hero-signal__title">
+        <span className="hero-signal__number">{view.finishedPlanned}</span>{' '}
+        <span className="hero-signal__unit">
+          of {view.planned.length} planned {word} finished in {view.sprint.name}
+        </span>
+      </h2>
+      {added > 0 && (
+        <p className="sprint-hero__basis">
+          {added} {added === 1 ? 'item' : 'items'} added after the start.
+        </p>
+      )}
+      {view.sprint.goal && (
+        <p className="sprint-hero__goal">
+          <strong>Goal:</strong> {view.sprint.goal}
+        </p>
+      )}
+      {unit === 'points' && view.plannedPoints > 0 && (
+        <p className="sprint-hero__points">
+          <strong>
+            {formatNumber(view.pointsAtEnd.finishedPlanned)} of{' '}
+            {formatNumber(view.plannedPoints)} planned points
+          </strong>{' '}
+          finished.
+        </p>
+      )}
+      <ul
+        className="code-review__groups sprint-hero__groups"
+        style={chipSize(Math.max(...groups.map((group) => group.items.length)))}
+      >
+        {groups.map((group, groupIndex) => (
+          <li key={group.id} data-group={group.items[0]!.group}>
+            <button
+              type="button"
+              className="code-review__group"
+              aria-expanded={opened === group.id}
+              aria-controls={listId}
+              data-open={opened === group.id ? 'true' : undefined}
+              onClick={() =>
+                setOpened(opened === group.id ? undefined : group.id)
+              }
+            >
+              <span className="code-review__chips" aria-hidden="true">
+                {group.items.map((entry, index) => (
+                  <span
+                    key={entry.key}
+                    className="code-review__chip sl-grow-y"
+                    style={{
+                      animationDelay: `${120 + groupIndex * 80 + index * 20}ms`,
+                    }}
+                  />
+                ))}
+              </span>
+              <span className="code-review__label">
+                <strong>{group.items.length}</strong> {group.label}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <ItemList id={listId} groups={listed} unit={unit} />
     </article>
   )
 }
@@ -426,7 +671,7 @@ function SinceYesterday({ since }: { since: SprintSinceView }) {
   )
 }
 
-/** One line per item: where it stands, its size, its chance. */
+/** The line under an item: where it stands and its size. */
 function itemDetail(item: SprintItemView, unit: 'points' | 'items') {
   return [
     item.status,
@@ -435,7 +680,6 @@ function itemDetail(item: SprintItemView, unit: 'points' | 'items') {
         ? `${formatNumber(item.points)} pts`
         : 'no estimate'
       : '',
-    item.chance !== undefined ? `${Math.round(item.chance * 100)}% likely` : '',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -460,9 +704,10 @@ function chipSize(largest: number) {
 
 /**
  * The next sprint's plan, under the chart of the last sprints it is
- * measured against. Shown only when the next sprint has items in Jira.
+ * measured against, where it stands as the last bar. Shown only when the
+ * next sprint has items in Jira.
  */
-export function PlanningCheck({
+function PlanningCheck({
   planning,
   unit,
   onAsk,
@@ -474,8 +719,6 @@ export function PlanningCheck({
   const word = unit === 'points' ? 'points' : 'items'
   const { planned, low, high, usual } = planning
   const over = planned > high
-  const scale = Math.max(planned, high) * 1.15 || 1
-  const at = (value: number) => `${(value / scale) * 100}%`
   const headline = over
     ? `${formatNumber(planned)} ${word} planned; the team finishes about ${formatNumber(usual)}`
     : planned >= low
@@ -499,26 +742,6 @@ export function PlanningCheck({
           ? ` ${planning.unestimated} planned ${planning.unestimated === 1 ? 'item has' : 'items have'} no estimate.`
           : ''}
       </p>
-      <div
-        className="planning-check__track"
-        role="img"
-        aria-label={`Usually ${low} to ${high} ${word}, about ${usual}; ${planned} planned`}
-      >
-        <span
-          className="planning-check__range"
-          style={{ left: at(low), width: at(high - low) } as CSSProperties}
-        />
-        <span className="planning-check__usual" style={{ left: at(usual) }}>
-          <small>usual {formatNumber(usual)}</small>
-        </span>
-        <span
-          className="planning-check__plan"
-          data-over={over ? 'true' : undefined}
-          style={{ left: at(planned) }}
-        >
-          <small>planned {formatNumber(planned)}</small>
-        </span>
-      </div>
       {over && (
         <button
           type="button"
@@ -632,21 +855,4 @@ export function NotYet({
       <p className="code-review__sub">{why}</p>
     </section>
   )
-}
-
-/** The sprint in Jira's issue search, from any item's link. */
-function sprintJiraLink(items: SprintRef[], sprintId: string) {
-  const link = items.find((item) => item.browseUrl)?.browseUrl
-  if (!link || !/^\d+$/.test(sprintId)) return undefined
-  try {
-    const url = new URL(link)
-    const index = url.pathname.lastIndexOf('/browse/')
-    if (index < 0 || !/^https?:$/.test(url.protocol)) return undefined
-    url.pathname = `${url.pathname.slice(0, index)}/issues/`
-    url.search = ''
-    url.searchParams.set('jql', `sprint = ${sprintId}`)
-    return url.toString()
-  } catch {
-    return undefined
-  }
 }

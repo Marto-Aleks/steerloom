@@ -277,11 +277,21 @@ prompts remain available to retry.
 
 A Jira Scrum board opens on a tab named after its running sprint; the flow
 briefing is the tab beside it. A board that runs several sprints at once gets a
-tab for each. The time the board was read is shown beside the tabs.
+tab for each. The time the board was read is shown beside the tabs, and the ⋯
+menu opens the sprint in Jira. The tab reads top to bottom: this sprint, the
+code behind it in a row of its own, what needs a decision, then the next
+planning.
 
 - **Will it land.** Each open item gets a chance of finishing in the days left,
   from how long the board's finished items took in the last 90 days. The card
-  counts the items that are done or likely, and lists the rest.
+  counts the items that are done or likely. Under it, the items at risk or not
+  started, by title, with their chance on the right: those that could still
+  land with help, then those unlikely to land at all (under 20%).
+- **Forecast record.** Once a quarter of the sprint has passed, the same
+  forecast is made again at this point of each of the last sprints, from what
+  the board knew then, and checked against how many of those items were done
+  when that sprint was completed. The card says in how many it was within one
+  item.
 - **Since yesterday.** From the sprint's second day, one line says how the
   count of likely items changed since the same time yesterday (done items, when
   there is no forecast), and what finished, started, came in or went out. When
@@ -293,23 +303,35 @@ tab for each. The time the board was read is shown beside the tabs.
   that are done is set against the same point of the last three to five
   sprints: behind, on or ahead of the usual pace. The comparison is with the
   team's own sprints, not a straight line.
-- Steerloom AI is given both, as item keys and numbers, with the rest of the
-  Sprint tab's facts.
+- Steerloom AI is given the pace and what changed since yesterday, as item keys
+  and numbers, with the rest of the Sprint tab's facts.
 - **Blocked items.** A sprint item that is flagged, or linked as blocked by an
   item that is still open, says so on its row ("blocked by KEY", "flagged") and
   is raised first under **Needs a decision today**.
 - **Past its end date.** A sprint that is still open in Jira a day or more after
   its end date reads "Ended N days ago · still open in Jira". It shows what is
   done and forecasts nothing until the sprint is completed in Jira.
+- **Between sprints.** With no sprint running, the card shows how the last one
+  ended: planned items finished, and what was carried over or left out.
 - **Scope change and carry-over.** A sprint that changed after its first day
   (two items or more, and at least 15% of its plan), an item in its third
   sprint, and three or more items carried over are raised as decisions. A
   changed sprint is marked "At risk" only when added work is unlikely to finish.
-- **Last sprints.** Planned work that finished, planned work that did not, and
-  work added. A board that estimates in story points gets these bars in points,
-  each item at its estimate when the sprint ended, so they compare with the
-  planning check under the chart; other boards count items. Added work is always
-  counted in items, because it often has no estimate.
+- **Next planning.** The last sprints' chart: planned work that finished,
+  planned work that did not, and work added. A board that estimates in story
+  points gets these bars in points, each item at its estimate when the sprint
+  ended; other boards count items. Added work is always counted in items,
+  because it often has no estimate. The next sprint's plan stands after them as
+  an outlined bar, red when it is above the most any of them finished, with a
+  line at what the team usually finishes. Whether points predict time sits
+  beside the chart.
+- **What counts.** An item is done in the board's last column, as in Jira's
+  sprint report. It is not started in any column before the first that Jira
+  counts as in progress (Backlog, Ready and the like), or the first column when
+  the board has no status categories. Work closed as Won't Do, Duplicate and
+  the like never counts as finished: it leaves the running sprint, counts as
+  planned work that did not finish in a past one, and is left out of the
+  forecast.
 
 ## Where work sits now
 

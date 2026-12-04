@@ -5,6 +5,7 @@ import type {
 } from '../../types'
 import { blockedExamples, buildJiraFilter, type FocusSignal } from './focus-now'
 import { percentile } from './index'
+import { isCancelledResolution } from './journey'
 import { snapshotAtTime } from './snapshot-filter'
 
 /*
@@ -135,6 +136,20 @@ export interface ActiveSprintView {
   since?: SprintSinceView
   /** Once a quarter of the sprint has passed and three sprints are closed. */
   pace?: SprintPaceView
+  /** How close the forecast came at this point of the last sprints. */
+  record?: ForecastRecordView
+}
+
+/**
+ * The forecast made again at this point of each of the last sprints, from
+ * what the board knew then, against how many of those items were done by
+ * the sprint's end.
+ */
+export interface ForecastRecordView {
+  /** Sprints where it was within one item. */
+  within: number
+  /** Sprints it could be made for. */
+  sprints: number
 }
 
 export interface ClosedSprintView {
@@ -203,6 +218,8 @@ export interface SprintBriefing {
   running: SprintRecord[]
   /** The running sprint the tab shows: the one asked for, or the first. */
   active?: ActiveSprintView
+  /** Between sprints: the one that ended last, and how long ago. */
+  lastSprint?: { view: ClosedSprintView; endedDaysAgo: number }
   history: ClosedSprintView[]
   planning?: PlanningView
   /** Why there is no planning check, in one line, when there is none. */
@@ -222,7 +239,15 @@ export function buildSprintBriefing(
   const active = briefing?.active
   if (!briefing || !active) return briefing
   const since = sinceLastWorkingDay(snapshot, active)
-  return since ? { ...briefing, active: { ...active, since } } : briefing
+  const record = forecastRecord(snapshot, active, briefing.history)
+  return {
+    ...briefing,
+    active: {
+      ...active,
+      ...(since ? { since } : {}),
+      ...(record ? { record } : {}),
+    },
+  }
 }
 
 /** The Sprint tab at the moment the snapshot was read. */
@@ -305,7 +330,9 @@ function sprintBriefingAt(
     const from = Date.parse(sprint.startAt ?? '')
     const to = Date.parse(sprint.completedAt ?? sprint.endAt ?? '')
     if (!(to > from)) return null
-    const members = membersAt(sprint.id, to)
+    const members = membersAt(sprint.id, to).filter(
+      (id) => !board.cancelled(id),
+    )
     if (!members.length) return null
     const at = from + (to - from) * part
     return members.filter((id) => board.doneAt(id, at)).length / members.length
@@ -316,7 +343,10 @@ function sprintBriefingAt(
     const end = Date.parse(sprint.completedAt ?? sprint.endAt ?? '') || now
     const planned = membersAt(sprint.id, start)
     const atEnd = membersAt(sprint.id, end)
-    const finished = atEnd.filter((id) => board.doneAt(id, end))
+    // Closed as Won't Do and the like: in the last column, never finished.
+    const finished = atEnd.filter(
+      (id) => board.doneAt(id, end) && !board.cancelled(id),
+    )
     const plannedSet = new Set(planned)
     const endSet = new Set(atEnd)
     // The running and the planned sprints come after any closed one; a
@@ -341,7 +371,7 @@ function sprintBriefingAt(
     // takes it out and adds it to the next sprint, or someone takes it out
     // for good. The first two are carry-over, whichever the team does.
     const carriedOver = [
-      ...atEnd.filter((id) => !board.doneAt(id, end)),
+      ...atEnd.filter((id) => !finishedSet.has(id)),
       ...removed.filter((id) => !board.doneAt(id, end)),
     ].filter(wentOn)
     return {
@@ -349,7 +379,7 @@ function sprintBriefingAt(
       planned: planned.map((id) => ref(id, start)),
       finished: finished.map((id) => ref(id, end)),
       notFinished: atEnd
-        .filter((id) => !board.doneAt(id, end))
+        .filter((id) => !finishedSet.has(id))
         .map((id) => ref(id, end)),
       added: atEnd
         .filter((id) => !plannedSet.has(id))
@@ -386,8 +416,13 @@ function sprintBriefingAt(
   function activeView(sprint: SprintRecord): ActiveSprintView {
     const start = Date.parse(sprint.startAt ?? '') || now
     const end = Date.parse(sprint.endAt ?? '') || now
+    // Closed as Won't Do and the like: taken out, so no longer an item here.
     const current = [...records.values()]
-      .filter((record) => record.sprintIds.includes(sprint.id))
+      .filter(
+        (record) =>
+          record.sprintIds.includes(sprint.id) &&
+          !board.cancelled(record.issueId),
+      )
       .map((record) => record.issueId)
     const planned = membersAt(sprint.id, planFrom(sprint))
     const plannedSet = new Set(planned)
@@ -593,10 +628,22 @@ function sprintBriefingAt(
     (point) => typeof point.points === 'number',
   ).length
 
+  const ended = history.at(-1)
+  const endedAt = Date.parse(
+    ended?.sprint.completedAt ?? ended?.sprint.endAt ?? '',
+  )
   return {
     unit,
     running,
     ...(active ? { active } : {}),
+    ...(!active && ended && Number.isFinite(endedAt)
+      ? {
+          lastSprint: {
+            view: ended,
+            endedDaysAgo: Math.max(0, Math.floor((now - endedAt) / DAY)),
+          },
+        }
+      : {}),
     history,
     ...(planning ? { planning } : { planningGap }),
     ...(pointsTime ? { pointsTime } : {}),
@@ -819,6 +866,77 @@ export function sprintSinceText(since: SprintSinceView): string {
 }
 
 /* ---------------------------------------------------------------------------
+ * Forecast record: the same forecast, made at this point of the last sprints.
+ * ------------------------------------------------------------------------- */
+
+/** The board's sprints as they stood at a moment, with one of them running. */
+function sprintsAsOf(
+  sprints: SprintRecord[],
+  at: number,
+  runningId: string,
+): SprintRecord[] {
+  return sprints.map((sprint) => {
+    const { completedAt, ...open } = sprint
+    if (sprint.id === runningId) return { ...open, state: 'active' }
+    if (sprint.state === 'closed' && Date.parse(completedAt ?? '') <= at)
+      return sprint
+    // Not yet run then, whatever it is now.
+    return { ...open, state: 'future' }
+  })
+}
+
+/**
+ * At this point of each of the last sprints, from what the board knew then:
+ * how many items the forecast called likely, against how many of those
+ * same items were done when the sprint was completed. Only sprints it could
+ * forecast count; it needs three.
+ */
+function forecastRecord(
+  snapshot: FlowBoardSnapshot,
+  active: ActiveSprintView,
+  history: ClosedSprintView[],
+): ForecastRecordView | undefined {
+  const now = Date.parse(snapshot.loadedAt)
+  const start = Date.parse(active.sprint.startAt ?? '')
+  const end = Date.parse(active.sprint.endAt ?? '')
+  if (!(end > start) || active.endedDaysAgo || !active.sample) return undefined
+  const part = (now - start) / (end - start)
+  if (part < PACE_FROM || part > 1) return undefined
+  const data = snapshot.sprints!
+  const board = boardModel(snapshot)
+  const idOf = new Map(snapshot.issues.map((issue) => [issue.key, issue.id]))
+  let within = 0
+  let sprints = 0
+  for (const closed of history) {
+    const from = Date.parse(closed.sprint.startAt ?? '')
+    const to = Date.parse(
+      closed.sprint.completedAt ?? closed.sprint.endAt ?? '',
+    )
+    if (!(to > from)) continue
+    const at = from + (to - from) * part
+    const past = boardAsOf(snapshot, at)
+    const then = sprintBriefingAt(
+      {
+        ...past,
+        sprints: {
+          ...past.sprints!,
+          sprints: sprintsAsOf(data.sprints, at, closed.sprint.id),
+        },
+      },
+      closed.sprint.id,
+    )?.active
+    if (!then?.sample || then.sprint.id !== closed.sprint.id) continue
+    const done = then.items.filter((item) => {
+      const id = idOf.get(item.key)
+      return id !== undefined && board.doneAt(id, to) && !board.cancelled(id)
+    }).length
+    sprints++
+    if (Math.abs(then.likely - done) <= 1) within++
+  }
+  return sprints >= PACE_SPRINTS ? { within, sprints } : undefined
+}
+
+/* ---------------------------------------------------------------------------
  * The board: columns, finishing, ages and the finished sample.
  * ------------------------------------------------------------------------- */
 
@@ -853,9 +971,18 @@ function boardModel(snapshot: FlowBoardSnapshot) {
       .get(issueId)
       ?.filter((move) => move.at <= at)
       .at(-1)?.statusId
-  // Sprint terms, as Jira's sprint report: done is the board's last column,
-  // not started is its first; the flow briefing's measured stages do not
-  // matter here.
+  // Sprint terms, as Jira's sprint report: done is the board's last column;
+  // not started is every column before the first that holds work in
+  // progress, as Jira's status categories say (Backlog, Ready and Selected
+  // for Development are all "to do"), or the first column when the board
+  // has no categories. The flow briefing's measured stages do not matter.
+  const firstStarted = columns.findIndex((column) =>
+    column.statusIds.some((id) => {
+      const kind = category.get(id)
+      return kind !== undefined && kind !== 'todo'
+    }),
+  )
+  const waitingBefore = firstStarted > 0 ? firstStarted : 1
   const isDone = (statusId: string | undefined) =>
     statusId !== undefined &&
     (columnIndex.has(statusId)
@@ -864,8 +991,14 @@ function boardModel(snapshot: FlowBoardSnapshot) {
   const isWaiting = (statusId: string | undefined) =>
     statusId === undefined ||
     (columnIndex.has(statusId)
-      ? columnIndex.get(statusId) === 0
+      ? columnIndex.get(statusId)! < waitingBefore
       : category.get(statusId) === 'todo')
+  /** Closed as Won't Do, Duplicate and the like: taken out, not finished. */
+  const cancelled = new Set(
+    [...issues.values()]
+      .filter((issue) => isCancelledResolution(issue.resolution))
+      .map((issue) => issue.id),
+  )
   /**
    * When the latest attempt started: the first move out of the first column
    * after the item last sat there. Work that went back to the backlog and
@@ -891,6 +1024,7 @@ function boardModel(snapshot: FlowBoardSnapshot) {
   }
   return {
     issues,
+    cancelled: (issueId: string) => cancelled.has(issueId),
     doneAt: (issueId: string, at: number) => isDone(statusAt(issueId, at)),
     stageNow(issueId: string): 'todo' | 'active' | 'done' {
       const statusId = moves.get(issueId)?.at(-1)?.statusId
@@ -910,6 +1044,8 @@ function boardModel(snapshot: FlowBoardSnapshot) {
     /** Items finished in the last 90 days: days from start to done. */
     sample(at: number): Sample {
       return [...issues.values()].flatMap((issue) => {
+        // Cancelled work says nothing about how long delivery takes.
+        if (cancelled.has(issue.id)) return []
         const end = finishedAt(issue.id)
         const start = end === undefined ? undefined : startedAt(issue.id, end)
         if (end === undefined || start === undefined || end < start) return []
@@ -1141,9 +1277,20 @@ export interface SprintChartRow {
 export function sprintChart(
   history: ClosedSprintView[],
   unit: 'points' | 'items',
+  /** The next sprint's plan: drawn after the last sprints when it is in their unit. */
+  planning?: PlanningView,
 ): {
   unit: 'points' | 'items'
   rows: SprintChartRow[]
+  /** The next sprint's plan, beside what the last sprints finished. */
+  plan?: {
+    name: string
+    planned: number
+    usual: number
+    /** Above the most any of the last sprints finished. */
+    over: boolean
+    items: SprintRef[]
+  }
   /** Share of the planned work that finished, over these sprints. */
   finishedShare: number | null
   /**
@@ -1173,9 +1320,22 @@ export function sprintChart(
   const sum = (pick: (row: SprintChartRow) => number) =>
     rows.reduce((total, row) => total + pick(row), 0)
   const planned = sum((row) => row.finishedPlanned + row.open)
+  const drawn = inPoints ? 'points' : 'items'
   return {
-    unit: inPoints ? 'points' : 'items',
+    unit: drawn,
     rows,
+    // The plan is counted in the board's unit: drawn only when the bars are.
+    ...(planning && drawn === unit
+      ? {
+          plan: {
+            name: planning.sprint.name,
+            planned: planning.planned,
+            usual: planning.usual,
+            over: planning.planned > planning.high,
+            items: planning.items,
+          },
+        }
+      : {}),
     finishedShare: planned ? sum((row) => row.finishedPlanned) / planned : null,
     addedPerSprint: history.length
       ? Math.round(
@@ -1284,6 +1444,39 @@ function sprintSignals(
     })
   }
   return signals
+}
+
+/** The sprint in Jira's issue search, from any of its items' links. */
+export function sprintJiraLink(
+  refs: SprintRef[],
+  sprintId: string,
+): string | undefined {
+  const link = refs.find((ref) => ref.browseUrl)?.browseUrl
+  if (!link || !/^\d+$/.test(sprintId)) return undefined
+  try {
+    const url = new URL(link)
+    const index = url.pathname.lastIndexOf('/browse/')
+    if (index < 0 || !/^https?:$/.test(url.protocol)) return undefined
+    url.pathname = `${url.pathname.slice(0, index)}/issues/`
+    url.search = ''
+    url.searchParams.set('jql', `sprint = ${sprintId}`)
+    return url.toString()
+  } catch {
+    return undefined
+  }
+}
+
+/** The link for what the Sprint tab shows: the running sprint, or the last one. */
+export function shownSprintLink(briefing: SprintBriefing): string | undefined {
+  if (briefing.active)
+    return sprintJiraLink(briefing.active.items, briefing.active.sprint.id)
+  const last = briefing.lastSprint?.view
+  return last
+    ? sprintJiraLink(
+        [...last.finished, ...last.notFinished, ...last.removed],
+        last.sprint.id,
+      )
+    : undefined
 }
 
 const asTicket = (ref: SprintRef) => ({

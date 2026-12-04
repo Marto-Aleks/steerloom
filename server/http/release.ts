@@ -7,8 +7,16 @@
  * when a change is worth installing, and say what is new in plain words.
  */
 export const RELEASE = {
-  version: '2026.12.3.2',
+  version: '2026.12.4',
   notes: [
+    'Sprint tab: laid out as the flow briefing. The sprint first, its code in a row of its own, what needs a decision, then the next planning',
+    'Sprint tab: items at risk show their titles and their chance on the right, split into those that could still land and those unlikely to land',
+    'Sprint tab: a line says how close the forecast came at this point of the last sprints',
+    'Sprint tab: the next sprint’s plan is the last bar of the sprints chart, red when it is above anything the team has finished, with a line at what it usually finishes',
+    'Sprint tab: between sprints, the card shows how the last sprint ended: what finished, what carried over, what was left out',
+    'Installing: the install page explains a network error and offers the package file instead, and “steerloom” warns when Node.js is older than 22',
+    'Sprint tab: columns before work starts, such as Backlog and Ready, count as not started, and work closed as Won’t Do never counts as finished',
+    'Sprint tab: “Open the sprint in Jira” is in the ⋯ menu',
     'Sprint tab: a “Since yesterday” line says how the forecast moved and why: what finished, started, came in or went out, or that time ran out for items nothing happened to. After a weekend it compares with Friday',
     'Sprint tab: a pace line sets how much of the sprint is done against the same point of the team’s last sprints: behind, on or ahead of the usual pace',
     'Steerloom AI is given both, and uses them for “What to raise today”',
