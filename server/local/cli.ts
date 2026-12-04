@@ -46,6 +46,21 @@ export function parseCommand(argv: string[]): Command {
   return { run: 'supervise', args: argv.filter((arg) => arg !== SUPERVISE) }
 }
 
+/** The Node.js Steerloom is built and tested for. */
+export const NODE_MAJOR = 22
+
+/**
+ * A word for whoever starts Steerloom on an older Node.js. It warns and
+ * does not refuse: Steerloom may still run, and refusing would stop a copy
+ * that works. What fails first is HTTPS through a company network, which
+ * needs the computer's certificates and an up-to-date Node.js to read them.
+ */
+export function oldNodeWarning(version: string): string | undefined {
+  const major = Number(/^v?(\d+)\./.exec(version)?.[1])
+  if (!Number.isFinite(major) || major >= NODE_MAJOR) return undefined
+  return `This computer has Node.js ${version.replace(/^v/, '')}. Steerloom needs ${NODE_MAJOR} or newer: with an older one, connections through a company network can fail. Get Node.js ${NODE_MAJOR} from your company’s software catalogue or nodejs.org.`
+}
+
 export const HELP = `Steerloom on this computer.
 
   steerloom              start Steerloom and open it in your browser

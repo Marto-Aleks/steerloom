@@ -88,9 +88,20 @@ interface GuideStep {
   command?: { text: string; name: string }
   /** What the command window shows when the step went well. */
   expect: string
-  /** What to do when it shows something else. */
-  otherwise: ReactNode
+  /** What to do when it shows something else: one line per case. */
+  otherwise: ReactNode[]
 }
+
+/** A company network that keeps the npm registry out: the package as a file. */
+const fromFile = (
+  <>
+    A network error (“ENOTFOUND”):{' '}
+    <a href={latestAsset('steerloom.tgz')} download>
+      download the package file
+    </a>
+    , then run <code>npm install -g ./steerloom.tgz</code> where you saved it.
+  </>
+)
 
 function guideSteps(windows: boolean): GuideStep[] {
   return [
@@ -100,47 +111,52 @@ function guideSteps(windows: boolean): GuideStep[] {
         ? 'Open Start, type PowerShell and press Enter.'
         : 'Press Command + Space, type Terminal and press Return.',
       expect: 'A window with a prompt, waiting for a command.',
-      otherwise: windows
-        ? 'Not in the list: search for “Windows PowerShell”.'
-        : 'Not in the list: open Finder, then Applications, Utilities, Terminal.',
+      otherwise: [
+        windows
+          ? 'Not in the list: search for “Windows PowerShell”.'
+          : 'Not in the list: open Finder, then Applications, Utilities, Terminal.',
+      ],
     },
     {
       title: 'Check Node.js',
       command: { text: NODE_CHECK_COMMAND, name: 'check' },
       expect: 'A version number, 22 or higher.',
-      otherwise: (
+      otherwise: [
         <>
           An error or a lower number:{' '}
           <a href="#local-need">get Node.js first</a>, then open a new window.
-        </>
-      ),
+        </>,
+      ],
     },
     {
       title: 'Install Steerloom',
       command: { text: INSTALL_COMMAND, name: 'install' },
       expect: '“added 1 package”, after a few seconds.',
-      otherwise: windows ? (
-        <>
-          “Running scripts is disabled”: type <code>npm.cmd</code> here and{' '}
-          <code>steerloom.cmd</code> in step 4.
-        </>
-      ) : (
-        <>
-          “EACCES” or “permission denied”: run <code>npx steerloom</code>{' '}
-          instead and skip step 4.
-        </>
-      ),
+      otherwise: [
+        windows ? (
+          <>
+            “Running scripts is disabled”: type <code>npm.cmd</code> here and{' '}
+            <code>steerloom.cmd</code> in step 4.
+          </>
+        ) : (
+          <>
+            “EACCES” or “permission denied”: run <code>npx steerloom</code>{' '}
+            instead and skip step 4.
+          </>
+        ),
+        fromFile,
+      ],
     },
     {
       title: 'Start Steerloom',
       command: { text: START_COMMAND, name: 'start' },
       expect:
         'Your browser opens Steerloom, signed in. Connect a board or open the sample report.',
-      otherwise: (
+      otherwise: [
         <>
           No browser window: run <code>{START_COMMAND}</code> again.
-        </>
-      ),
+        </>,
+      ],
     },
   ]
 }
@@ -336,7 +352,9 @@ export function InstallGuide({
               <UiIcon icon={ChevronRight} size={16} />
               Something else?
             </summary>
-            <p>{current.otherwise}</p>
+            {current.otherwise.map((line, index) => (
+              <p key={index}>{line}</p>
+            ))}
             {feedback && (
               <button
                 type="button"

@@ -13,7 +13,7 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RELEASE } from '../http/release'
-import { HELP, parseCommand, SUPERVISE } from './cli'
+import { HELP, oldNodeWarning, parseCommand, SUPERVISE } from './cli'
 import {
   appLayout,
   carryOver,
@@ -65,6 +65,8 @@ async function main() {
   const command = parseCommand(process.argv.slice(2))
   switch (command.run) {
     case 'start': {
+      const warning = oldNodeWarning(process.version)
+      if (warning) say(warning)
       if (!(await moveFromEarlierInstall())) {
         process.exitCode = 1
         return

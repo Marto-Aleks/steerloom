@@ -107,6 +107,14 @@ it('plays the chosen step and rests on what the command window should show', () 
   expect(screen.getByText(/permission denied/)).toHaveTextContent(
     '“EACCES” or “permission denied”: run npx steerloom instead and skip step 4.',
   )
+  // A company network without the npm registry: the package as a file.
+  const offline = screen.getByText(/A network error/)
+  expect(offline).toHaveTextContent(
+    'A network error (“ENOTFOUND”): download the package file, then run npm install -g ./steerloom.tgz where you saved it.',
+  )
+  expect(
+    within(offline).getByRole('link', { name: 'download the package file' }),
+  ).toHaveAttribute('href', expect.stringMatching(/steerloom\.tgz$/))
 })
 
 it('goes back to an earlier step when it is chosen', () => {

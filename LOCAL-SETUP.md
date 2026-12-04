@@ -115,8 +115,9 @@ Windows Internet Settings) when `HTTPS_PROXY` is not set, so it reaches sites
 outside your company network the same way your browser does. Company Jira only
 needs the VPN or office network. Automatic proxy files (PAC) are not followed:
 if your company uses only a PAC file, set `HTTPS_PROXY` in `.env.local`. npm
-has its own proxy setting (`npm config set proxy …`); on company computers it
-is usually set already.
+does not follow those settings: when `npm install -g steerloom` stops with
+“ENOTFOUND” or another network error, [install from a file](#install-from-a-file)
+instead, or ask IT for the company's npm registry or proxy.
 
 ## What to keep private
 
