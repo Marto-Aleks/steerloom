@@ -67,8 +67,8 @@ with what is new and this command:
 steerloom stop; npm install -g --ignore-scripts steerloom@latest; steerloom
 ```
 
-The app's own update notice names the exact version instead of `latest`.
-Nothing updates by itself. Steerloom checks a small version file on GitHub
+Nothing runs while it installs (`--ignore-scripts`), and nothing updates by
+itself. Steerloom checks a small version file on GitHub
 every hour, sending nothing; to turn that off, add
 `STEERLOOM_UPDATE_CHECK=off` to `.env.local` in your data folder.
 

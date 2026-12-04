@@ -111,16 +111,10 @@ export function updateChecker({
     },
     /**
      * The command that updates this copy: for one installed with npm, the
-     * npm update to the newer release by its exact version (npm refuses it
-     * until that version is published there); for an earlier install, the
-     * move to the npm package.
+     * npm update; for an earlier install, the move to the npm package.
      */
     async command(packaged = false): Promise<UpdateCommand> {
-      const newer =
-        latest && compareVersions(latest.version, current) > 0
-          ? latest.version
-          : undefined
-      return packaged ? updateCommands(newer) : installCommands()
+      return packaged ? updateCommands() : installCommands()
     },
     /** Checks now and every hour while the app runs. */
     start() {

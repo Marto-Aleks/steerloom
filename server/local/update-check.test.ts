@@ -129,7 +129,7 @@ it('gives the update command without asking anyone: npm for a copy installed wit
   expect(site.asked).toEqual([])
 })
 
-it('names the exact newer version in the npm command, so npm installs only that one', async () => {
+it('gives the same npm command as the website when a newer version is known', async () => {
   const site = fakeSite(() => ({ version: '2026.12.4.3' }))
   const updates = updateChecker({
     current: '2026.12.4.2',
@@ -138,7 +138,7 @@ it('names the exact newer version in the npm command, so npm installs only that 
   })
   await updates.check()
   expect((await updates.command(true)).command).toBe(
-    'steerloom stop; npm install -g --ignore-scripts steerloom@2026.1204.3; steerloom',
+    'steerloom stop; npm install -g --ignore-scripts steerloom@latest; steerloom',
   )
 })
 

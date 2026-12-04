@@ -31,9 +31,8 @@ In the installed app, an **Update available** button appears in the top bar
 when the latest GitHub release of Steerloom is newer (its `latest.json`, from
 `RELEASE` in `server/http/release.ts`). It opens what is new and the update
 command to paste into Terminal or PowerShell:
-`steerloom stop; npm install -g --ignore-scripts steerloom@<version>; steerloom`,
-with the exact version that is out (npm installs nothing else, and refuses it
-until that version is on npm). Nothing updates by itself. Copies set up before the npm package keep **Update now**, which
+`steerloom stop; npm install -g --ignore-scripts steerloom@latest; steerloom`
+(nothing runs while it installs). Nothing updates by itself. Copies set up before the npm package keep **Update now**, which
 downloads the release's package, checks its size and SHA-256 and restarts with
 it (`server/local/self-update.ts`, `supervisor.ts`); installing with npm moves
 them over (`server/local/home.ts`). **Later** hides the button for three days. The app checks on start, hourly, on each page
