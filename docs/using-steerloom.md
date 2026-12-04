@@ -303,8 +303,9 @@ planning.
   that are done is set against the same point of the last three to five
   sprints: behind, on or ahead of the usual pace. The comparison is with the
   team's own sprints, not a straight line.
-- Steerloom AI is given the pace and what changed since yesterday, as item keys
-  and numbers, with the rest of the Sprint tab's facts.
+- Steerloom AI is given the pace, what changed since yesterday and the forecast
+  record, as item keys and numbers, with the rest of the Sprint tab's facts. It
+  quotes the record when an answer rests on the forecast.
 - **Blocked items.** A sprint item that is flagged, or linked as blocked by an
   item that is still open, says so on its row ("blocked by KEY", "flagged") and
   is raised first under **Needs a decision today**.

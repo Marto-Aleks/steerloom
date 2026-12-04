@@ -91,10 +91,21 @@ describe('the Sprint tab for Steerloom AI', () => {
         return copy
       }),
     ).toBeNull()
-    // A client from before these facts sends neither, and is still accepted.
+    expect(running.forecastRecord).toEqual({
+      withinOneItem: 4,
+      sprintsChecked: 5,
+    })
+    expect(
+      bad((copy) => {
+        copy.running!.forecastRecord!.withinOneItem = 9
+        return copy
+      }),
+    ).toBeNull()
+    // A client from before these facts sends none, and is still accepted.
     const older = structuredClone(sprint)
     delete older.running!.since
     delete older.running!.pace
+    delete older.running!.forecastRecord
     expect(parseSprintContext(older)).toEqual(older)
     const rules = buildAiSystemPrompt(
       { ...context, sprint },
@@ -102,6 +113,7 @@ describe('the Sprint tab for Steerloom AI', () => {
     )
     expect(rules).toContain('running.since says what changed')
     expect(rules).toContain('running.pace sets the share')
+    expect(rules).toContain('running.forecastRecord says how far to trust')
   })
 
   it('passes the server’s checks as built, and fails them when tampered with', () => {

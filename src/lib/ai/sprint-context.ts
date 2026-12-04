@@ -110,6 +110,14 @@ export function toAiSprintContext(
                   },
                 }
               : {}),
+            ...(active.record
+              ? {
+                  forecastRecord: {
+                    withinOneItem: active.record.within,
+                    sprintsChecked: active.record.sprints,
+                  },
+                }
+              : {}),
           },
         }
       : {}),

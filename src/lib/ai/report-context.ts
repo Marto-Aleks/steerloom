@@ -178,6 +178,15 @@ export interface AiSprintContext {
       sprintsCompared: number
       verdict: 'behind' | 'usual' | 'ahead'
     }
+    /**
+     * The same forecast made again at this point of each of the last
+     * sprints, from what the board knew then: in how many it was within one
+     * item of how many of those items were done when the sprint ended.
+     */
+    forecastRecord?: {
+      withinOneItem: number
+      sprintsChecked: number
+    }
   }
   /** The next sprint's plan against what the last sprints finished. */
   planning?: {

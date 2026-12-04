@@ -126,6 +126,7 @@ function parseRunning(
   const removed = keys(scope?.removed)
   const since = optional(value.since, parseSince)
   const pace = optional(value.pace, parsePace)
+  const forecastRecord = optional(value.forecastRecord, parseRecord)
   if (
     !name ||
     goal === null ||
@@ -141,7 +142,8 @@ function parseRunning(
     !added ||
     !removed ||
     since === null ||
-    pace === null
+    pace === null ||
+    forecastRecord === null
   )
     return null
   return {
@@ -157,6 +159,7 @@ function parseRunning(
     scopeChange: { plannedItems, added, removed },
     ...(since ? { since } : {}),
     ...(pace ? { pace } : {}),
+    ...(forecastRecord ? { forecastRecord } : {}),
   }
 }
 
@@ -202,6 +205,22 @@ function parseSince(value: unknown): NonNullable<Running['since']> | null {
     removed,
     noLongerLikely,
   }
+}
+
+function parseRecord(
+  value: unknown,
+): NonNullable<Running['forecastRecord']> | null {
+  if (!isRecord(value)) return null
+  const withinOneItem = count(value.withinOneItem)
+  const sprintsChecked = count(value.sprintsChecked)
+  return withinOneItem === null ||
+    sprintsChecked === null ||
+    !Number.isInteger(withinOneItem) ||
+    !Number.isInteger(sprintsChecked) ||
+    sprintsChecked > SPRINT_LIMIT ||
+    withinOneItem > sprintsChecked
+    ? null
+    : { withinOneItem, sprintsChecked }
 }
 
 function parsePace(value: unknown): NonNullable<Running['pace']> | null {

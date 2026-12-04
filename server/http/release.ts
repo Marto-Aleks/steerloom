@@ -7,8 +7,10 @@
  * when a change is worth installing, and say what is new in plain words.
  */
 export const RELEASE = {
-  version: '2026.12.4',
+  version: '2026.12.4.2',
   notes: [
+    'Steerloom AI knows how far to trust the Sprint tab’s forecast: how close it came at this point of the last sprints. It quotes it when an answer rests on the forecast',
+    'The open demo’s Scrum team: its recorded Steerloom AI answers are new',
     'Sprint tab: laid out as the flow briefing. The sprint first, its code in a row of its own, what needs a decision, then the next planning',
     'Sprint tab: items at risk show their titles and their chance on the right, split into those that could still land and those unlikely to land',
     'Sprint tab: a line says how close the forecast came at this point of the last sprints',
