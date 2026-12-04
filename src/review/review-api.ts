@@ -336,7 +336,7 @@ export function installReviewApi(scenario: ReviewScenario) {
         : SAMPLE_ANSWER
       const pieces = written.match(/.{1,12}/gs) ?? []
       const lines = [
-        { type: 'progress', step: 'plan', label: 'Planning' },
+        { type: 'progress', step: 'plan', label: 'Looking at DEMO-36' },
         {
           type: 'progress',
           step: 'jira',
@@ -344,7 +344,7 @@ export function installReviewApi(scenario: ReviewScenario) {
             'Read DEMO-36 in detail: description, comments, history and links',
           detail: 'Read-only · Jira',
         },
-        { type: 'progress', step: 'plan', label: 'Thinking', detail: '1 item' },
+        { type: 'progress', step: 'plan', label: 'Weighing 1 item' },
         ...pieces.map((text) => ({ type: 'text', text })),
         { type: 'result', value: result },
       ]

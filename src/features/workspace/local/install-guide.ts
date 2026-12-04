@@ -39,14 +39,21 @@ export const stepLastTick = (step: number) =>
 export interface TerminalBlock {
   command: string
   output: string[]
-  /** Ticks between pressing Return and the answer. */
+  /** Ticks between pressing Enter and the answer. */
   wait: number
+  /** npm's spinner turns while it works. */
+  spinner?: boolean
 }
 
 /** The three commands, in order, with what each one answers. */
 export const TERMINAL: TerminalBlock[] = [
   { command: NODE_CHECK_COMMAND, output: ['v22.12.0'], wait: 4 },
-  { command: INSTALL_COMMAND, output: ['', 'added 1 package in 2s'], wait: 14 },
+  {
+    command: INSTALL_COMMAND,
+    output: ['', 'added 1 package in 2s'],
+    wait: 14,
+    spinner: true,
+  },
   {
     command: START_COMMAND,
     output: [
@@ -58,19 +65,39 @@ export const TERMINAL: TerminalBlock[] = [
 ]
 
 export interface TerminalLine {
-  /** A line the person types, after the prompt; otherwise an answer. */
+  /** A line at the prompt; otherwise an answer. */
   typed: boolean
   text: string
+  /** Just pasted: it lights up for a moment. */
+  pasted?: boolean
 }
 
-const TYPING_STARTS = 6
-const RETURN_PAUSE = 3
+/*
+ * Each command, as the guide asks for it: copied from the step on the left
+ * (its Copy button lights up), pasted whole, Enter pressed, then the answer.
+ */
+const COPY_FROM = 3
+const PASTE_AT = 13
+const PASTED_FOR = 6
+const ENTER_AT = 20
+const SPINNER = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
+
+/** The step whose Copy button lights up, `phase` ticks into `scene`. */
+export function copyingStep(scene: number, phase: number): number | null {
+  return TERMINAL[scene - 1] && phase >= COPY_FROM && phase < PASTE_AT + 2
+    ? scene
+    : null
+}
+
+/** The Enter key shows as pressed around the moment it is. */
+export const enterPressed = (phase: number) =>
+  phase >= ENTER_AT - 2 && phase <= ENTER_AT + 1
 
 /**
  * The command window while command `current` is being run, `phase` ticks
- * into its scene: earlier commands stay on screen, this one is typed a
- * letter per tick, and its answer comes last. `still` shows the finished
- * scene at once, for people who asked for less motion.
+ * into its scene: earlier commands stay on screen, this one is pasted whole,
+ * and its answer comes after Enter. `still` shows the finished scene at once,
+ * for people who asked for less motion.
  */
 export function terminalFrame(
   current: number,
@@ -84,20 +111,48 @@ export function terminalFrame(
   }
   const block = TERMINAL[current]
   if (!block) return lines
-  const answered =
-    still ||
-    phase >= TYPING_STARTS + block.command.length + RETURN_PAUSE + block.wait
+  const pasted = still || phase >= PASTE_AT
+  const answered = still || phase >= ENTER_AT + block.wait
   lines.push({
     typed: true,
-    text: still
-      ? block.command
-      : block.command.slice(0, Math.max(0, phase - TYPING_STARTS)),
+    text: pasted ? block.command : '',
+    ...(!still && pasted && phase < PASTE_AT + PASTED_FOR
+      ? { pasted: true }
+      : {}),
   })
   if (answered) {
     for (const text of block.output) lines.push({ typed: false, text })
     lines.push({ typed: true, text: '' })
-  }
+  } else if (block.spinner && phase >= ENTER_AT)
+    lines.push({ typed: false, text: SPINNER[phase % SPINNER.length]! })
   return lines
+}
+
+/*
+ * The browser at the end: Steerloom opens signed in, the sample report is
+ * chosen, and the briefing comes up with its headline number.
+ */
+const POINT_AT = 14
+const PRESS_AT = 22
+const BRIEFING_AT = 26
+
+export type BrowserStage = 'choose' | 'pointing' | 'pressed' | 'briefing'
+
+export function browserStage(phase: number, still = false): BrowserStage {
+  if (still || phase >= BRIEFING_AT) return 'briefing'
+  if (phase >= PRESS_AT) return 'pressed'
+  if (phase >= POINT_AT) return 'pointing'
+  return 'choose'
+}
+
+/** The briefing's headline number counts up as it appears. */
+export function headlineCount(
+  phase: number,
+  target: number,
+  still = false,
+): number {
+  if (still) return target
+  return Math.max(0, Math.min(target, Math.floor((phase - BRIEFING_AT) / 3)))
 }
 
 /** What a scene shows, in words: the image's name for screen readers. */
@@ -109,5 +164,5 @@ export function sceneLabel(scene: number, platform: GuidePlatform): string {
     return `Demonstration: in ${shell}, the command ${block.command} answers ${block.output
       .filter(Boolean)
       .join('. ')}`
-  return 'Demonstration: the browser opens Steerloom, signed in.'
+  return 'Demonstration: the browser opens Steerloom, signed in, and the sample report shows its briefing.'
 }

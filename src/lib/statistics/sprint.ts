@@ -195,15 +195,21 @@ export interface PlanningView {
   sprints: number
 }
 
+export interface PointsTimeRow {
+  /** The estimate; for a range, the largest estimate in it. */
+  points: number
+  /** A range of estimates ("120–250 pt"): its smallest estimate. */
+  fromPoints?: number
+  items: number
+  from: number
+  to: number
+  median: number
+}
+
 export interface PointsTimeView {
   verdict: 'yes' | 'partly' | 'no'
-  rows: Array<{
-    points: number
-    items: number
-    from: number
-    to: number
-    median: number
-  }>
+  /** One row per estimate, or per range when the estimates are spread out. */
+  rows: PointsTimeRow[]
   items: number
   /** Estimates at or below this are "small". */
   smallUpTo: number
@@ -1184,24 +1190,7 @@ function pointsTimeView(
     estimated.map((point) => point.points),
     estimated.map((point) => point.days),
   )
-  const sizes = [...new Set(estimated.map((point) => point.points))].sort(
-    (a, b) => a - b,
-  )
-  const rows = sizes
-    .map((points) => {
-      const days = estimated
-        .filter((point) => point.points === points)
-        .map((point) => point.days)
-      return {
-        points,
-        items: days.length,
-        from: percentile(days, 15),
-        to: percentile(days, 85),
-        median: percentile(days, 50),
-      }
-    })
-    .filter((row) => row.items >= 3)
-    .slice(0, 7)
+  const rows = sizeRows(estimated)
   const smallUpTo = percentile(
     estimated.map((point) => point.points),
     50,
@@ -1219,6 +1208,81 @@ function pointsTimeView(
       estimated.filter((p) => p.points > smallUpTo).map((p) => p.days),
     ),
   }
+}
+
+/** A row needs this many items to say anything. */
+const ROW_ITEMS = 3
+/** Most rows the card shows. */
+const MOST_ROWS = 7
+/** Most ranges, when the estimates are spread out. */
+const MOST_RANGES = 5
+
+function sizeRow(
+  group: Array<{ points: number; days: number }>,
+): PointsTimeRow {
+  const days = group.map((point) => point.days)
+  const low = group[0]!.points
+  const high = group.at(-1)!.points
+  return {
+    points: high,
+    ...(low !== high ? { fromPoints: low } : {}),
+    items: group.length,
+    from: percentile(days, 15),
+    to: percentile(days, 85),
+    median: percentile(days, 50),
+  }
+}
+
+/**
+ * One row per estimate (1, 2, 3, 5, 8) while most items share a few values.
+ * Estimates spread out (120, 180, 340…) leave each value with an item or
+ * two, too few for a row, so the items are grouped into up to five ranges
+ * of about equal size, an estimate never split between two.
+ */
+export function sizeRows(
+  estimated: ReadonlyArray<{ points: number; days: number }>,
+): PointsTimeRow[] {
+  const sorted = [...estimated].sort((a, b) => a.points - b.points)
+  const byValue = new Map<number, Array<{ points: number; days: number }>>()
+  for (const point of sorted)
+    byValue.set(point.points, [...(byValue.get(point.points) ?? []), point])
+  const exact = [...byValue.values()]
+    .filter((group) => group.length >= ROW_ITEMS)
+    .slice(0, MOST_ROWS)
+  const covered = exact.reduce((sum, group) => sum + group.length, 0)
+  if (exact.length >= 2 && covered >= sorted.length * 0.7)
+    return exact.map(sizeRow)
+  const count = Math.min(
+    MOST_RANGES,
+    Math.max(1, Math.floor(sorted.length / ROW_ITEMS)),
+  )
+  const groups: Array<Array<{ points: number; days: number }>> = []
+  let start = 0
+  for (let index = 1; index <= count && start < sorted.length; index++) {
+    // What is left, spread evenly over the ranges still to fill.
+    let end =
+      index === count
+        ? sorted.length
+        : start +
+          Math.max(1, Math.round((sorted.length - start) / (count - index + 1)))
+    // Items with the same estimate stay in one range.
+    while (
+      end < sorted.length &&
+      sorted[end]!.points === sorted[end - 1]!.points
+    )
+      end++
+    groups.push(sorted.slice(start, end))
+    start = end
+  }
+  // A range too small to say anything joins the one before it.
+  const merged: typeof groups = []
+  for (const group of groups) {
+    const previous = merged.at(-1)
+    if (previous && (group.length < ROW_ITEMS || previous.length < ROW_ITEMS))
+      previous.push(...group)
+    else merged.push([...group])
+  }
+  return merged.map(sizeRow)
 }
 
 /** Rank correlation, ties averaged. */

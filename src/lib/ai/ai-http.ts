@@ -48,11 +48,14 @@ export interface AiConversationMessage {
   itemTitles?: Record<string, string>
   /** A why or what-to-do answer, checked by Steerloom; content is its text. */
   card?: AnswerCard
+  /** What the AI suggests asking next, shown as buttons. Never sent. */
+  followUps?: string[]
 }
 
 interface AiChatResponse {
   message?: string
   card?: AnswerCard
+  followUps?: string[]
   confirmation?: AiAgentConfirmation
   skill?: AiAgentSkillTrace
   jira?: {
@@ -69,6 +72,7 @@ interface AiChatResponse {
 export interface AiChatResult {
   message: string
   card?: AnswerCard
+  followUps?: string[]
   confirmation?: AiAgentConfirmation
   skill?: AiAgentSkillTrace
   checkedJiraKeys: string[]
@@ -124,6 +128,13 @@ export async function sendAiChat(
   return {
     message: response.message ?? '',
     ...(response.card ? { card: response.card } : {}),
+    ...(Array.isArray(response.followUps) && response.followUps.length
+      ? {
+          followUps: response.followUps
+            .filter((question) => typeof question === 'string')
+            .slice(0, 2),
+        }
+      : {}),
     confirmation: response.confirmation,
     skill: response.skill,
     checkedJiraKeys: response.jira?.checkedKeys ?? [],

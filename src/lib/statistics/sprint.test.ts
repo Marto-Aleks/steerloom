@@ -21,6 +21,7 @@ import {
   sprintGoalPrompt,
   sprintHistoryPrompt,
   shownSprintLink,
+  sizeRows,
   sprintChart,
   sprintSinceLine,
   sprintSinceText,
@@ -182,6 +183,40 @@ describe('the Sprint tab on a fictional Scrum team', () => {
     expect(view.verdict).not.toBe('no')
     expect(view.largeMedian).toBeGreaterThan(view.smallMedian)
     expect(view.rows.map((row) => row.points)).toEqual([1, 2, 3, 5, 8])
+  })
+
+  it('groups spread-out estimates into ranges instead of showing no rows', () => {
+    // Estimates in the hundreds: almost every value used once or twice.
+    const estimated = [
+      40, 60, 80, 100, 100, 120, 150, 180, 200, 240, 300, 340, 400, 500, 650,
+      800, 1000, 1200,
+    ].map((points, index) => ({ points, days: 2 + index }))
+    const rows = sizeRows(estimated)
+    expect(rows.length).toBeGreaterThanOrEqual(2)
+    expect(rows.length).toBeLessThanOrEqual(5)
+    expect(rows.every((row) => row.items >= 3)).toBe(true)
+    expect(rows.reduce((sum, row) => sum + row.items, 0)).toBe(18)
+    expect(rows[0]).toMatchObject({ fromPoints: 40 })
+    expect(rows.at(-1)).toMatchObject({ points: 1200 })
+    // One estimate never sits in two ranges.
+    rows
+      .slice(1)
+      .forEach((row, index) =>
+        expect(row.fromPoints ?? row.points).toBeGreaterThan(
+          rows[index]!.points,
+        ),
+      )
+    // Bigger ranges took longer here, and the rows say so.
+    expect(rows.at(-1)!.median).toBeGreaterThan(rows[0]!.median)
+  })
+
+  it('keeps one row per estimate when most items share a few values', () => {
+    const estimated = [1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 5, 5, 5, 8, 8, 8, 13].map(
+      (points, index) => ({ points, days: 1 + index }),
+    )
+    const rows = sizeRows(estimated)
+    expect(rows.map((row) => row.points)).toEqual([1, 2, 3, 5, 8])
+    expect(rows.every((row) => row.fromPoints === undefined)).toBe(true)
   })
 
   it('raises blocked work, scope change and carry-over as decisions, with Jira links', () => {

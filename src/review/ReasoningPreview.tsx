@@ -283,8 +283,7 @@ export function ReasoningPreview() {
               event={{
                 type: 'progress',
                 step: 'plan',
-                label: 'Thinking',
-                detail: '1 item · 1 code trail',
+                label: 'Weighing 1 item and 1 code trail',
               }}
               history={[
                 {

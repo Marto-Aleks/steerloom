@@ -117,38 +117,6 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
-.lp-seg {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: var(--space-1);
-  border-radius: var(--radius-pill);
-  background: var(--surface-muted);
-}
-.lp-seg button {
-  min-height: 40px;
-  padding: 0 var(--space-4);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--lp-ink-2);
-  font: var(--font-weight-semibold) var(--text-small) var(--font-sans);
-  cursor: pointer;
-  transition:
-    background-color var(--duration-standard) var(--ease-glass),
-    color var(--duration-standard) var(--ease-glass),
-    box-shadow var(--duration-standard) var(--ease-glass);
-}
-.lp-seg button:hover {
-  color: var(--lp-ink);
-}
-.lp-seg button[aria-pressed='true'],
-.lp-seg button[aria-selected='true'] {
-  background: var(--surface-raised);
-  color: var(--text-primary);
-  box-shadow: var(--shadow-level-1);
-}
-
 /* Top row */
 .lp-top {
   display: flex;
@@ -503,6 +471,17 @@
 .lp-code__line button:hover {
   color: var(--accent);
 }
+/* The demonstration copies this command now: its button lights up, so the
+ * window on the right reads as the paste of this line. */
+.lp-code__line[data-demo-copy] button {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent);
+  transition:
+    box-shadow var(--duration-fast) var(--ease-glass),
+    background var(--duration-fast) var(--ease-glass);
+}
 .lp-setup__status {
   min-height: 1.4em;
   color: var(--status-success-text);
@@ -606,6 +585,39 @@
 }
 .lp-terminal__answer {
   color: color-mix(in srgb, var(--brand-mark-start) 62%, var(--lp-term-ink));
+}
+.lp-terminal__wrap {
+  position: relative;
+}
+/* A pasted command lights up for a moment, then reads like any other. */
+.lp-terminal [data-pasted] {
+  border-radius: 3px;
+  animation: lp-pasted 900ms var(--ease-glass) both;
+}
+/* The Enter key, shown as it is pressed. */
+.lp-key {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid color-mix(in srgb, var(--lp-term-ink) 30%, transparent);
+  border-bottom-width: 3px;
+  border-radius: var(--radius-small);
+  padding: 4px var(--space-3);
+  background: color-mix(in srgb, var(--lp-term-ink) 10%, transparent);
+  color: color-mix(in srgb, var(--lp-term-ink) 88%, transparent);
+  font: var(--font-weight-semibold) var(--text-caption) var(--font-sans);
+  animation: lp-rise var(--duration-standard) var(--ease-glass) both;
+  transition:
+    transform var(--duration-fast) var(--ease-press),
+    border-bottom-width var(--duration-fast) var(--ease-press);
+}
+.lp-key[data-pressed='true'] {
+  border-bottom-width: 1px;
+  transform: translateY(2px);
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 .lp-cursor {
   display: inline-block;
@@ -711,7 +723,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
 }
-.lp-browser__choices span {
+.lp-browser__choices > span {
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -721,6 +733,99 @@
   color: var(--lp-ink);
   font-size: var(--text-small);
   font-weight: var(--font-weight-semibold);
+  transition:
+    transform var(--duration-fast) var(--ease-press),
+    border-color var(--duration-fast) var(--ease-glass),
+    background var(--duration-fast) var(--ease-glass);
+}
+/* The pointer comes in and picks the sample report. */
+.lp-browser__pick {
+  position: relative;
+}
+.lp-pointer {
+  position: absolute;
+  top: 50%;
+  left: 62%;
+  color: var(--lp-ink);
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 22%));
+  opacity: 0;
+  transform: translate(70px, 60px);
+  transition:
+    transform 700ms var(--ease-glass),
+    opacity var(--duration-standard) var(--ease-glass);
+}
+.lp-pointer svg {
+  fill: var(--surface-raised);
+}
+.lp-browser:is([data-stage='pointing'], [data-stage='pressed']) .lp-pointer {
+  opacity: 1;
+  transform: translate(0, 0);
+}
+.lp-browser[data-stage='pressed'] .lp-browser__pick {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  transform: scale(0.97);
+}
+/* The payoff: the sample briefing, its headline number first. */
+.lp-brief {
+  gap: var(--space-4);
+  animation: lp-rise var(--duration-panel) var(--ease-glass) both;
+}
+.lp-brief__hero {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  color: var(--lp-ink-2);
+  font-size: var(--text-small);
+}
+.lp-brief__hero strong {
+  color: var(--lp-ink);
+  font: var(--font-weight-bold) 2.75rem / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--tracking-title);
+}
+.lp-brief__hero small {
+  margin-left: 0.15em;
+  color: var(--lp-ink-2);
+  font-size: 1.25rem;
+}
+.lp-brief__weeks {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 64px;
+  border-bottom: 1px solid var(--lp-line);
+}
+.lp-brief__weeks i {
+  width: 18px;
+  border-radius: 4px 4px 0 0;
+  background: var(--chart-primary);
+  opacity: 0.85;
+  transform-origin: bottom;
+  animation: lp-grow 600ms var(--ease-glass) both;
+}
+.lp-brief__weeks i:last-child {
+  opacity: 1;
+}
+.lp-brief__signal {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-pill);
+  padding: 4px var(--space-3);
+  background: var(--status-warning-surface);
+  color: var(--status-warning-text);
+  font-size: var(--text-caption);
+  font-weight: var(--font-weight-semibold);
+  animation: lp-rise var(--duration-standard) var(--ease-glass) 500ms both;
+}
+.lp-brief__signal::before {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+  content: '';
 }
 /* Which step is playing, with a quiet pause control: the demonstration
  * plays by itself. */
@@ -1103,6 +1208,19 @@
     opacity: 0;
   }
 }
+@keyframes lp-pasted {
+  from {
+    background: color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  to {
+    background: transparent;
+  }
+}
+@keyframes lp-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
 
 @media (min-width: 961px) {
   .lp-guide > .lp-player {
@@ -1178,6 +1296,9 @@
   .lp-browser__choices {
     grid-template-columns: minmax(0, 1fr);
   }
+  .lp-brief__hero strong {
+    font-size: 2.25rem;
+  }
   .lp-step {
     margin-left: 44px;
     padding: var(--space-4);
@@ -1199,13 +1320,17 @@
   .lp-install,
   .lp-window,
   .lp-search__result,
-  .lp-cursor[data-blinking='true'] {
+  .lp-cursor[data-blinking='true'],
+  .lp-brief,
+  .lp-brief__weeks i,
+  .lp-brief__signal,
+  .lp-key,
+  .lp-terminal [data-pasted] {
     animation: none;
   }
   .lp-btn,
   .lp-step,
-  .lp-step__number,
-  .lp-seg button {
+  .lp-step__number {
     transition: none;
   }
   .lp-btn:hover,

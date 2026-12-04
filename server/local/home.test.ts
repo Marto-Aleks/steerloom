@@ -191,8 +191,12 @@ it('gives npm commands that work in Terminal and in PowerShell', () => {
     command: 'npm install -g steerloom; steerloom',
     windowsCommand: 'npm install -g steerloom; steerloom',
   })
+  // Install scripts off, and the exact version when it is known.
   expect(updateCommands().command).toBe(
-    'steerloom stop; npm install -g steerloom@latest; steerloom',
+    'steerloom stop; npm install -g --ignore-scripts steerloom@latest; steerloom',
+  )
+  expect(updateCommands('2026.12.4.3').command).toBe(
+    'steerloom stop; npm install -g --ignore-scripts steerloom@2026.1204.3; steerloom',
   )
   // Windows PowerShell 5.1 has no "&&".
   expect(updateCommands().windowsCommand).not.toContain('&&')

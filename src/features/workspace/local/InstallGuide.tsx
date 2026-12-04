@@ -11,6 +11,7 @@ import {
 } from '../../../lib/workspace/install-commands'
 import { InstallScene } from './InstallScene'
 import {
+  copyingStep,
   END,
   NODE_CHECK_COMMAND,
   SCENE_TICKS,
@@ -58,6 +59,7 @@ function CommandLine({
   name,
   copied,
   onCopy,
+  demo = false,
 }: {
   label?: string
   command: string
@@ -65,9 +67,11 @@ function CommandLine({
   name: string
   copied: boolean
   onCopy: (command: string) => void
+  /** The demonstration is copying it right now: the button lights up. */
+  demo?: boolean
 }) {
   return (
-    <div className="lp-code__line">
+    <div className="lp-code__line" data-demo-copy={demo || undefined}>
       {label && <span className="lp-code__label">{label}</span>}
       <code>{command}</code>
       <button
@@ -84,7 +88,7 @@ function CommandLine({
 interface GuideStep {
   title: string
   /** How to do it, where the command alone does not say. */
-  body?: string
+  body?: ReactNode
   command?: { text: string; name: string }
   /** What the command window shows when the step went well. */
   expect: string
@@ -103,71 +107,73 @@ const fromFile = (
   </>
 )
 
-function guideSteps(windows: boolean): GuideStep[] {
-  return [
-    {
-      title: windows ? 'Open PowerShell' : 'Open Terminal',
-      body: windows
-        ? 'Open Start, type PowerShell and press Enter.'
-        : 'Press Command + Space, type Terminal and press Return.',
-      expect: 'A window with a prompt, waiting for a command.',
-      otherwise: [
-        windows
-          ? 'Not in the list: search for “Windows PowerShell”.'
-          : 'Not in the list: open Finder, then Applications, Utilities, Terminal.',
-      ],
-    },
-    {
-      title: 'Check Node.js',
-      command: { text: NODE_CHECK_COMMAND, name: 'check' },
-      expect: 'A version number, 22 or higher.',
-      otherwise: [
-        <>
-          An error or a lower number:{' '}
-          <a href="#local-need">get Node.js first</a>, then open a new window.
-        </>,
-      ],
-    },
-    {
-      title: 'Install Steerloom',
-      command: { text: INSTALL_COMMAND, name: 'install' },
-      expect: '“added 1 package”, after a few seconds.',
-      otherwise: [
-        windows ? (
-          <>
-            “Running scripts is disabled”: type <code>npm.cmd</code> here and{' '}
-            <code>steerloom.cmd</code> in step 4.
-          </>
-        ) : (
-          <>
-            “EACCES” or “permission denied”: run <code>npx steerloom</code>{' '}
-            instead and skip step 4.
-          </>
-        ),
-        fromFile,
-      ],
-    },
-    {
-      title: 'Start Steerloom',
-      command: { text: START_COMMAND, name: 'start' },
-      expect:
-        'Your browser opens Steerloom, signed in. Connect a board or open the sample report.',
-      otherwise: [
-        <>
-          No browser window: run <code>{START_COMMAND}</code> again.
-        </>,
-      ],
-    },
-  ]
-}
+/**
+ * The four steps, the same on every system: only opening the command window
+ * differs, and it takes a line each.
+ */
+const STEPS: GuideStep[] = [
+  {
+    title: 'Open Terminal or PowerShell',
+    body: (
+      <>
+        <strong>Mac:</strong> Command + Space, type Terminal.
+        <br />
+        <strong>Windows:</strong> Start, type PowerShell.
+      </>
+    ),
+    expect: 'A window with a prompt, waiting for a command.',
+    otherwise: [
+      'Terminal not in the list: Finder, Applications, Utilities, Terminal.',
+      'PowerShell not in the list: search for “Windows PowerShell”.',
+    ],
+  },
+  {
+    title: 'Check Node.js',
+    command: { text: NODE_CHECK_COMMAND, name: 'check' },
+    expect: 'A version number, 22 or higher.',
+    otherwise: [
+      <>
+        An error or a lower number: <a href="#local-need">get Node.js first</a>,
+        then open a new window.
+      </>,
+    ],
+  },
+  {
+    title: 'Install Steerloom',
+    command: { text: INSTALL_COMMAND, name: 'install' },
+    expect: '“added 1 package”, after a few seconds.',
+    otherwise: [
+      <>
+        “EACCES” or “permission denied”: run <code>npx steerloom</code> instead
+        and skip step 4.
+      </>,
+      <>
+        “Running scripts is disabled”: type <code>npm.cmd</code> here and{' '}
+        <code>steerloom.cmd</code> in step 4.
+      </>,
+      fromFile,
+    ],
+  },
+  {
+    title: 'Start Steerloom',
+    command: { text: START_COMMAND, name: 'start' },
+    expect:
+      'Your browser opens Steerloom, signed in. Connect a board or open the sample report.',
+    otherwise: [
+      <>
+        No browser window: run <code>{START_COMMAND}</code> again.
+      </>,
+    ],
+  },
+]
 
 /**
  * The install guide: four steps beside a demonstration of what the command
  * window shows at each one. The demonstration plays by itself while it is
  * on screen and starts over at the end; choosing a step plays that step and
- * rests on its result. The same commands on every system; the platform only
- * changes how the command window is opened and what it looks like. Nothing
- * in the demonstration runs.
+ * rests on its result. The same steps on every system; the demonstration's
+ * window looks like the visitor's own (Terminal or PowerShell). Nothing in
+ * the demonstration runs.
  */
 export function InstallGuide({
   feedback = false,
@@ -177,7 +183,7 @@ export function InstallGuide({
   feedback?: boolean
   footer?: ReactNode
 }) {
-  const [platform, setPlatform] = useState(defaultPlatform)
+  const [platform] = useState(defaultPlatform)
   const [still] = useState(
     () =>
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
@@ -191,9 +197,7 @@ export function InstallGuide({
   const [inView, setInView] = useState(true)
   const { copied, status, copy } = useCopy()
   const player = useRef<HTMLDivElement>(null)
-  const windows = platform === 'windows'
-  const enter = windows ? 'Enter' : 'Return'
-  const steps = guideSteps(windows)
+  const steps = STEPS
   const running = playTo !== null && (looping || progress < playTo)
   const playing = running && inView
   const scene = sceneAt(progress)
@@ -251,23 +255,8 @@ export function InstallGuide({
         <div>
           <h2 id="local-install-title">Install and start</h2>
           <p className="lp-section-head__lead">
-            Paste each command and press {enter}.
+            Paste each command and press Enter.
           </p>
-        </div>
-        <div className="lp-seg" role="group" aria-label="Operating system">
-          {(['unix', 'windows'] as const).map((os) => (
-            <button
-              key={os}
-              type="button"
-              aria-pressed={platform === os}
-              onClick={() => {
-                setPlatform(os)
-                playAll(0)
-              }}
-            >
-              {platformLabel[os]}
-            </button>
-          ))}
         </div>
       </div>
       <div className="lp-guide">
@@ -303,6 +292,10 @@ export function InstallGuide({
                       name={step.command.name}
                       copied={copied === step.command.text}
                       onCopy={(command) => void copy(command)}
+                      demo={
+                        playing &&
+                        copyingStep(scene, progress % SCENE_TICKS) === index
+                      }
                     />
                   </div>
                 )}

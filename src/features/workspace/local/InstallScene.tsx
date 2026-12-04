@@ -1,7 +1,24 @@
-import { Globe, Search, SquareTerminal } from 'lucide-react'
+import {
+  CornerDownLeft,
+  Globe,
+  MousePointer2,
+  Search,
+  SquareTerminal,
+} from 'lucide-react'
 import { SpotIcon } from '../../../components/SpotIcon'
 import { UiIcon } from '../../../components/UiIcon'
-import { terminalFrame, type GuidePlatform } from './install-guide'
+import {
+  browserStage,
+  enterPressed,
+  headlineCount,
+  terminalFrame,
+  type GuidePlatform,
+} from './install-guide'
+
+/** The sample briefing's last weeks: finished items a week, for the bars. */
+const SAMPLE_WEEKS = [2, 4, 3, 5, 4, 6, 5, 7]
+const SAMPLE_LIKELY = 4
+const SAMPLE_OPEN = 9
 
 /**
  * One scene of the install walkthrough: the search for the command window,
@@ -84,43 +101,100 @@ export function InstallScene({
             </div>
           </div>
         ) : kind === 'terminal' ? (
-          <pre className="lp-terminal">
-            {terminalFrame(scene - 1, phase, still).map((line, index, all) => (
-              <span key={index} className="lp-terminal__line">
-                {line.typed ? (
-                  <>
-                    <span className="lp-terminal__prompt">
-                      {windows ? 'PS C:\\Users\\you> ' : 'you@mac ~ % '}
-                    </span>
-                    {line.text}
-                    {index === all.length - 1 && cursor}
-                  </>
-                ) : (
-                  <span className="lp-terminal__answer">{line.text}</span>
-                )}
-                {'\n'}
-              </span>
-            ))}
-          </pre>
-        ) : (
-          <div className="lp-browser">
-            <p className="lp-browser__brand">
-              Steerloom <span>Local</span>
-            </p>
-            <strong>Signed in on this computer</strong>
-            <p>Choose where to start.</p>
-            <div className="lp-browser__choices">
-              <span>
-                <SpotIcon name="board" size={40} />
-                Connect a board
-              </span>
-              <span>
-                <SpotIcon name="briefing" size={40} />
-                Try the sample report
-              </span>
-            </div>
+          <div className="lp-terminal__wrap">
+            <pre className="lp-terminal">
+              {terminalFrame(scene - 1, phase, still).map(
+                (line, index, all) => (
+                  <span key={index} className="lp-terminal__line">
+                    {line.typed ? (
+                      <>
+                        <span className="lp-terminal__prompt">
+                          {windows ? 'PS C:\\Users\\you> ' : 'you@mac ~ % '}
+                        </span>
+                        <span data-pasted={line.pasted || undefined}>
+                          {line.text}
+                        </span>
+                        {index === all.length - 1 && cursor}
+                      </>
+                    ) : (
+                      <span className="lp-terminal__answer">{line.text}</span>
+                    )}
+                    {'\n'}
+                  </span>
+                ),
+              )}
+            </pre>
+            {!still && phase >= 12 && phase < 24 && (
+              <kbd className="lp-key" data-pressed={enterPressed(phase)}>
+                {windows ? 'Enter' : 'Return'}
+                <UiIcon icon={CornerDownLeft} size={14} />
+              </kbd>
+            )}
           </div>
+        ) : (
+          <Browser phase={phase} still={still} />
         )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The end of the walkthrough: Steerloom opens signed in, the pointer picks
+ * the sample report, and its briefing comes up: the headline number counts
+ * up, the weeks rise, and the one thing worth a look shows in orange.
+ */
+function Browser({ phase, still }: { phase: number; still: boolean }) {
+  const stage = browserStage(phase, still)
+  if (stage === 'briefing') {
+    const likely = headlineCount(phase, SAMPLE_LIKELY, still)
+    const tallest = Math.max(...SAMPLE_WEEKS)
+    return (
+      <div className="lp-browser lp-brief">
+        <p className="lp-browser__brand">
+          Steerloom <span>Sample report</span>
+        </p>
+        <div className="lp-brief__hero">
+          <strong>
+            {likely}
+            <small> of {SAMPLE_OPEN}</small>
+          </strong>
+          <span>likely done this week</span>
+        </div>
+        <div className="lp-brief__weeks">
+          {SAMPLE_WEEKS.map((count, index) => (
+            <i
+              key={index}
+              style={{
+                height: `${(count / tallest) * 100}%`,
+                animationDelay: `${index * 70}ms`,
+              }}
+            />
+          ))}
+        </div>
+        <p className="lp-brief__signal">2 items waiting in Review</p>
+      </div>
+    )
+  }
+  return (
+    <div className="lp-browser" data-stage={stage}>
+      <p className="lp-browser__brand">
+        Steerloom <span>Local</span>
+      </p>
+      <strong>Signed in on this computer</strong>
+      <p>Choose where to start.</p>
+      <div className="lp-browser__choices">
+        <span>
+          <SpotIcon name="board" size={40} />
+          Connect a board
+        </span>
+        <span className="lp-browser__pick">
+          <SpotIcon name="briefing" size={40} />
+          Try the sample report
+          <span className="lp-pointer">
+            <UiIcon icon={MousePointer2} size={22} />
+          </span>
+        </span>
       </div>
     </div>
   )

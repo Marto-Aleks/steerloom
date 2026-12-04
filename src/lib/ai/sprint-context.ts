@@ -39,7 +39,8 @@ export function toAiSprintContext(
   briefing: SprintBriefing,
 ): AiSprintContext | undefined {
   if (briefing.unavailable) return undefined
-  const { active, planning, pointsTime, history, unit } = briefing
+  const { active, planning, pointsTime, pointsTimeGap, history, unit } =
+    briefing
   const end = active?.sprint.endAt ? Date.parse(active.sprint.endAt) : NaN
   return {
     unit,
@@ -146,6 +147,22 @@ export function toAiSprintContext(
             smallUpToPoints: pointsTime.smallUpTo,
             smallMedianDays: round(pointsTime.smallMedian),
             largeMedianDays: round(pointsTime.largeMedian),
+            sizes: pointsTime.rows.map((row) => ({
+              points: row.points,
+              ...(row.fromPoints !== undefined
+                ? { fromPoints: row.fromPoints }
+                : {}),
+              items: row.items,
+              medianDays: round(row.median),
+            })),
+          },
+        }
+      : {}),
+    ...(pointsTimeGap
+      ? {
+          pointsPredictTimeNotYet: {
+            estimatedItems: pointsTimeGap.estimated,
+            needed: pointsTimeGap.needed,
           },
         }
       : {}),

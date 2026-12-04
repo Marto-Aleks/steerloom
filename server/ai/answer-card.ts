@@ -303,15 +303,59 @@ export function finishAnswer(
   answer: string,
   context: AiReportContext,
   evidence: CardEvidence,
-): { message: string; card?: AnswerCard } {
-  const card = checkAnswerCard(answer, context, evidence)
-  if (card) return { message: answerCardText(card), card }
-  if (looksLikeCard(answer))
+): { message: string; card?: AnswerCard; followUps?: string[] } {
+  const split = splitFollowUps(answer)
+  const next = split.followUps.length ? { followUps: split.followUps } : {}
+  const card = checkAnswerCard(split.answer, context, evidence)
+  if (card) return { message: answerCardText(card), card, ...next }
+  if (looksLikeCard(split.answer))
     return {
       message:
         'Steerloom AI answered in a shape Steerloom could not read. Ask again, or ask a narrower question.',
     }
-  return { message: plainWords(answer) }
+  return { message: plainWords(split.answer), ...next }
+}
+
+/** Most follow-up questions shown, and the longest kept. */
+const FOLLOW_UPS = 2
+const FOLLOW_UP_CHARS = 90
+/** A plain answer's last line: "Follow-ups: first question | second question". */
+const FOLLOW_UP_LINE =
+  /(?:^|\n)[ \t]*(?:\*\*)?Follow-?ups?:?(?:\*\*)?:?[ \t]*([^\n]*)\s*$/i
+
+/**
+ * The questions the AI suggests asking next, shown as buttons under its
+ * answer: a card's followUps, or a plain answer's last "Follow-ups:" line,
+ * which comes off the answer.
+ */
+export function splitFollowUps(answer: string): {
+  answer: string
+  followUps: string[]
+} {
+  const card = readCardJson(answer)
+  if (card)
+    return {
+      answer,
+      followUps: cleanFollowUps(
+        Array.isArray(card.followUps) ? card.followUps : [],
+      ),
+    }
+  const line = FOLLOW_UP_LINE.exec(answer)
+  if (!line) return { answer, followUps: [] }
+  return {
+    answer: answer.slice(0, line.index).trimEnd(),
+    followUps: cleanFollowUps((line[1] ?? '').split('|')),
+  }
+}
+
+function cleanFollowUps(list: unknown[]): string[] {
+  const questions = list
+    .filter((value): value is string => typeof value === 'string')
+    .map((value) =>
+      plainWords(value.replace(/^[\s"“'‘*-]+|[\s"”'’*]+$/g, '').trim()),
+    )
+    .filter((value) => value && value.length <= FOLLOW_UP_CHARS)
+  return [...new Set(questions)].slice(0, FOLLOW_UPS)
 }
 
 /**

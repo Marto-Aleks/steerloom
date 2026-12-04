@@ -74,6 +74,6 @@ Options for start:
   --no-open              start without opening the browser
   --foreground           stay in this window (stop with Ctrl+C)
 
-Update:   steerloom stop; npm install -g steerloom@latest; steerloom
+Update:   steerloom stop; npm install -g --ignore-scripts steerloom@latest; steerloom
 Remove:   steerloom uninstall, then npm uninstall -g steerloom
 `

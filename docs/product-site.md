@@ -88,11 +88,16 @@ follows the theme toggle). It is kept bare: a heading and two sentences, then
    shows. It plays by itself while it is on screen and starts over at the
    end, with a small pause control; choosing a step plays that step and rests
    on its result. Under it one line says what the step should show;
-   "Something else?" opens what to do otherwise. A macOS / Linux | Windows
-   toggle (Windows is preselected when the browser reports Windows) changes
-   how the command window is opened and what it looks like; the commands are
-   the same everywhere and fixed (`src/lib/workspace/install-commands.ts`).
-   The demonstration is an illustration
+   "Something else?" opens what to do otherwise. One guide for every system:
+   step 1 says in a line each how to open Terminal and PowerShell, and the
+   fixes in "Something else?" start with the error each system shows; the
+   commands are the same everywhere and fixed
+   (`src/lib/workspace/install-commands.ts`). The demonstration's window looks
+   like the visitor's own (PowerShell when the browser reports Windows). Each
+   command is copied from its step, whose Copy button lights up, pasted whole
+   and run with Enter; npm's spinner turns while it installs; at the end the
+   browser opens, the pointer picks the sample report and its briefing comes
+   up, the headline number counting up. It is an illustration
    (`src/features/workspace/local/install-guide.ts`): nothing runs, and with
    reduced motion it does not play: each step shows its finished scene.
 3. **After the install**, one closed row: the commands to start, stop, update

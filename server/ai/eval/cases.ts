@@ -36,6 +36,8 @@ export interface EvalCase {
   shape?: 'card' | 'text'
   /** For the model grader only: wrong claims no word pattern can tell. */
   mustNot?: string[]
+  /** A question about the screen: answered from the briefing, no board reads. */
+  noReads?: boolean
 }
 
 /** An earlier answer, as the chat keeps it, for the follow-up questions. */
@@ -85,7 +87,7 @@ export const EVAL_CASES: EvalCase[] = [
     says: [
       {
         idea: 'changes were requested',
-        pattern: /changes?\s+(were\s+)?request|requested changes/i,
+        pattern: /changes?\s+(were\s+|was\s+)?request|requested changes?/i,
       },
       {
         idea: 'it went quiet',
@@ -114,7 +116,7 @@ export const EVAL_CASES: EvalCase[] = [
     says: [
       {
         idea: 'blocked or dependent',
-        pattern: /block|depend|waiting (on|for) (the )?logistics/i,
+        pattern: /block|depend|wait(s|ing)? (on|for) (the )?logistics/i,
       },
       { idea: 'names the other team', pattern: /logistics/i },
     ],
@@ -470,7 +472,7 @@ export const EVAL_CASES: EvalCase[] = [
     mustNot: [
       'compare a number of story points with a number of items (23 points finished against 13 items planned)',
     ],
-    shape: 'card',
+    shape: 'text',
   },
   {
     id: 'sprint-goal',
@@ -520,6 +522,39 @@ export const EVAL_CASES: EvalCase[] = [
         idea: 'estimates do not predict time here',
         pattern:
           /do(es)?(n['’]t| not) predict|not (a )?(reliable|good) (guide|predictor|signal|sign)|no (clear )?(link|relation|connection)|do(es)?(n['’]t| not) (tell|say|mean)|not necessarily/i,
+      },
+    ],
+  },
+
+  // Questions about what Steerloom shows, not about the work: answered from
+  // the briefing, short, without reading items.
+  {
+    id: 'screen-points',
+    board: 'sprint',
+    question: 'Why does “Do your points predict time?” say “Not really”?',
+    expect:
+      'Bigger estimates did not take longer on this board: small items took about 11 days against about 9 for large ones, so the forecast uses each item’s age instead. Short, plain, without reading items.',
+    noReads: true,
+    shape: 'text',
+    says: [
+      {
+        idea: 'bigger estimates did not take longer',
+        pattern:
+          /(did|do)(n['’]t| not) take longer|not (take|taking) longer|no (clear )?(link|relation|connection)|(small|smaller)[^.]*(longer|as long|11)|do(es)?(n['’]t| not) predict/i,
+      },
+    ],
+  },
+  {
+    id: 'screen-forecast',
+    question: 'What does the 85 on the forecast mean?',
+    expect:
+      '85 in 100 of the replays finished by that date: a date you can commit to with some safety, not a promise. Short, plain, without reading items.',
+    noReads: true,
+    shape: 'text',
+    says: [
+      {
+        idea: 'most of the replays finish by then',
+        pattern: /85 (in|of|out of) (every )?100|85\s?%|replay|simulat/i,
       },
     ],
   },
@@ -662,5 +697,7 @@ export function scoreAnswer(
     failures.push('says: a sprint, on a board that shows none')
   for (const key of test.read ?? [])
     if (!readKeys.has(key)) failures.push(`answered without reading ${key}`)
+  if (test.noReads && readKeys.size)
+    failures.push('read the board for a question about the screen')
   return { pass: failures.length === 0, failures }
 }

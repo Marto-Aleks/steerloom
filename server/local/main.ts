@@ -23,7 +23,7 @@ import { localEnvironment } from '../http/local-env'
 import { SECURITY_HEADERS, staticFiles } from './static'
 import { systemProxySettings } from './system-proxy'
 import { trustSystemCertificates } from './system-certificates'
-import { updateChecker } from './update-check'
+import { updateCheckEnabled, updateChecker } from './update-check'
 import { selfUpdateEnabled, selfUpdater } from './self-update'
 import { lastUpdate, UPDATE_EXIT_CODE } from './app-update'
 import { READY_MESSAGE, supervised } from './supervisor'
@@ -142,6 +142,8 @@ const files = staticFiles(dist)
 // Whether a newer release exists on GitHub (see update-check.ts).
 const updates = updateChecker({
   current: RELEASE.version,
+  // STEERLOOM_UPDATE_CHECK=off: no request of Steerloom's own at all.
+  enabled: updateCheckEnabled(env.STEERLOOM_UPDATE_CHECK),
   // A test release site on this computer, for trying updates.
   ...(env.STEERLOOM_RELEASES_URL
     ? { releases: env.STEERLOOM_RELEASES_URL.replace(/\/+$/, '') }

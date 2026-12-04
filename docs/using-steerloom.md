@@ -31,13 +31,16 @@ In the installed app, an **Update available** button appears in the top bar
 when the latest GitHub release of Steerloom is newer (its `latest.json`, from
 `RELEASE` in `server/http/release.ts`). It opens what is new and the update
 command to paste into Terminal or PowerShell:
-`steerloom stop; npm install -g steerloom@latest; steerloom`. Nothing updates
-by itself. Copies set up before the npm package keep **Update now**, which
+`steerloom stop; npm install -g --ignore-scripts steerloom@<version>; steerloom`,
+with the exact version that is out (npm installs nothing else, and refuses it
+until that version is on npm). Nothing updates by itself. Copies set up before the npm package keep **Update now**, which
 downloads the release's package, checks its size and SHA-256 and restarts with
 it (`server/local/self-update.ts`, `supervisor.ts`); installing with npm moves
 them over (`server/local/home.ts`). **Later** hides the button for three days. The app checks on start, hourly, on each page
 load (at most once a minute) and when the computer comes back online, sending
-nothing but the request itself; offline or blocked, nothing is shown. Raise
+nothing but the request itself; offline or blocked, nothing is shown.
+`STEERLOOM_UPDATE_CHECK=off` in `.env.local` turns the check off, so Steerloom
+makes no request of its own beyond the boards and the AI it is connected to. Raise
 `RELEASE.version` (YYYY.MM.DD[.n]) with each release worth installing.
 
 Each page load starts in light mode, regardless of the operating-system theme or
@@ -325,7 +328,9 @@ planning.
   because it often has no estimate. The next sprint's plan stands after them as
   an outlined bar, red when it is above the most any of them finished, with a
   line at what the team usually finishes. Whether points predict time sits
-  beside the chart.
+  beside the chart: one row per estimate, or per range of estimates ("120–250
+  pt") when a board's estimates are spread out, so that each row holds enough
+  items.
 - **What counts.** An item is done in the board's last column, as in Jira's
   sprint report. It is not started in any column before the first that Jira
   counts as in progress (Backlog, Ready and the like), or the first column when
@@ -440,9 +445,17 @@ the board, and continue natural follow-up conversations. Each answer builds on
 the conversation instead of repeating the report's headline.
 
 Answers lead with the answer in one sentence, its key phrase in bold, then only
-the evidence and the one move that matter: facts in a sentence or two, why and
-what-to-do in about 80 words, drafts with nothing around them. Copy leaves the
-bold markers out.
+the evidence and the one move that matter: facts in a sentence or two, why
+something is late or stuck in three sentences (what it waits on now, the facts
+that show it, who could do what), drafts with nothing around them. Questions
+about the screen itself (why a card says what it says, what a number means)
+are answered from the briefing, without reading the board. Only decisions get
+a card with its reasons and options: what to raise or address first, whether a
+sprint or its goal will be met, what to descope, what the last sprints mean for
+the next planning. Under each answer, two buttons ask the questions it suggests
+next. While it works, the panel says what the question is about ("Looking at
+SHOP-231", "Looking at Sprint 24", "Following up"), then what it read, then
+"Weighing 5 items". Copy leaves the bold markers out.
 
 **Team notes** sit at the top of the chat: a few facts the AI should always
 know about this team, such as "We don't run stand-ups", "Review limit is 4" or

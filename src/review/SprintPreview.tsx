@@ -20,8 +20,9 @@ const DAY = 86_400_000
 /**
  * The same team in the states a real board gets into, by ?case=…: an item
  * blocked and one flagged, the sprint two days past its end date, two
- * sprints running at once, a day on which work moved, and the days between
- * two sprints, when the next one is planned and not started.
+ * sprints running at once, a day on which work moved, the days between
+ * two sprints, when the next one is planned and not started, and estimates
+ * in the hundreds.
  */
 function boardCase(name: string | null): FlowBoardSnapshot {
   const snapshot = scrumDemoSnapshot()
@@ -37,6 +38,19 @@ function boardCase(name: string | null): FlowBoardSnapshot {
             ? { ...issue, flagged: true }
             : issue,
       ),
+    }
+  // A team that estimates in the hundreds: almost every value used once.
+  if (name === 'points')
+    return {
+      ...snapshot,
+      sprints: {
+        ...data,
+        items: data.items.map((item, index) =>
+          item.points === undefined
+            ? item
+            : { ...item, points: item.points * 40 + (index % 7) * 9 },
+        ),
+      },
     }
   if (name === 'busy') {
     const move = (key: string, statusId: string, hoursAgo: number) => ({

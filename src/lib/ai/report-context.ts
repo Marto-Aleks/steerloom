@@ -207,7 +207,19 @@ export interface AiSprintContext {
     smallUpToPoints: number
     smallMedianDays: number
     largeMedianDays: number
+    /**
+     * The card's rows: one per estimate, or per range of estimates (from
+     * fromPoints to points) when the estimates are spread out.
+     */
+    sizes?: Array<{
+      points: number
+      fromPoints?: number
+      items: number
+      medianDays: number
+    }>
   }
+  /** A points board without the card yet: estimated items finished, and how many it needs. */
+  pointsPredictTimeNotYet?: { estimatedItems: number; needed: number }
   lastSprints: Array<{
     name: string
     goal?: string

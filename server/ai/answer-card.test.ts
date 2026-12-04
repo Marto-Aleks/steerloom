@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, it } from 'vitest'
-import { checkAnswerCard, finishAnswer } from './answer-card'
+import { checkAnswerCard, finishAnswer, splitFollowUps } from './answer-card'
 import { EVAL_CONTEXT } from './eval/board'
 import type { AiReportContext } from '../../src/lib/ai/report-context'
 
@@ -479,4 +479,58 @@ it('puts a plain answer in the board’s words too, keeping its lines', () => {
       '- carried over was 6 in the last sprint.',
     ].join('\n'),
   })
+})
+
+it('takes the suggested next questions off a plain answer, as buttons', () => {
+  const finished = finishAnswer(
+    'EVAL-101 is **quiet rework**: changes were requested 16 days ago.\nFollow-ups: Draft a note to Ana about EVAL-101 | What if we split EVAL-107?',
+    EVAL_CONTEXT,
+    read,
+  )
+  expect(finished.message).toBe(
+    'EVAL-101 is **quiet rework**: changes were requested 16 days ago.',
+  )
+  expect(finished.followUps).toEqual([
+    'Draft a note to Ana about EVAL-101',
+    'What if we split EVAL-107?',
+  ])
+})
+
+it('reads follow-ups however the model writes the line, and keeps two at most', () => {
+  expect(
+    splitFollowUps('Answer.\n\n**Follow-ups:** “One?” | “Two?” | Three?\n')
+      .followUps,
+  ).toEqual(['One?', 'Two?'])
+  expect(splitFollowUps('No line here.')).toEqual({
+    answer: 'No line here.',
+    followUps: [],
+  })
+  // A line in the middle is part of the answer, not the follow-ups.
+  expect(
+    splitFollowUps('Follow-ups: are not the point.\nThe answer goes on.')
+      .followUps,
+  ).toEqual([])
+})
+
+it('takes a card’s followUps without changing the card', () => {
+  const answer = JSON.stringify({
+    verdict: '**Raise EVAL-102 first**: Logistics has given no date.',
+    next: 'Ask Ben Okafor for a date from Logistics today.',
+    checkpoint: 'EVAL-150 has a date by the next refresh.',
+    reasons: [
+      {
+        kind: 'supports',
+        source: 'Jira',
+        keys: ['EVAL-101'],
+        fact: 'Changes were requested 16 days ago.',
+      },
+    ],
+    followUps: ['Draft a note to Ben', 'What if Logistics stays silent?'],
+  })
+  const finished = finishAnswer(answer, EVAL_CONTEXT, read)
+  expect(finished.card).toBeDefined()
+  expect(finished.followUps).toEqual([
+    'Draft a note to Ben',
+    'What if Logistics stays silent?',
+  ])
 })

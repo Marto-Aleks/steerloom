@@ -202,4 +202,48 @@ describe('boards with and without sprints', () => {
     )
     expect(prompt).toContain('never call carried-over work churn')
   })
+
+  it('gives the points card its rows, and takes them back the same', () => {
+    const points = sprint.pointsPredictTime!
+    expect(points.sizes!.length).toBeGreaterThan(0)
+    expect(points.sizes!.every((row) => row.items >= 3)).toBe(true)
+    expect(parseSprintContext(JSON.parse(JSON.stringify(sprint)))).toEqual(
+      sprint,
+    )
+    // A range keeps where it starts; a broken row refuses the whole sprint.
+    const ranged = {
+      ...sprint,
+      pointsPredictTime: {
+        ...points,
+        sizes: [{ points: 250, fromPoints: 120, items: 4, medianDays: 6 }],
+      },
+    }
+    expect(parseSprintContext(ranged)?.pointsPredictTime?.sizes).toEqual([
+      { points: 250, fromPoints: 120, items: 4, medianDays: 6 },
+    ])
+    expect(
+      parseSprintContext({
+        ...sprint,
+        pointsPredictTime: { ...points, sizes: [{ points: 'many' }] },
+      }),
+    ).toBeNull()
+  })
+
+  it('says why the points card is not there yet', () => {
+    const notYet = {
+      ...sprint,
+      pointsPredictTimeNotYet: { estimatedItems: 6, needed: 15 },
+    }
+    expect(parseSprintContext(notYet)?.pointsPredictTimeNotYet).toEqual({
+      estimatedItems: 6,
+      needed: 15,
+    })
+    const prompt = buildAiSystemPrompt(
+      { ...context, sprint: notYet },
+      getAiSkill('flow-diagnosis'),
+    )
+    expect(prompt).toContain(
+      'pointsPredictTimeNotYet means the card cannot show yet',
+    )
+  })
 })

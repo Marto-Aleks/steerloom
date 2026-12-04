@@ -5,6 +5,7 @@ import {
   recordedAnswer,
   type DemoAiRecording,
 } from './demo-ai'
+import { itemKeysIn, lookingAt, sprintNames } from '../../lib/ai/progress-words'
 import recorded from './demo-ai-answers.json'
 import recordedScrum from './demo-ai-answers-scrum.json'
 
@@ -100,6 +101,31 @@ describe("the Scrum demo's recorded Steerloom AI answers", () => {
         /\b\d{4}-\d\d-\d\d\b|\b\d{1,2} (?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b|\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b \d{1,2}\b|\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/,
       )
       expect(text, answer.label).not.toMatch(/stand-?up/i)
+    }
+  })
+})
+
+describe("both demo teams' recorded progress lines", () => {
+  it('use the words the app shows today: what the question is about, then what was weighed', () => {
+    for (const [saved, team] of [
+      [recording, undefined],
+      [recordedScrum as DemoAiRecording, 'scrum'],
+    ] as const) {
+      const { context } = demoAiSetup(new Date(saved.boardNow), team)
+      for (const answer of saved.answers) {
+        const [first, ...later] = answer.trail.filter(
+          (step) => step.step === 'plan',
+        )
+        expect(first?.label, answer.label).toBe(
+          lookingAt({
+            question: answer.question,
+            keys: itemKeysIn(answer.question),
+            ...sprintNames(context),
+          }),
+        )
+        for (const step of later)
+          expect(step.label, answer.label).toMatch(/^Weighing /)
+      }
     }
   })
 })

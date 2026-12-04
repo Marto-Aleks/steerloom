@@ -222,3 +222,44 @@ it('opens the sprint in Jira from the menu', () => {
   )
   open.mockRestore()
 })
+
+it('shows spread-out estimates as ranges on the points card', () => {
+  const briefing = buildSprintBriefing(scrumDemoSnapshot(NOW))!
+  render(
+    <SprintView
+      briefing={{
+        ...briefing,
+        pointsTime: {
+          ...briefing.pointsTime!,
+          rows: [
+            {
+              points: 100,
+              fromPoints: 40,
+              items: 5,
+              from: 2,
+              to: 6,
+              median: 4,
+            },
+            {
+              points: 250,
+              fromPoints: 120,
+              items: 4,
+              from: 5,
+              to: 9,
+              median: 7,
+            },
+            { points: 400, items: 3, from: 8, to: 12, median: 10 },
+          ],
+        },
+      }}
+      onAsk={vi.fn()}
+    />,
+  )
+  const card = screen
+    .getByRole('heading', { name: 'Do your points predict time?' })
+    .closest('section')!
+  expect(card).toHaveAttribute('data-ranges')
+  expect(within(card).getByText('40–100 pt')).toBeInTheDocument()
+  expect(within(card).getByText('120–250 pt')).toBeInTheDocument()
+  expect(within(card).getByText('400 pt')).toBeInTheDocument()
+})

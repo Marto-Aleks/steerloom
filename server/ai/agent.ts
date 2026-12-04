@@ -23,6 +23,11 @@ import {
 } from './client'
 import type { AiServerConfig } from './config'
 import { getAiSkill } from './skills/registry'
+import {
+  lookingAt,
+  sprintNames,
+  weighing,
+} from '../../src/lib/ai/progress-words'
 
 /*
  * The assistant as an agent: the model reads the board itself through the
@@ -81,6 +86,18 @@ export async function inParallel<T, R>(
 /** Why and what-to-do questions, whose answer lies in the tickets. */
 const diagnosisPattern =
   /\b(?:why|slow\w*|stuck|cause\w*|pattern|bottleneck|block\w*|coach\w*|what (?:should|would|can) (?:i|we|you) do)\b/i
+
+/**
+ * Questions about what Steerloom shows ("why does the forecast say 4?",
+ * "why is this card empty?") rather than about the work: the briefing
+ * answers them, so they are never sent to read the board first.
+ */
+const screenPattern =
+  /\b(?:card|chart|tab|screen|panel|label|empty|blank|number|figure|percent|says?|shows?|shown|means?|meaning)\b|[“”"«»]/i
+
+export function aboutTheScreen(reader: BoardReader, question: string): boolean {
+  return !askedKeys(reader, question).length && screenPattern.test(question)
+}
 
 /** Sent once when the model answers a why question without reading the board. */
 const CHECK_FIRST =
@@ -192,18 +209,6 @@ export async function runAgent(
   })
   /** Items whose code trail was read, for the progress line. */
   const codeKeys = new Set<string>()
-  /** What has been read so far, so a long wait still says what it rests on. */
-  const readSoFar = () =>
-    [
-      checked.size
-        ? `${checked.size} ${checked.size === 1 ? 'item' : 'items'}`
-        : '',
-      codeKeys.size
-        ? `${codeKeys.size} code ${codeKeys.size === 1 ? 'trail' : 'trails'}`
-        : '',
-    ]
-      .filter(Boolean)
-      .join(' · ')
   const answer = (text: string) => ({
     message:
       notOnBoard(askedKeys(reader, question), checked, unavailable) ?? text,
@@ -227,11 +232,20 @@ export async function runAgent(
   })
 
   for (let turn = 0; turn < AGENT_STEP_LIMIT; turn++) {
-    report(
-      turn === 0
-        ? { step: 'plan', label: 'Planning' }
-        : { step: 'plan', label: 'Thinking', detail: readSoFar() },
-    )
+    report({
+      step: 'plan',
+      label:
+        turn === 0
+          ? lookingAt({
+              question,
+              keys: askedKeys(reader, question),
+              ...sprintNames(run.context),
+              followUp: run.messages.some(
+                (message) => message.role === 'assistant',
+              ),
+            })
+          : weighing(checked.size, codeKeys.size),
+    })
     const step = await client.agentStep(
       system,
       transcript,
@@ -247,7 +261,10 @@ export async function runAgent(
       // Models skip the prompt's "check first" often enough that it is
       // enforced: one nudge when a why question got an answer without reads.
       const unread =
-        !nudged && !checked.size && diagnosisPattern.test(question)
+        !nudged &&
+        !checked.size &&
+        diagnosisPattern.test(question) &&
+        !aboutTheScreen(reader, question)
           ? unreadClaim(reader, question, step.text)
           : null
       if (unread) {
@@ -321,7 +338,7 @@ export async function runAgent(
 
   // Out of turns: answer with what was read.
   outOfTurns = true
-  report({ step: 'answer', label: 'Writing', detail: readSoFar() })
+  report({ step: 'answer', label: 'Writing' })
   const final = await client.agentStep(
     system,
     [

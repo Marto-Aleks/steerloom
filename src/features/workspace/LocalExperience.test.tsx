@@ -53,7 +53,9 @@ it('says what is needed before installing and where Node.js comes from', () => {
 it('plays the demonstration by itself, starts over at the end and can be paused', () => {
   vi.useFakeTimers()
   render(<LocalSetupPage productionHosted onBack={() => {}} />)
-  expect(screen.getByText('Step 1 of 4 · Open Terminal')).toBeInTheDocument()
+  expect(
+    screen.getByText('Step 1 of 4 · Open Terminal or PowerShell'),
+  ).toBeInTheDocument()
   act(() => {
     vi.advanceTimersByTime(6500)
   })
@@ -79,7 +81,9 @@ it('plays the demonstration by itself, starts over at the end and can be paused'
   act(() => {
     vi.advanceTimersByTime(5000)
   })
-  expect(screen.getByText('Step 1 of 4 · Open Terminal')).toBeInTheDocument()
+  expect(
+    screen.getByText('Step 1 of 4 · Open Terminal or PowerShell'),
+  ).toBeInTheDocument()
 })
 
 it('plays the chosen step and rests on what the command window should show', () => {
@@ -146,7 +150,9 @@ it('shows still scenes and never plays for people who asked for less motion', ()
   act(() => {
     vi.advanceTimersByTime(20000)
   })
-  expect(screen.getByText('Step 1 of 4 · Open Terminal')).toBeInTheDocument()
+  expect(
+    screen.getByText('Step 1 of 4 · Open Terminal or PowerShell'),
+  ).toBeInTheDocument()
   expect(
     screen.queryByRole('button', { name: /the demonstration/ }),
   ).not.toBeInTheDocument()
@@ -158,7 +164,7 @@ it('shows still scenes and never plays for people who asked for less motion', ()
   ).toHaveTextContent('v22.12.0')
 })
 
-it('copies the commands and starts the demonstration over when switching platform', async () => {
+it('copies the commands, the same on every system, with one guide for Mac and Windows', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined)
   vi.stubGlobal('navigator', { clipboard: { writeText } })
   render(<LocalSetupPage productionHosted onBack={() => {}} />)
@@ -168,14 +174,12 @@ it('copies the commands and starts the demonstration over when switching platfor
   expect(
     screen.getByText('Step 3 of 4 · Install Steerloom'),
   ).toBeInTheDocument()
-  fireEvent.click(
-    within(screen.getByRole('group', { name: 'Operating system' })).getByRole(
-      'button',
-      { name: 'Windows' },
-    ),
-  )
-  expect(screen.getByText('Step 1 of 4 · Open PowerShell')).toBeInTheDocument()
-  expect(screen.getByText(/Open Start, type PowerShell/)).toBeInTheDocument()
+  // No switch: both ways to open the command window, one line each.
+  expect(screen.queryByRole('group', { name: 'Operating system' })).toBeNull()
+  expect(
+    screen.getByText(/Command \+ Space, type Terminal/),
+  ).toBeInTheDocument()
+  expect(screen.getByText(/Start, type PowerShell/)).toBeInTheDocument()
   // The same commands on every system.
   await act(async () => {
     fireEvent.click(
@@ -211,7 +215,7 @@ function stubClipboard(userAgent: string) {
   return { writeText, fetchMock }
 }
 
-it('preselects Windows there and shows what PowerShell answers', () => {
+it('shows PowerShell in the demonstration on Windows, and both fixes when the install fails', () => {
   const { fetchMock } = stubClipboard(
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
   )
@@ -219,13 +223,8 @@ it('preselects Windows there and shows what PowerShell answers', () => {
   const install = within(
     screen.getByRole('region', { name: 'Install and start' }),
   )
-  const toggle = within(screen.getByRole('group', { name: 'Operating system' }))
-  expect(toggle.getByRole('button', { name: 'Windows' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
   expect(
-    install.getByRole('heading', { name: 'Open PowerShell' }),
+    install.getByRole('heading', { name: 'Open Terminal or PowerShell' }),
   ).toBeInTheDocument()
   // The commands are fixed: shown at once, with nothing to fetch.
   expect(install.getByText(INSTALL_COMMAND)).toBeInTheDocument()
@@ -243,24 +242,22 @@ it('preselects Windows there and shows what PowerShell answers', () => {
   expect(screen.getByText(/Running scripts is disabled/)).toHaveTextContent(
     'type npm.cmd here and steerloom.cmd in step 4.',
   )
-  fireEvent.click(toggle.getByRole('button', { name: 'macOS / Linux' }))
-  expect(
-    install.getByRole('heading', { name: 'Open Terminal' }),
-  ).toBeInTheDocument()
+  expect(screen.getByText(/EACCES/)).toHaveTextContent(
+    'run npx steerloom instead and skip step 4.',
+  )
   // No script is offered anywhere on the page.
   expect(document.body.textContent).not.toMatch(/curl|install\.sh|\| ?iex/)
 })
 
-it('defaults the install steps to macOS / Linux outside Windows', () => {
+it('shows Terminal in the demonstration outside Windows', () => {
   stubClipboard('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)')
   render(<LocalSetupPage productionHosted={false} onBack={() => {}} />)
   expect(
-    within(screen.getByRole('group', { name: 'Operating system' })).getByRole(
-      'button',
-      { name: 'macOS / Linux' },
-    ),
-  ).toHaveAttribute('aria-pressed', 'true')
-  expect(screen.getByText(/Press Command \+ Space/)).toBeInTheDocument()
+    screen.getByRole('img', { name: /searching the computer for Terminal/ }),
+  ).toBeInTheDocument()
+  expect(
+    screen.getByText(/Paste each command and press Enter/),
+  ).toBeInTheDocument()
 })
 
 it('says where Steerloom comes from and links the package file, for installing without the npm registry', () => {

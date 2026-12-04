@@ -40,6 +40,12 @@ import { parseAiChatRequest } from './request'
 import { publicMessage } from '../http/public-error'
 import { getAiSkill } from './skills/registry'
 import {
+  itemKeysIn,
+  lookingAt,
+  sprintNames,
+  weighing,
+} from '../../src/lib/ai/progress-words'
+import {
   progressStream,
   wantsProgress,
   type ProgressReporter,
@@ -236,8 +242,17 @@ export function createAiHandler(
           : 'Jira'
 
     try {
-      report({ step: 'read', label: 'Reading the report' })
       const latestQuestion = chatRequest.messages.at(-1)?.content ?? ''
+      // What the question is about, as the agent says it (progress-words.ts).
+      const startLabel = lookingAt({
+        question: latestQuestion,
+        keys: itemKeysIn(latestQuestion),
+        ...sprintNames(chatRequest.context),
+        followUp: chatRequest.messages.some(
+          (message) => message.role === 'assistant',
+        ),
+      })
+      report({ step: 'plan', label: startLabel })
       const client = new AiClient(config)
       spent = () => client.usage()
       const scope = chatRequest.jiraScope
@@ -288,7 +303,7 @@ export function createAiHandler(
           if (controller.signal.aborted || !rejectsTools(caught)) throw caught
           if (toollessEndpoints.size >= 200) toollessEndpoints.clear()
           toollessEndpoints.add(endpointKey(config))
-          report({ step: 'plan', label: 'Choosing how to answer' })
+          report({ step: 'plan', label: startLabel })
         }
       }
       const deterministicLookup =
@@ -344,7 +359,7 @@ export function createAiHandler(
         !chatRequest.declineBoard &&
         shouldPlanJiraLookup(latestQuestion)
       ) {
-        report({ step: 'plan', label: 'Choosing how to answer' })
+        report({ step: 'plan', label: startLabel })
         plan = await planOrFallback(
           () =>
             client.plan(
@@ -414,7 +429,12 @@ export function createAiHandler(
           break
         }
         const accumulatedEvidence = mergeAiJiraEvidence(jiraEvidenceBundles)
-        report({ step: 'plan', label: 'Choosing how to answer' })
+        report({
+          step: 'plan',
+          label: weighing(
+            new Set(attemptedLookups.flatMap((lookup) => lookup.keys)).size,
+          ),
+        })
         plan = await planOrFallback(
           () =>
             client.plan(

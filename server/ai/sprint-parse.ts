@@ -63,6 +63,17 @@ export function parseSprintContext(
   const running = optional(value.running, parseRunning)
   const planning = optional(value.planning, parsePlanning)
   const pointsPredictTime = optional(value.pointsPredictTime, parsePoints)
+  const pointsPredictTimeNotYet = optional(
+    value.pointsPredictTimeNotYet,
+    (gap) => {
+      if (!isRecord(gap)) return null
+      const estimatedItems = count(gap.estimatedItems)
+      const needed = count(gap.needed)
+      return estimatedItems === null || needed === null
+        ? null
+        : { estimatedItems, needed }
+    },
+  )
   const lastSprints =
     Array.isArray(value.lastSprints) && value.lastSprints.length <= SPRINT_LIMIT
       ? value.lastSprints.map(parseClosed)
@@ -71,6 +82,7 @@ export function parseSprintContext(
     running === null ||
     planning === null ||
     pointsPredictTime === null ||
+    pointsPredictTimeNotYet === null ||
     !lastSprints ||
     lastSprints.some((sprint) => sprint === null)
   )
@@ -80,6 +92,7 @@ export function parseSprintContext(
     ...(running ? { running } : {}),
     ...(planning ? { planning } : {}),
     ...(pointsPredictTime ? { pointsPredictTime } : {}),
+    ...(pointsPredictTimeNotYet ? { pointsPredictTimeNotYet } : {}),
     lastSprints: lastSprints as AiSprintContext['lastSprints'],
   }
 }
@@ -323,6 +336,9 @@ function parsePlanning(value: unknown): AiSprintContext['planning'] | null {
   }
 }
 
+/** The points card shows at most seven rows. */
+const SIZE_ROWS = 7
+
 function parsePoints(
   value: unknown,
 ): AiSprintContext['pointsPredictTime'] | null {
@@ -333,11 +349,38 @@ function parsePoints(
   const smallUpToPoints = count(value.smallUpToPoints)
   const smallMedianDays = count(value.smallMedianDays)
   const largeMedianDays = count(value.largeMedianDays)
+  const sizes = optional(value.sizes, (list) => {
+    if (!Array.isArray(list) || list.length > SIZE_ROWS) return null
+    const rows = list.map((row) => {
+      if (!isRecord(row)) return null
+      const points = count(row.points)
+      const fromPoints = optional(row.fromPoints, count)
+      const items = count(row.items)
+      const medianDays = count(row.medianDays)
+      return points === null ||
+        fromPoints === null ||
+        items === null ||
+        medianDays === null
+        ? null
+        : {
+            points,
+            ...(fromPoints !== undefined ? { fromPoints } : {}),
+            items,
+            medianDays,
+          }
+    })
+    return rows.some((row) => row === null)
+      ? null
+      : (rows as NonNullable<
+          NonNullable<AiSprintContext['pointsPredictTime']>['sizes']
+        >)
+  })
   if (
     estimatedItems === null ||
     smallUpToPoints === null ||
     smallMedianDays === null ||
-    largeMedianDays === null
+    largeMedianDays === null ||
+    sizes === null
   )
     return null
   return {
@@ -346,6 +389,7 @@ function parsePoints(
     smallUpToPoints,
     smallMedianDays,
     largeMedianDays,
+    ...(sizes ? { sizes } : {}),
   }
 }
 

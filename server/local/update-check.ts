@@ -34,8 +34,18 @@ export interface UpdateState {
 const HOUR = 60 * 60 * 1000
 const MIN_GAP = 60 * 1000
 
+/**
+ * STEERLOOM_UPDATE_CHECK=off in .env.local turns the check off: Steerloom
+ * then makes no request of its own beyond the boards and the AI it is
+ * connected to, and shows no update notice. On by default.
+ */
+export function updateCheckEnabled(value: string | undefined): boolean {
+  return !/^\s*(?:off|0|false|no)\s*$/i.test(value ?? '')
+}
+
 export function updateChecker({
   current,
+  enabled = true,
   releases = RELEASES_URL,
   request = (url: string) =>
     fetch(url, {
@@ -46,6 +56,8 @@ export function updateChecker({
   now = Date.now,
 }: {
   current: string
+  /** False: never asks (STEERLOOM_UPDATE_CHECK=off). */
+  enabled?: boolean
   /** The releases address; a test site on this computer in tests. */
   releases?: string
   request?: (url: string) => Promise<{ ok: boolean; json(): Promise<unknown> }>
@@ -55,17 +67,20 @@ export function updateChecker({
   let checkedAt = 0
   let running: Promise<void> | null = null
   const check = () =>
-    (running ??= (async () => {
-      checkedAt = now()
-      try {
-        const response = await request(latestAsset('latest.json', releases))
-        if (response.ok) latest = readRelease(await response.json()) ?? latest
-      } catch {
-        // Offline or blocked: try again later.
-      } finally {
-        running = null
-      }
-    })())
+    enabled
+      ? (running ??= (async () => {
+          checkedAt = now()
+          try {
+            const response = await request(latestAsset('latest.json', releases))
+            if (response.ok)
+              latest = readRelease(await response.json()) ?? latest
+          } catch {
+            // Offline or blocked: try again later.
+          } finally {
+            running = null
+          }
+        })())
+      : Promise.resolve()
   return {
     check,
     /** Checks again when asked (the window came back online), at most once a minute. */
@@ -96,13 +111,20 @@ export function updateChecker({
     },
     /**
      * The command that updates this copy: for one installed with npm, the
-     * npm update; for an earlier install, the move to the npm package.
+     * npm update to the newer release by its exact version (npm refuses it
+     * until that version is published there); for an earlier install, the
+     * move to the npm package.
      */
     async command(packaged = false): Promise<UpdateCommand> {
-      return packaged ? updateCommands() : installCommands()
+      const newer =
+        latest && compareVersions(latest.version, current) > 0
+          ? latest.version
+          : undefined
+      return packaged ? updateCommands(newer) : installCommands()
     },
     /** Checks now and every hour while the app runs. */
     start() {
+      if (!enabled) return
       void check()
       setInterval(() => void check(), HOUR).unref()
     },

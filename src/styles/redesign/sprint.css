@@ -109,7 +109,35 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Do points predict time: one range per estimate. */
+/* Do points predict time: one row per estimate, or per range of estimates
+   ("120–250 pt") on boards whose estimates are spread out. */
+/* Ranges need a wider label: label and days share a line, the track runs
+   the full width under them, as does the axis. */
+.points-time[data-ranges] .points-time__rows li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'label meta'
+    'track track';
+  row-gap: var(--space-1);
+}
+
+.points-time[data-ranges] .points-time__rows strong {
+  grid-area: label;
+}
+
+.points-time[data-ranges] .points-time__rows small {
+  grid-area: meta;
+}
+
+.points-time[data-ranges] .points-time__track {
+  grid-area: track;
+}
+
+.points-time[data-ranges] .points-time__axis {
+  margin-right: 0;
+  margin-left: 0;
+}
+
 .points-time__rows {
   display: grid;
   gap: var(--space-3);
@@ -129,6 +157,7 @@
 .points-time__rows strong {
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .points-time__rows small {

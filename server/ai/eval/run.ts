@@ -121,6 +121,28 @@ function tokens(
   return `${usage.inputTokens} in (${usage.cachedTokens} cached), ${usage.outputTokens} out`
 }
 
+const words = (text: string) => text.split(/\s+/).filter(Boolean).length
+
+/**
+ * How the answers read, beside whether they are right: cards against plain
+ * answers, their median length in words, and how many suggested what to ask
+ * next. Drafts are left out of the follow-ups: they are sent as they are.
+ */
+function styleLine(
+  results: Array<{
+    id: string
+    runs: Array<Pick<Run, 'answer' | 'card' | 'followUps'>>
+  }>,
+): string {
+  const runs = results.flatMap((result) =>
+    result.runs.map((run) => ({ ...run, id: result.id })),
+  )
+  const cards = runs.filter((run) => run.card)
+  const plain = runs.filter((run) => !run.card)
+  const notDrafts = runs.filter((run) => !/draft/.test(run.id))
+  return `${cards.length} cards, median ${median(cards.map((run) => words(run.answer)))} words · ${plain.length} plain answers, median ${median(plain.map((run) => words(run.answer)))} words · follow-ups on ${notDrafts.filter((run) => run.followUps?.length).length} of ${notDrafts.length} answers`
+}
+
 const median = (values: number[]) => {
   const sorted = [...values].sort((a, b) => a - b)
   return sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)]! : 0
@@ -207,6 +229,8 @@ interface Run {
   failures: string[]
   answer: string
   card?: AnswerCard
+  /** The questions the AI suggested asking next. */
+  followUps?: string[]
   reads: Array<{ keys: string[]; detail: boolean }>
   seconds: number
   usage: AiUsage
@@ -225,6 +249,7 @@ async function ask(
   const started = Date.now()
   let answer = ''
   let card: AnswerCard | undefined
+  let followUps: string[] = []
   let error: string | undefined
   try {
     const result = await runAgent({
@@ -253,6 +278,7 @@ async function ask(
     )
     answer = finished.message
     card = finished.card
+    followUps = finished.followUps ?? []
   } catch (caught) {
     error = caught instanceof Error ? caught.message : String(caught)
   }
@@ -277,6 +303,7 @@ async function ask(
     failures,
     answer,
     ...(card ? { card } : {}),
+    ...(followUps.length ? { followUps } : {}),
     reads: board.reads,
     seconds,
     usage: client.usage(),
@@ -307,7 +334,8 @@ async function regrade(path: string, grader: AiClient | null) {
       reads?: Array<{ keys: string[] }>
       runs?: Array<{
         answer: string
-        card?: unknown
+        card?: AnswerCard
+        followUps?: string[]
         seconds?: number
         reads: Array<{ keys: string[] }>
       }>
@@ -355,6 +383,14 @@ async function regrade(path: string, grader: AiClient | null) {
   }
   console.log(
     `\n${passed} of ${total} runs passed (${grader ? 're-graded by word checks and a model' : 'word checks only, re-scored'})`,
+  )
+  console.log(
+    styleLine(
+      saved.results.map((result) => ({
+        id: result.id,
+        runs: result.runs ?? [],
+      })),
+    ),
   )
   if (flag('record') && grader) {
     if (!existsSync(HISTORY)) writeFileSync(HISTORY, `${HISTORY_COLUMNS}\n`)
@@ -447,6 +483,7 @@ async function main() {
   console.log(
     `${total.requests} model calls · ${tokens(total)} · median ${seconds}s an answer`,
   )
+  console.log(styleLine(results))
 
   const out = expand(option('out') ?? '.eval')
   mkdirSync(out, { recursive: true })

@@ -7,8 +7,15 @@
  * when a change is worth installing, and say what is new in plain words.
  */
 export const RELEASE = {
-  version: '2026.12.4.2',
+  version: '2026.12.4.3',
   notes: [
+    'Steerloom AI answers in fewer words: a card only for decisions, two or three sentences for the rest, and two suggested next questions as buttons under each answer',
+    'Steerloom AI says what it is looking at while it works, on every board: the item, the sprint, or that it is following up',
+    'Questions about the screen, such as why a card says what it says, are answered from the briefing without reading the board',
+    'Sprint tab: “Do your points predict time?” shows ranges of estimates when they are spread out, instead of no rows',
+    'Install page: one guide for Mac and Windows, with a walkthrough that copies, pastes and ends on the sample briefing',
+    'Updating: the command names the exact version, with install scripts off. STEERLOOM_UPDATE_CHECK=off in .env.local stops the hourly version check',
+    'The open demo’s recorded Steerloom AI answers are new, for both teams',
     'Steerloom AI knows how far to trust the Sprint tab’s forecast: how close it came at this point of the last sprints. It quotes it when an answer rests on the forecast',
     'The open demo’s Scrum team: its recorded Steerloom AI answers are new',
     'Sprint tab: laid out as the flow briefing. The sprint first, its code in a row of its own, what needs a decision, then the next planning',

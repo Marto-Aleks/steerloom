@@ -39,6 +39,7 @@ import {
 } from '../../lib/ai/jira-evidence'
 import type { AiReportContext } from '../../lib/ai/report-context'
 import { formatAiResponse } from '../../lib/ai/response-format'
+import { withoutFollowUpLine } from '../../lib/ai/follow-ups'
 import { RichText } from './AiRichText'
 import { AgentActivity } from './AgentActivity'
 import { AnswerCard } from './AnswerCard'
@@ -263,6 +264,9 @@ export function AiChatPanel({
   }, [open])
 
   const configured = Boolean(replay) || configuration?.configured === true
+  /** The latest answer, when nothing was asked after it: its follow-ups show. */
+  const lastAnswer =
+    messages.at(-1)?.role === 'assistant' ? messages.at(-1) : undefined
 
   // Move focus into the panel on open (the composer once AI is configured,
   // otherwise the panel itself so Escape still works) and back on close.
@@ -356,6 +360,7 @@ export function AiChatPanel({
           role: 'assistant',
           content: answer.message,
           ...(answer.card ? { card: answer.card } : {}),
+          ...(answer.followUps?.length ? { followUps: answer.followUps } : {}),
           ...(answer.checkedJiraKeys.length
             ? { checkedJiraKeys: answer.checkedJiraKeys }
             : {}),
@@ -750,9 +755,7 @@ export function AiChatPanel({
                   key={`${message.role}-${index}-${message.content.slice(0, 24)}`}
                 >
                   <p className="ai-chat__message-role">
-                    {message.role === 'user'
-                      ? 'You'
-                      : `Steerloom AI${message.skill ? ` · ${message.skill.name}` : ''}`}
+                    {message.role === 'user' ? 'You' : 'Steerloom AI'}
                   </p>
                   {message.role === 'assistant' && (
                     <button
@@ -803,6 +806,28 @@ export function AiChatPanel({
                     )}
                 </article>
               ))}
+
+              {!replay &&
+                !sending &&
+                !pendingConfirmation &&
+                Boolean(lastAnswer?.followUps?.length) && (
+                  <ul className="ai-chat__starters" aria-label="Ask next">
+                    {lastAnswer?.followUps?.map((question) => (
+                      <li key={question}>
+                        <button
+                          type="button"
+                          className="ai-chat__starter"
+                          onClick={() => {
+                            labelled.current = null
+                            void ask(question)
+                          }}
+                        >
+                          {question}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
 
               {replay && messages.length > 0 && !sending && (
                 <ul className="ai-chat__starters" aria-label="More questions">
@@ -858,7 +883,8 @@ export function AiChatPanel({
                   ) : (
                     <>
                       <p className="ai-chat__message-role">
-                        Proposed skill: {pendingConfirmation.skill.name}
+                        To answer, Steerloom AI would like to read{' '}
+                        {providerLabel}, read-only
                       </p>
                       {pendingConfirmation.lookup && (
                         <p>
@@ -903,7 +929,7 @@ export function AiChatPanel({
                   />
                   {streamed.trim() && (
                     <StreamingAnswer
-                      text={streamed}
+                      text={withoutFollowUpLine(streamed)}
                       plain={(text) => (
                         <AiMessageContent
                           message={{ role: 'assistant', content: text }}

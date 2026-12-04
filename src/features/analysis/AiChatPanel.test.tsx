@@ -377,6 +377,43 @@ describe('Steerloom AI contextual drafts', () => {
     ).toBeInTheDocument()
   })
 
+  it('offers the two questions the AI suggests next, and asks one on a click', async () => {
+    aiMocks.sendAiChat
+      .mockResolvedValueOnce({
+        message: 'FICT-12 is **blocked by FICT-99**.',
+        followUps: ['Draft a note to Lea about FICT-12', 'What if we drop it?'],
+        checkedJiraKeys: [],
+        unavailableJiraKeys: [],
+        omittedJiraKeys: 0,
+      })
+      .mockResolvedValueOnce({
+        message: 'Lea, can you give us a date for FICT-99?',
+        checkedJiraKeys: [],
+        unavailableJiraKeys: [],
+        omittedJiraKeys: 0,
+      })
+    render(
+      <AiChatPanel
+        context={context}
+        draftRequest={{ id: 1, prompt: 'Why is FICT-12 late?', autoSend: true }}
+      />,
+    )
+    const next = await screen.findByRole('list', { name: 'Ask next' })
+    expect(next).toHaveTextContent('What if we drop it?')
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Draft a note to Lea about FICT-12' }),
+    )
+    expect(
+      await screen.findByText(/can you give us a date/),
+    ).toBeInTheDocument()
+    const sent = aiMocks.sendAiChat.mock.calls[1]![1] as Array<{
+      content: string
+    }>
+    expect(sent.at(-1)!.content).toBe('Draft a note to Lea about FICT-12')
+    // The new answer suggested nothing: the old buttons are gone.
+    expect(screen.queryByRole('list', { name: 'Ask next' })).toBeNull()
+  })
+
   it('draws a card answer: verdict and next step first, reasoning on demand', async () => {
     aiMocks.sendAiChat.mockResolvedValueOnce({
       message: 'Rework that went quiet.',

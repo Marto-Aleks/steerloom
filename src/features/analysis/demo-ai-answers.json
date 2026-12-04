@@ -1,35 +1,35 @@
 {
   "model": "claude-sonnet-5-5",
-  "recordedAt": "2026-11-28T16:32:52.044Z",
-  "boardNow": "2026-11-28T16:31:02.280Z",
-  "fingerprint": "c65510b0",
+  "recordedAt": "2026-12-04T12:16:22.767Z",
+  "boardNow": "2026-12-04T12:14:32.822Z",
+  "fingerprint": "5ce7c9b9",
   "answers": [
     {
       "label": "What should we raise today?",
       "question": "What should the team raise today?",
       "starter": true,
-      "message": "Raise **DEMO-35 waiting on the accounts team's ACC-118** first. The team can't clear it alone, and three other old items wait on a person or a small action.\nLikely · Jira + GitHub: Jira and GitHub agree.\n- DEMO-35: Blocked by ACC-118, which is still in progress at the accounts team. Ask Priya for a date, or whether to split.\n- DEMO-36: No owner. Sam paused it 12 days ago for the checkout incident. Ask Sam whether to resume it or return it to the backlog.\n- DEMO-34: Large pull request open 5 days with no review yet. Ask Tom who can take a first look today.\n- DEMO-33, DEMO-31, DEMO-30: Code is approved or merged, but the cards still say In progress. Ask Ana whether the failing checkout test on DEMO-33 is flaky.\nNext step: Ask Priya what date the accounts team gave for ACC-118, and whether the finished form part of DEMO-35 can ship without the saved-address API. Check: DEMO-35 has a dated ACC-118 answer or a split, and DEMO-34 has its first review by the next refresh.\nIs DEMO-36 still wanted this week, and if so, who takes it over from Sam?\n\nWhy:\n- DEMO-35: Priya wrote 3 days ago that the form part is done and the saved-address API (ACC-118) is not live. The link says DEMO-35 is blocked by ACC-118. (Jira)\n- DEMO-36: The item has no assignee. Sam's comment 12 days ago said 'Back on it next week', and the branch has been quiet for 12 days. (Jira)\n- DEMO-34: The pull request (acme/shop#202) is 920 lines across 23 files. It has been ready for 5 days with no review recorded and passing checks. Tom said it was bigger than planned. (GitHub)\n- DEMO-33, DEMO-31, DEMO-30: DEMO-33 is approved but its build is failing, and Jonas asked 1 day ago whether the checkout test is flaky. The pull requests on DEMO-31 and DEMO-30 merged 4 and 2 days ago. (GitHub)\n- Ruled out: DEMO-90, DEMO-89: The Review column is not a reviewer queue. The first look on DEMO-90 came after 1 day and on DEMO-89 after 17 hours, in line with the usual 1.1 days. (GitHub)\n\nOptions:\nA. Get a date for ACC-118 from the accounts team, or ship the form part of DEMO-35 on its own and move the API part to a new item. Needs the accounts team to commit, or the team accepts a partial feature for now. Check: DEMO-35 has a dated answer or a split item by the next refresh. (recommended)\nB. Give DEMO-36 an owner or send it back to the backlog. Resuming it spreads the team thinner. Returning it drops an item that has already waited 20 days. Check: DEMO-36 has an assignee or has left In progress by the next refresh.\nC. Swarm on finishing: get a first review on DEMO-34 and fix or rerun the failing test on DEMO-33. Then move DEMO-31 and DEMO-30 on if the work is done. Reviewers pause new work for a short while to read a pull request of 920 lines. Check: DEMO-34 gets its first review and DEMO-33 gets a green build within 2 days. Fewer items sit past the usual limit. (recommended)\nRecommended because A is the only cause the team can't clear alone and needs the longest lead time. C finishes work that is already close to done.",
+      "message": "Raise **DEMO-35's wait on the accounts team's ACC-118** first. The other late items the team can clear itself.\nLikely · Jira + GitHub: Jira and GitHub agree.\n- DEMO-35: Blocked by ACC-118, which is still in progress with the accounts team. Ask Priya for a date or a way to ship the form part.\n- DEMO-36: Unassigned and paused 12 days ago for the checkout incident. Ask Sam whether it is still coming back, or who takes it.\n- DEMO-33, DEMO-34: DEMO-33 is approved but the e2e check fails. DEMO-34 is a 920-line change with no first review. Ask Ana and Tom.\n- DEMO-31, DEMO-30: Code merged 4 and 2 days ago, yet both cards sit in In progress. Ask Tom and Ana whether they are done.\nNext step: Ask Priya to get a go-live date for ACC-118 from the accounts team, and to say if the form part of DEMO-35 can ship without it. Check: ACC-118 has a date, DEMO-33 is merged, and DEMO-36 has an owner by the next refresh.\nIs the checkout incident that paused DEMO-36 over?\n\nWhy:\n- DEMO-35: Priya wrote 3 days ago that the form is done and the card waits on the saved-address API ACC-118, which is not live; the link says it is blocked by ACC-118. (Jira)\n- DEMO-33: Jonas approved it 1 day ago and noted the e2e checkout test fails on CI but passes locally, so a flaky test may be the only thing between it and the merge. (Jira)\n- DEMO-34: Its pull request acme/shop#202 changes 920 lines in 23 files and has been ready for 5 days with no first review recorded. Tom wrote it is bigger than planned. (GitHub)\n- Ruled out: DEMO-90, DEMO-89: Reviewers are not slow in general: the other two pull requests in review got a first look within 1 day, close to the typical 1.1 days. (GitHub)\n\nOptions:\nA. Push ACC-118 with the accounts team and ask Priya whether DEMO-35 can ship the form part without it Needs the accounts team's time, and a partial release may not be useful Check: ACC-118 has a date, or DEMO-35 is split, by the next refresh (recommended)\nB. Finish what is nearly done: settle the flaky e2e test on DEMO-33 and get a first look on DEMO-34, splitting it if reviewers cannot take 23 files Reviewer time goes to these before new work starts Check: DEMO-33 is merged and DEMO-34 has a first review within 2 days (recommended)\nC. Give DEMO-36 an owner and a date, or move it back to the backlog Dropping it from In progress hides nothing but stops pretending it is moving Check: DEMO-36 has an assignee, or has left In progress, within 2 days\nRecommended because A needs another team and so the most lead time, while B moves two of the oldest items to done at little cost.",
       "card": {
-        "verdict": "Raise **DEMO-35 waiting on the accounts team's ACC-118** first. The team can't clear it alone, and three other old items wait on a person or a small action.",
+        "verdict": "Raise **DEMO-35's wait on the accounts team's ACC-118** first. The other late items the team can clear itself.",
         "confidence": "likely",
         "basis": "Jira and GitHub agree",
         "sources": ["Jira", "GitHub"],
         "list": [
           {
             "keys": ["DEMO-35"],
-            "text": "Blocked by ACC-118, which is still in progress at the accounts team. Ask Priya for a date, or whether to split."
+            "text": "Blocked by ACC-118, which is still in progress with the accounts team. Ask Priya for a date or a way to ship the form part."
           },
           {
             "keys": ["DEMO-36"],
-            "text": "No owner. Sam paused it 12 days ago for the checkout incident. Ask Sam whether to resume it or return it to the backlog."
+            "text": "Unassigned and paused 12 days ago for the checkout incident. Ask Sam whether it is still coming back, or who takes it."
           },
           {
-            "keys": ["DEMO-34"],
-            "text": "Large pull request open 5 days with no review yet. Ask Tom who can take a first look today."
+            "keys": ["DEMO-33", "DEMO-34"],
+            "text": "DEMO-33 is approved but the e2e check fails. DEMO-34 is a 920-line change with no first review. Ask Ana and Tom."
           },
           {
-            "keys": ["DEMO-33", "DEMO-31", "DEMO-30"],
-            "text": "Code is approved or merged, but the cards still say In progress. Ask Ana whether the failing checkout test on DEMO-33 is flaky."
+            "keys": ["DEMO-31", "DEMO-30"],
+            "text": "Code merged 4 and 2 days ago, yet both cards sit in In progress. Ask Tom and Ana whether they are done."
           }
         ],
         "reasons": [
@@ -37,59 +37,53 @@
             "kind": "supports",
             "source": "Jira",
             "keys": ["DEMO-35"],
-            "fact": "Priya wrote 3 days ago that the form part is done and the saved-address API (ACC-118) is not live. The link says DEMO-35 is blocked by ACC-118."
+            "fact": "Priya wrote 3 days ago that the form is done and the card waits on the saved-address API ACC-118, which is not live; the link says it is blocked by ACC-118."
           },
           {
             "kind": "supports",
             "source": "Jira",
-            "keys": ["DEMO-36"],
-            "fact": "The item has no assignee. Sam's comment 12 days ago said 'Back on it next week', and the branch has been quiet for 12 days."
+            "keys": ["DEMO-33"],
+            "fact": "Jonas approved it 1 day ago and noted the e2e checkout test fails on CI but passes locally, so a flaky test may be the only thing between it and the merge."
           },
           {
             "kind": "supports",
             "source": "GitHub",
             "keys": ["DEMO-34"],
-            "fact": "The pull request (acme/shop#202) is 920 lines across 23 files. It has been ready for 5 days with no review recorded and passing checks. Tom said it was bigger than planned."
-          },
-          {
-            "kind": "supports",
-            "source": "GitHub",
-            "keys": ["DEMO-33", "DEMO-31", "DEMO-30"],
-            "fact": "DEMO-33 is approved but its build is failing, and Jonas asked 1 day ago whether the checkout test is flaky. The pull requests on DEMO-31 and DEMO-30 merged 4 and 2 days ago."
+            "fact": "Its pull request acme/shop#202 changes 920 lines in 23 files and has been ready for 5 days with no first review recorded. Tom wrote it is bigger than planned."
           },
           {
             "kind": "rules-out",
             "source": "GitHub",
             "keys": ["DEMO-90", "DEMO-89"],
-            "fact": "The Review column is not a reviewer queue. The first look on DEMO-90 came after 1 day and on DEMO-89 after 17 hours, in line with the usual 1.1 days."
+            "fact": "Reviewers are not slow in general: the other two pull requests in review got a first look within 1 day, close to the typical 1.1 days."
           }
         ],
         "options": [
           {
-            "what": "Get a date for ACC-118 from the accounts team, or ship the form part of DEMO-35 on its own and move the API part to a new item.",
-            "tradeOff": "Needs the accounts team to commit, or the team accepts a partial feature for now.",
-            "checkpoint": "DEMO-35 has a dated answer or a split item by the next refresh.",
+            "what": "Push ACC-118 with the accounts team and ask Priya whether DEMO-35 can ship the form part without it",
+            "tradeOff": "Needs the accounts team's time, and a partial release may not be useful",
+            "checkpoint": "ACC-118 has a date, or DEMO-35 is split, by the next refresh",
             "keys": ["DEMO-35"],
             "recommended": true
           },
           {
-            "what": "Give DEMO-36 an owner or send it back to the backlog.",
-            "tradeOff": "Resuming it spreads the team thinner. Returning it drops an item that has already waited 20 days.",
-            "checkpoint": "DEMO-36 has an assignee or has left In progress by the next refresh.",
-            "keys": ["DEMO-36"]
+            "what": "Finish what is nearly done: settle the flaky e2e test on DEMO-33 and get a first look on DEMO-34, splitting it if reviewers cannot take 23 files",
+            "tradeOff": "Reviewer time goes to these before new work starts",
+            "checkpoint": "DEMO-33 is merged and DEMO-34 has a first review within 2 days",
+            "keys": ["DEMO-33", "DEMO-34"],
+            "recommended": true
           },
           {
-            "what": "Swarm on finishing: get a first review on DEMO-34 and fix or rerun the failing test on DEMO-33. Then move DEMO-31 and DEMO-30 on if the work is done.",
-            "tradeOff": "Reviewers pause new work for a short while to read a pull request of 920 lines.",
-            "checkpoint": "DEMO-34 gets its first review and DEMO-33 gets a green build within 2 days. Fewer items sit past the usual limit.",
-            "keys": ["DEMO-34", "DEMO-33", "DEMO-31", "DEMO-30"],
-            "recommended": true
+            "what": "Give DEMO-36 an owner and a date, or move it back to the backlog",
+            "tradeOff": "Dropping it from In progress hides nothing but stops pretending it is moving",
+            "checkpoint": "DEMO-36 has an assignee, or has left In progress, within 2 days",
+            "keys": ["DEMO-36"]
           }
         ],
-        "why": "A is the only cause the team can't clear alone and needs the longest lead time. C finishes work that is already close to done.",
-        "next": "Ask Priya what date the accounts team gave for ACC-118, and whether the finished form part of DEMO-35 can ship without the saved-address API.",
-        "checkpoint": "DEMO-35 has a dated ACC-118 answer or a split, and DEMO-34 has its first review by the next refresh.",
-        "question": "Is DEMO-36 still wanted this week, and if so, who takes it over from Sam?"
+        "why": "A needs another team and so the most lead time, while B moves two of the oldest items to done at little cost.",
+        "next": "Ask Priya to get a go-live date for ACC-118 from the accounts team, and to say if the form part of DEMO-35 can ship without it.",
+        "checkpoint": "ACC-118 has a date, DEMO-33 is merged, and DEMO-36 has an owner by the next refresh.",
+        "question": "Is the checkout incident that paused DEMO-36 over?"
       },
       "checkedJiraKeys": [
         "DEMO-36",
@@ -109,23 +103,23 @@
       "trail": [
         {
           "step": "plan",
-          "label": "Planning",
-          "at": 1
+          "label": "Reading your board",
+          "at": 4
         },
         {
           "step": "jira",
           "label": "Read DEMO-36, DEMO-35, DEMO-34, DEMO-33 and 1 more in detail: description, comments, history and links",
-          "at": 2609
+          "at": 2165
         },
         {
           "step": "jira",
           "label": "Read DEMO-31, DEMO-30, DEMO-90, DEMO-89 in detail: description, comments, history and links",
-          "at": 2609
+          "at": 2165
         },
         {
           "step": "plan",
-          "label": "Thinking",
-          "at": 2609
+          "label": "Weighing 9 items",
+          "at": 2165
         }
       ]
     },
@@ -133,24 +127,24 @@
       "label": "Where do the board and the code disagree?",
       "question": "DEMO-33, DEMO-31, DEMO-30: the board and the code disagree about where these items are. What does each mean, and what should happen next?",
       "starter": true,
-      "message": "**DEMO-33 is waiting on a red build, while DEMO-31 and DEMO-30 look finished in code but the cards were never moved on.**\nLikely · Jira + GitHub: Jira and GitHub agree.\n- DEMO-33: Approved 1 day ago but the build fails. Ask Ana whether the e2e checkout failure is flaky and who re-runs or fixes it.\n- DEMO-31: Merged 4 days ago, card still In progress. Ask Tom whether anything remains, such as testing, or whether it can move on.\n- DEMO-30: Merged 2 days ago, card still In progress. Ask Ana whether anything remains or whether the card can move on.\nNext step: Ask Ana whether the failing e2e checkout test on DEMO-33 is flaky and can be re-run, since that is the only one of the three still holding work. Check: DEMO-33's pull request acme/shop#203 merged and the card moved; DEMO-31 and DEMO-30 out of In progress by the next refresh.\nDoes anything, such as testing or release, still happen after the merge for DEMO-31 and DEMO-30?\n\nWhy:\n- DEMO-33: Jonas commented 1 day ago: approved, but the e2e checkout test fails on CI and passes locally, so possibly flaky. (Jira)\n- DEMO-33: acme/shop#203 is approved, 140 lines, with failing checks. The build is the only visible thing between it and the merge. (GitHub)\n- DEMO-31, DEMO-30: acme/shop#204 merged 4 days ago and acme/shop#205 merged 2 days ago, yet both cards are still In progress. (GitHub)\n- DEMO-31, DEMO-30: Both cards moved to In progress only 5 and 2 days ago. Their pull requests were ready 8 and 7 days ago, so the board lagged the work. (Jira)\n- Ruled out: DEMO-33: Not a slow review: the first look came after 3 days and approval followed, with no changes requested. (GitHub)\n\nOptions:\nA. Clear the red build on DEMO-33: re-run the e2e test or have it fixed, then merge and move the card. If the test is flaky, re-running hides it. A fix may take longer. Check: acme/shop#203 shows passing checks and is merged within a couple of days. (recommended)\nB. Ask Tom and Ana whether DEMO-31 and DEMO-30 need any further work. If not, move them on; if so, say what is left. A short conversation. If testing happens after the merge, the card is accurate and the board just needs a Testing step. Check: Both cards leave In progress, or a named remaining task is added, by the next refresh. (recommended)\nC. Agree that a card moves to Review when its pull request opens and moves on at merge. Needs a team habit. Without it, cards keep showing less time than the work really took. Check: No item is flagged as disagreeing with the code at the next refresh.\nRecommended because DEMO-33 is the only one with real work left, and the other two are quick board clean-ups that free the In progress column.",
+      "message": "**DEMO-33 is approved but held by a failing build**, while the code of DEMO-31 and DEMO-30 is already merged and only the cards lag.\nLikely · Jira + GitHub: Jira and GitHub agree.\n- DEMO-33: Approved 1 day ago, but the e2e checkout check fails on CI. Ask Ana whether it is flaky or a real failure.\n- DEMO-31: Merged 4 days ago, card still In progress. Ask Tom whether anything remains or the card can move on.\n- DEMO-30: Merged 2 days ago, card still In progress. Ask Ana whether it is finished or waiting on testing.\nNext step: Ask Tom and Ana whether DEMO-31 and DEMO-30 are finished and can leave In progress today. Then ask Ana about the red e2e check on DEMO-33. Check: DEMO-31 and DEMO-30 leave In progress, and the pull request for DEMO-33 is merged or its failing check explained.\nDoes anything still happen on DEMO-31 and DEMO-30 after the merge, such as testing?\n\nWhy:\n- DEMO-33: Jonas commented 1 day ago: approved, but the e2e checkout test fails on CI and passes locally, so it may be flaky. (Jira)\n- DEMO-33: Pull request acme/shop#203 (140 lines) was approved 1 day ago and its latest checks are failing, so the red build stands between it and the merge. (GitHub)\n- DEMO-31, DEMO-30: acme/shop#204 merged 4 days ago and acme/shop#205 merged 2 days ago, yet both cards are still In progress. (GitHub)\n- DEMO-31, DEMO-30: Both cards were moved from Backlog to In progress after their pull requests were ready (5 days ago against 8, and 2 days ago against 7), so the board trailed the work. (Jira)\n\nOptions:\nA. Ask Tom and Ana to move DEMO-31 and DEMO-30 on, or say what is left Takes a minute each; the board will then show the real age of both Check: Both cards out of In progress by the next refresh (recommended)\nB. Ask Ana to re-run the e2e check on DEMO-33 and merge if it passes If it fails again, a real defect or a flaky test needs fixing first Check: acme/shop#203 merged, or the cause of the failure named, within 1 to 2 days (recommended)\nC. Agree that a card moves when its pull request is ready or merged A small team habit to keep up Check: No card disagrees with its code in the next report\nRecommended because Both are quick conversations that clear three of the 9 active items and show what the team really has in progress.",
       "card": {
-        "verdict": "**DEMO-33 is waiting on a red build, while DEMO-31 and DEMO-30 look finished in code but the cards were never moved on.**",
+        "verdict": "**DEMO-33 is approved but held by a failing build**, while the code of DEMO-31 and DEMO-30 is already merged and only the cards lag.",
         "confidence": "likely",
         "basis": "Jira and GitHub agree",
         "sources": ["Jira", "GitHub"],
         "list": [
           {
             "keys": ["DEMO-33"],
-            "text": "Approved 1 day ago but the build fails. Ask Ana whether the e2e checkout failure is flaky and who re-runs or fixes it."
+            "text": "Approved 1 day ago, but the e2e checkout check fails on CI. Ask Ana whether it is flaky or a real failure."
           },
           {
             "keys": ["DEMO-31"],
-            "text": "Merged 4 days ago, card still In progress. Ask Tom whether anything remains, such as testing, or whether it can move on."
+            "text": "Merged 4 days ago, card still In progress. Ask Tom whether anything remains or the card can move on."
           },
           {
             "keys": ["DEMO-30"],
-            "text": "Merged 2 days ago, card still In progress. Ask Ana whether anything remains or whether the card can move on."
+            "text": "Merged 2 days ago, card still In progress. Ask Ana whether it is finished or waiting on testing."
           }
         ],
         "reasons": [
@@ -158,13 +152,13 @@
             "kind": "supports",
             "source": "Jira",
             "keys": ["DEMO-33"],
-            "fact": "Jonas commented 1 day ago: approved, but the e2e checkout test fails on CI and passes locally, so possibly flaky."
+            "fact": "Jonas commented 1 day ago: approved, but the e2e checkout test fails on CI and passes locally, so it may be flaky."
           },
           {
             "kind": "supports",
             "source": "GitHub",
             "keys": ["DEMO-33"],
-            "fact": "acme/shop#203 is approved, 140 lines, with failing checks. The build is the only visible thing between it and the merge."
+            "fact": "Pull request acme/shop#203 (140 lines) was approved 1 day ago and its latest checks are failing, so the red build stands between it and the merge."
           },
           {
             "kind": "supports",
@@ -176,41 +170,35 @@
             "kind": "supports",
             "source": "Jira",
             "keys": ["DEMO-31", "DEMO-30"],
-            "fact": "Both cards moved to In progress only 5 and 2 days ago. Their pull requests were ready 8 and 7 days ago, so the board lagged the work."
-          },
-          {
-            "kind": "rules-out",
-            "source": "GitHub",
-            "keys": ["DEMO-33"],
-            "fact": "Not a slow review: the first look came after 3 days and approval followed, with no changes requested."
+            "fact": "Both cards were moved from Backlog to In progress after their pull requests were ready (5 days ago against 8, and 2 days ago against 7), so the board trailed the work."
           }
         ],
         "options": [
           {
-            "what": "Clear the red build on DEMO-33: re-run the e2e test or have it fixed, then merge and move the card.",
-            "tradeOff": "If the test is flaky, re-running hides it. A fix may take longer.",
-            "checkpoint": "acme/shop#203 shows passing checks and is merged within a couple of days.",
-            "keys": ["DEMO-33"],
-            "recommended": true
-          },
-          {
-            "what": "Ask Tom and Ana whether DEMO-31 and DEMO-30 need any further work. If not, move them on; if so, say what is left.",
-            "tradeOff": "A short conversation. If testing happens after the merge, the card is accurate and the board just needs a Testing step.",
-            "checkpoint": "Both cards leave In progress, or a named remaining task is added, by the next refresh.",
+            "what": "Ask Tom and Ana to move DEMO-31 and DEMO-30 on, or say what is left",
+            "tradeOff": "Takes a minute each; the board will then show the real age of both",
+            "checkpoint": "Both cards out of In progress by the next refresh",
             "keys": ["DEMO-31", "DEMO-30"],
             "recommended": true
           },
           {
-            "what": "Agree that a card moves to Review when its pull request opens and moves on at merge.",
-            "tradeOff": "Needs a team habit. Without it, cards keep showing less time than the work really took.",
-            "checkpoint": "No item is flagged as disagreeing with the code at the next refresh.",
+            "what": "Ask Ana to re-run the e2e check on DEMO-33 and merge if it passes",
+            "tradeOff": "If it fails again, a real defect or a flaky test needs fixing first",
+            "checkpoint": "acme/shop#203 merged, or the cause of the failure named, within 1 to 2 days",
+            "keys": ["DEMO-33"],
+            "recommended": true
+          },
+          {
+            "what": "Agree that a card moves when its pull request is ready or merged",
+            "tradeOff": "A small team habit to keep up",
+            "checkpoint": "No card disagrees with its code in the next report",
             "keys": ["DEMO-33", "DEMO-31", "DEMO-30"]
           }
         ],
-        "why": "DEMO-33 is the only one with real work left, and the other two are quick board clean-ups that free the In progress column.",
-        "next": "Ask Ana whether the failing e2e checkout test on DEMO-33 is flaky and can be re-run, since that is the only one of the three still holding work.",
-        "checkpoint": "DEMO-33's pull request acme/shop#203 merged and the card moved; DEMO-31 and DEMO-30 out of In progress by the next refresh.",
-        "question": "Does anything, such as testing or release, still happen after the merge for DEMO-31 and DEMO-30?"
+        "why": "Both are quick conversations that clear three of the 9 active items and show what the team really has in progress.",
+        "next": "Ask Tom and Ana whether DEMO-31 and DEMO-30 are finished and can leave In progress today. Then ask Ana about the red e2e check on DEMO-33.",
+        "checkpoint": "DEMO-31 and DEMO-30 leave In progress, and the pull request for DEMO-33 is merged or its failing check explained.",
+        "question": "Does anything still happen on DEMO-31 and DEMO-30 after the merge, such as testing?"
       },
       "checkedJiraKeys": ["DEMO-33", "DEMO-31", "DEMO-30"],
       "skill": {
@@ -220,23 +208,23 @@
       "trail": [
         {
           "step": "plan",
-          "label": "Planning",
-          "at": 2
+          "label": "Looking at DEMO-33 and 2 more",
+          "at": 3
         },
         {
           "step": "jira",
           "label": "Read DEMO-33, DEMO-31, DEMO-30 in detail: description, comments, history and links",
-          "at": 1614
+          "at": 2409
         },
         {
           "step": "jira",
           "label": "Read the code trail of DEMO-33, DEMO-31, DEMO-30: branch, pull requests and review timing",
-          "at": 1614
+          "at": 2409
         },
         {
           "step": "plan",
-          "label": "Thinking",
-          "at": 1615
+          "label": "Weighing 3 items and 3 code trails",
+          "at": 2409
         }
       ]
     },
@@ -244,9 +232,9 @@
       "label": "Why is DEMO-36 taking so long?",
       "question": "Why is DEMO-36 taking so long, and what should happen next?",
       "starter": true,
-      "message": "**DEMO-36 was paused 12 days ago** when Sam moved to the checkout incident, and nobody has picked it back up. It has no assignee.\nLikely · Jira + GitHub: Jira and GitHub agree.\nNext step: Ask Sam whether DEMO-36 is still theirs to finish. If not, give it an owner today, or move it back to the backlog. Check: DEMO-36 has a named assignee and a new commit or comment by the next refresh.\nIs the checkout incident finished, so that Sam can return to DEMO-36?\n\nWhy:\n- DEMO-36: Sam commented 12 days ago: \"Pausing this to help with the checkout incident. Back on it next week.\" There is no later comment. (Jira)\n- DEMO-36: The item has no assignee. It has been in progress for 20 days and was last updated 20 days ago. (Jira)\n- DEMO-36: The branch's last commit was 12 days ago, the same day as the pause. There is no pull request. (GitHub)\n- Ruled out: DEMO-36: Not blocked by another item or team: the ticket has no links and no comment mentions a dependency. (Jira)\n\nOptions:\nA. Ask Sam whether they are resuming DEMO-36, and assign it to them if so Keeps the context, but Sam's 'next week' has already passed Check: A new commit on DEMO-36 and an assignee within 2 days (recommended)\nB. Give DEMO-36 to someone else who is free, with Sam handing over the branch Costs a handover, but it gets finished sooner if Sam is still on the incident Check: A pull request opened on DEMO-36 by the next refresh\nC. Move DEMO-36 back to the backlog until someone has time Stops the 'in progress' age growing, but the zoom fix is delayed Check: DEMO-36 leaves In progress this week and the 20-day age stops counting against the board\nRecommended because The work is only parked, so the quickest fix is to confirm with Sam and name an owner, and fall back to B if Sam is still busy.",
+      "message": "**DEMO-36 was paused 12 days ago** when Sam moved to the checkout incident, and nobody has picked it up since.\nLikely · Jira + GitHub: Jira and GitHub agree.\nNext step: Ask Sam whether the \"back next week\" plan still stands. If not, assign DEMO-36 to someone with room, or put it back in the backlog. Check: DEMO-36 has an assignee, or has left In progress, by the next refresh.\nIs the checkout incident over, so Sam is free to return to DEMO-36?\n\nWhy:\n- DEMO-36: Sam commented 12 days ago: \"Pausing this to help with the checkout incident. Back on it next week.\" Nothing has been added since. (Jira)\n- DEMO-36: The branch's last commit was 12 days ago, the same day as the pause comment. There is no pull request. (GitHub)\n- DEMO-36: It has no assignee and has not been updated for 20 days. It has been In progress since it left the backlog 20 days ago. (Jira)\n- Ruled out: DEMO-36: Not waiting on another item or a decision: it has no links, and the only comment gives the incident as the reason. (Jira)\n\nOptions:\nA. Ask Sam to confirm the pause is over and take it back, with a date Depends on Sam being free after the incident Check: A new commit or comment on DEMO-36 within a few days (recommended)\nB. Hand DEMO-36 to someone else and set an assignee The new owner has to pick up Sam's branch, which has been quiet for 12 days Check: An assignee is set and a pull request is opened soon after\nC. Move DEMO-36 back to the backlog until someone has room Work 20 days old stays unfinished, but the board stops showing it as active Check: DEMO-36 leaves In progress by the next refresh\nRecommended because Sam has the context and said they would return. Fall back to B or C if there is no answer in a day or two.",
       "card": {
-        "verdict": "**DEMO-36 was paused 12 days ago** when Sam moved to the checkout incident, and nobody has picked it back up. It has no assignee.",
+        "verdict": "**DEMO-36 was paused 12 days ago** when Sam moved to the checkout incident, and nobody has picked it up since.",
         "confidence": "likely",
         "basis": "Jira and GitHub agree",
         "sources": ["Jira", "GitHub"],
@@ -255,52 +243,52 @@
             "kind": "supports",
             "source": "Jira",
             "keys": ["DEMO-36"],
-            "fact": "Sam commented 12 days ago: \"Pausing this to help with the checkout incident. Back on it next week.\" There is no later comment."
-          },
-          {
-            "kind": "supports",
-            "source": "Jira",
-            "keys": ["DEMO-36"],
-            "fact": "The item has no assignee. It has been in progress for 20 days and was last updated 20 days ago."
+            "fact": "Sam commented 12 days ago: \"Pausing this to help with the checkout incident. Back on it next week.\" Nothing has been added since."
           },
           {
             "kind": "supports",
             "source": "GitHub",
             "keys": ["DEMO-36"],
-            "fact": "The branch's last commit was 12 days ago, the same day as the pause. There is no pull request."
+            "fact": "The branch's last commit was 12 days ago, the same day as the pause comment. There is no pull request."
+          },
+          {
+            "kind": "supports",
+            "source": "Jira",
+            "keys": ["DEMO-36"],
+            "fact": "It has no assignee and has not been updated for 20 days. It has been In progress since it left the backlog 20 days ago."
           },
           {
             "kind": "rules-out",
             "source": "Jira",
             "keys": ["DEMO-36"],
-            "fact": "Not blocked by another item or team: the ticket has no links and no comment mentions a dependency."
+            "fact": "Not waiting on another item or a decision: it has no links, and the only comment gives the incident as the reason."
           }
         ],
         "options": [
           {
-            "what": "Ask Sam whether they are resuming DEMO-36, and assign it to them if so",
-            "tradeOff": "Keeps the context, but Sam's 'next week' has already passed",
-            "checkpoint": "A new commit on DEMO-36 and an assignee within 2 days",
+            "what": "Ask Sam to confirm the pause is over and take it back, with a date",
+            "tradeOff": "Depends on Sam being free after the incident",
+            "checkpoint": "A new commit or comment on DEMO-36 within a few days",
             "keys": ["DEMO-36"],
             "recommended": true
           },
           {
-            "what": "Give DEMO-36 to someone else who is free, with Sam handing over the branch",
-            "tradeOff": "Costs a handover, but it gets finished sooner if Sam is still on the incident",
-            "checkpoint": "A pull request opened on DEMO-36 by the next refresh",
+            "what": "Hand DEMO-36 to someone else and set an assignee",
+            "tradeOff": "The new owner has to pick up Sam's branch, which has been quiet for 12 days",
+            "checkpoint": "An assignee is set and a pull request is opened soon after",
             "keys": ["DEMO-36"]
           },
           {
-            "what": "Move DEMO-36 back to the backlog until someone has time",
-            "tradeOff": "Stops the 'in progress' age growing, but the zoom fix is delayed",
-            "checkpoint": "DEMO-36 leaves In progress this week and the 20-day age stops counting against the board",
+            "what": "Move DEMO-36 back to the backlog until someone has room",
+            "tradeOff": "Work 20 days old stays unfinished, but the board stops showing it as active",
+            "checkpoint": "DEMO-36 leaves In progress by the next refresh",
             "keys": ["DEMO-36"]
           }
         ],
-        "why": "The work is only parked, so the quickest fix is to confirm with Sam and name an owner, and fall back to B if Sam is still busy.",
-        "next": "Ask Sam whether DEMO-36 is still theirs to finish. If not, give it an owner today, or move it back to the backlog.",
-        "checkpoint": "DEMO-36 has a named assignee and a new commit or comment by the next refresh.",
-        "question": "Is the checkout incident finished, so that Sam can return to DEMO-36?"
+        "why": "Sam has the context and said they would return. Fall back to B or C if there is no answer in a day or two.",
+        "next": "Ask Sam whether the \"back next week\" plan still stands. If not, assign DEMO-36 to someone with room, or put it back in the backlog.",
+        "checkpoint": "DEMO-36 has an assignee, or has left In progress, by the next refresh.",
+        "question": "Is the checkout incident over, so Sam is free to return to DEMO-36?"
       },
       "checkedJiraKeys": ["DEMO-36"],
       "skill": {
@@ -310,23 +298,23 @@
       "trail": [
         {
           "step": "plan",
-          "label": "Planning",
-          "at": 2
+          "label": "Looking at DEMO-36",
+          "at": 1
         },
         {
           "step": "jira",
           "label": "Read DEMO-36 in detail: description, comments, history and links",
-          "at": 1662
+          "at": 1562
         },
         {
           "step": "jira",
           "label": "Read the code trail of DEMO-36: branch, pull requests and review timing",
-          "at": 1662
+          "at": 1562
         },
         {
           "step": "plan",
-          "label": "Thinking",
-          "at": 1662
+          "label": "Weighing 1 item and 1 code trail",
+          "at": 1562
         }
       ]
     },
@@ -334,28 +322,28 @@
       "label": "What do we address first in the late work?",
       "question": "4 items past the usual 7 days\nOldest: DEMO-36, 20 days in progress, 2.9× the usual. 85% of finished items were done within 7 days, so these are already late.\n\nHelp me decide what to address first in the late work. Read the oldest of these items to see what each waits on: age alone is not a cause.",
       "starter": true,
-      "message": "Start with **DEMO-33**, which is approved and held back only by a red build. The four late items wait on four different things.\nLikely · Jira + GitHub: Jira and GitHub agree.\n- DEMO-35: Blocked by ACC-118, the accounts team's saved-address API, still in progress. Ask Priya and the accounts team for a go-live date.\n- DEMO-33: Approved but the checks fail on a test that passes locally. Ask Ana whether it is flaky and who can fix it.\n- DEMO-34: Large pull request ready for review 5 days ago with no first review recorded. Ask Tom who could review it now.\n- DEMO-36: Unassigned and paused for the checkout incident. Ask Sam whether it is still on their plate or needs a new owner.\nNext step: Ask Ana and Jonas whether the failing checkout end-to-end test on DEMO-33 is flaky, and whether it can be re-run or fixed today so the approved pull request can merge. Check: DEMO-33 merged and out of In progress; DEMO-34 has a first review; DEMO-35 has a date for ACC-118.\nIs the failing end-to-end test on DEMO-33 known to be flaky?\n\nWhy:\n- DEMO-35: Priya wrote 3 days ago that the form part is done and the item waits on ACC-118; the link says DEMO-35 is blocked by ACC-118, which is still in progress. (Jira)\n- DEMO-33: The pull request was approved 1 day ago and its checks are failing; Jonas noted the end-to-end checkout test passes locally. (GitHub)\n- DEMO-34: Pull request acc/shop#202 changes 920 lines in 23 files and has been ready 5 days with no review recorded; a typical first look takes about 1 day. (GitHub)\n- DEMO-36: Sam commented 12 days ago that they paused it to help with the checkout incident; no assignee is set and the branch has been quiet for 12 days. (Jira)\n- Ruled out: DEMO-33: Not waiting for reviewers: the first review came after 3 days and approval followed, so only the build stands in the way. (GitHub)\n\nOptions:\nA. Push the two items closest to done: fix or re-run the failing test on DEMO-33 and find a reviewer for DEMO-34. Needs reviewer time now, and DEMO-34 is large to review. Check: DEMO-33 merged and DEMO-34 reviewed by the next refresh. (recommended)\nB. Give DEMO-35 an escalation date with the accounts team, or ship the finished form part without the saved-address API. Splitting means the feature is incomplete until ACC-118 is live. Check: ACC-118 has a go-live date, or DEMO-35 is split, by the next refresh. (recommended)\nC. Give DEMO-36 an owner, or send it back to the backlog until the incident is over. Either someone takes on more work or the item stops counting as active. Check: DEMO-36 has an assignee or has left In progress by the next refresh.\nRecommended because A finishes two items with little effort, and B gives the one external dependency a date.",
+      "message": "Start with **DEMO-33**: it is approved and only a red build stands in the way. After that comes the review wait on DEMO-34, then the blocker on DEMO-35.\nLikely · Jira + GitHub: Jira and GitHub agree.\n- DEMO-35: Blocked by ACC-118 from the accounts team, still in progress. Ask Priya who there owns it and when it goes live.\n- DEMO-33: Approved, but the e2e checkout test fails on CI. Ask Ana whether it is flaky and who can fix it.\n- DEMO-34: 920-line pull request open for 5 days with no review yet. Ask Tom whether a reviewer is lined up or it can be split.\n- DEMO-36: Unassigned, paused for the checkout incident. Ask Sam whether it is picked up now or goes back to the backlog.\nNext step: Ask Ana whether the failing e2e checkout test on acme/shop#203 is flaky and can be rerun or fixed today, so DEMO-33 merges. Check: DEMO-33 merged and out of In progress, and DEMO-34 has a first review, by the next refresh.\nIs anyone free to review DEMO-34 this week?\n\nWhy:\n- DEMO-35: Priya wrote 3 days ago that the form part is done and the saved-address API (ACC-118) is not live. DEMO-35 is blocked by ACC-118, which is still in progress. (Jira)\n- DEMO-33: The pull request acme/shop#203 was approved 1 day ago and its checks are failing. Jonas's comment says the e2e checkout test passes locally and fails on CI. (GitHub)\n- DEMO-34: acme/shop#202 has been ready for review for 5 days with no review and no activity since. It changes 920 lines in 23 files, and Tom's comment says it is bigger than planned. (GitHub)\n- DEMO-36: Sam commented 12 days ago that the item was paused for the checkout incident. The branch has had no commit for 12 days and nobody is assigned. (Jira)\n- Ruled out: Not a slow-review habit: finished items usually get a first look in about 1.1 days. Only DEMO-34 is waiting longer. (Board)\n\nOptions:\nA. Finish what is closest: get the DEMO-33 build green and merged, then find a reviewer for DEMO-34. Needs a fix for the failing test, plus a reviewer for 920 lines. Check: DEMO-33 merged and DEMO-34 reviewed within 2 days. (recommended)\nB. Give the ACC-118 blocker an owner and a date. If there is no date this week, ship DEMO-35 without the saved-address part or park it. Depends on the accounts team, and a partial release delivers less. Check: An ACC-118 go-live date on DEMO-35 by the next refresh. (recommended)\nC. Decide on DEMO-36: assign it or return it to the backlog. Returning it drops the work but cuts work in progress, which grew from 4 to 9 items. Check: DEMO-36 has an assignee or has left In progress.\nRecommended because A turns two late items into finished work soon, and B gets the one cross-team wait a date.",
       "card": {
-        "verdict": "Start with **DEMO-33**, which is approved and held back only by a red build. The four late items wait on four different things.",
+        "verdict": "Start with **DEMO-33**: it is approved and only a red build stands in the way. After that comes the review wait on DEMO-34, then the blocker on DEMO-35.",
         "confidence": "likely",
         "basis": "Jira and GitHub agree",
         "sources": ["Jira", "GitHub"],
         "list": [
           {
             "keys": ["DEMO-35"],
-            "text": "Blocked by ACC-118, the accounts team's saved-address API, still in progress. Ask Priya and the accounts team for a go-live date."
+            "text": "Blocked by ACC-118 from the accounts team, still in progress. Ask Priya who there owns it and when it goes live."
           },
           {
             "keys": ["DEMO-33"],
-            "text": "Approved but the checks fail on a test that passes locally. Ask Ana whether it is flaky and who can fix it."
+            "text": "Approved, but the e2e checkout test fails on CI. Ask Ana whether it is flaky and who can fix it."
           },
           {
             "keys": ["DEMO-34"],
-            "text": "Large pull request ready for review 5 days ago with no first review recorded. Ask Tom who could review it now."
+            "text": "920-line pull request open for 5 days with no review yet. Ask Tom whether a reviewer is lined up or it can be split."
           },
           {
             "keys": ["DEMO-36"],
-            "text": "Unassigned and paused for the checkout incident. Ask Sam whether it is still on their plate or needs a new owner."
+            "text": "Unassigned, paused for the checkout incident. Ask Sam whether it is picked up now or goes back to the backlog."
           }
         ],
         "reasons": [
@@ -363,59 +351,59 @@
             "kind": "supports",
             "source": "Jira",
             "keys": ["DEMO-35"],
-            "fact": "Priya wrote 3 days ago that the form part is done and the item waits on ACC-118; the link says DEMO-35 is blocked by ACC-118, which is still in progress."
+            "fact": "Priya wrote 3 days ago that the form part is done and the saved-address API (ACC-118) is not live. DEMO-35 is blocked by ACC-118, which is still in progress."
           },
           {
             "kind": "supports",
             "source": "GitHub",
             "keys": ["DEMO-33"],
-            "fact": "The pull request was approved 1 day ago and its checks are failing; Jonas noted the end-to-end checkout test passes locally."
+            "fact": "The pull request acme/shop#203 was approved 1 day ago and its checks are failing. Jonas's comment says the e2e checkout test passes locally and fails on CI."
           },
           {
             "kind": "supports",
             "source": "GitHub",
             "keys": ["DEMO-34"],
-            "fact": "Pull request acc/shop#202 changes 920 lines in 23 files and has been ready 5 days with no review recorded; a typical first look takes about 1 day."
+            "fact": "acme/shop#202 has been ready for review for 5 days with no review and no activity since. It changes 920 lines in 23 files, and Tom's comment says it is bigger than planned."
           },
           {
             "kind": "supports",
             "source": "Jira",
             "keys": ["DEMO-36"],
-            "fact": "Sam commented 12 days ago that they paused it to help with the checkout incident; no assignee is set and the branch has been quiet for 12 days."
+            "fact": "Sam commented 12 days ago that the item was paused for the checkout incident. The branch has had no commit for 12 days and nobody is assigned."
           },
           {
             "kind": "rules-out",
-            "source": "GitHub",
-            "keys": ["DEMO-33"],
-            "fact": "Not waiting for reviewers: the first review came after 3 days and approval followed, so only the build stands in the way."
+            "source": "Board",
+            "keys": [],
+            "fact": "Not a slow-review habit: finished items usually get a first look in about 1.1 days. Only DEMO-34 is waiting longer."
           }
         ],
         "options": [
           {
-            "what": "Push the two items closest to done: fix or re-run the failing test on DEMO-33 and find a reviewer for DEMO-34.",
-            "tradeOff": "Needs reviewer time now, and DEMO-34 is large to review.",
-            "checkpoint": "DEMO-33 merged and DEMO-34 reviewed by the next refresh.",
+            "what": "Finish what is closest: get the DEMO-33 build green and merged, then find a reviewer for DEMO-34.",
+            "tradeOff": "Needs a fix for the failing test, plus a reviewer for 920 lines.",
+            "checkpoint": "DEMO-33 merged and DEMO-34 reviewed within 2 days.",
             "keys": ["DEMO-33", "DEMO-34"],
             "recommended": true
           },
           {
-            "what": "Give DEMO-35 an escalation date with the accounts team, or ship the finished form part without the saved-address API.",
-            "tradeOff": "Splitting means the feature is incomplete until ACC-118 is live.",
-            "checkpoint": "ACC-118 has a go-live date, or DEMO-35 is split, by the next refresh.",
+            "what": "Give the ACC-118 blocker an owner and a date. If there is no date this week, ship DEMO-35 without the saved-address part or park it.",
+            "tradeOff": "Depends on the accounts team, and a partial release delivers less.",
+            "checkpoint": "An ACC-118 go-live date on DEMO-35 by the next refresh.",
             "keys": ["DEMO-35"],
             "recommended": true
           },
           {
-            "what": "Give DEMO-36 an owner, or send it back to the backlog until the incident is over.",
-            "tradeOff": "Either someone takes on more work or the item stops counting as active.",
-            "checkpoint": "DEMO-36 has an assignee or has left In progress by the next refresh.",
+            "what": "Decide on DEMO-36: assign it or return it to the backlog.",
+            "tradeOff": "Returning it drops the work but cuts work in progress, which grew from 4 to 9 items.",
+            "checkpoint": "DEMO-36 has an assignee or has left In progress.",
             "keys": ["DEMO-36"]
           }
         ],
-        "why": "A finishes two items with little effort, and B gives the one external dependency a date.",
-        "next": "Ask Ana and Jonas whether the failing checkout end-to-end test on DEMO-33 is flaky, and whether it can be re-run or fixed today so the approved pull request can merge.",
-        "checkpoint": "DEMO-33 merged and out of In progress; DEMO-34 has a first review; DEMO-35 has a date for ACC-118.",
-        "question": "Is the failing end-to-end test on DEMO-33 known to be flaky?"
+        "why": "A turns two late items into finished work soon, and B gets the one cross-team wait a date.",
+        "next": "Ask Ana whether the failing e2e checkout test on acme/shop#203 is flaky and can be rerun or fixed today, so DEMO-33 merges.",
+        "checkpoint": "DEMO-33 merged and out of In progress, and DEMO-34 has a first review, by the next refresh.",
+        "question": "Is anyone free to review DEMO-34 this week?"
       },
       "checkedJiraKeys": [
         "DEMO-36",
@@ -431,76 +419,30 @@
       "trail": [
         {
           "step": "plan",
-          "label": "Planning",
-          "at": 2
+          "label": "Looking at DEMO-36",
+          "at": 5
         },
         {
           "step": "jira",
-          "label": "Read DEMO-36, DEMO-35, DEMO-34, DEMO-33 and 1 more in detail: description, comments, history and links",
-          "at": 2086
+          "label": "Read DEMO-36, DEMO-35, DEMO-34, DEMO-33 in detail: description, comments, history and links",
+          "at": 1378
+        },
+        {
+          "step": "jira",
+          "label": "Read DEMO-32 in detail: description, comments, history and links",
+          "at": 1378
         },
         {
           "step": "plan",
-          "label": "Thinking",
-          "at": 2086
+          "label": "Weighing 5 items",
+          "at": 1379
         }
       ]
     },
     {
       "label": "Why did an item come back?",
       "question": "1 active item re-entered the flow\n1 item came back after leaving the measured stages: often rework or an unclear done policy.\n\nWhy did this work come back? Read its history and comments to tell rework from a card that was moved too early.",
-      "message": "**DEMO-32 looks like a fix that did not work**, not a card moved too early: it was reopened a day after Done because the bug still reproduced.\nLikely · Jira + GitHub: Jira and GitHub agree.\nNext step: Ask Priya whether the fix was checked against Ana's example (items added today sorting below last week's) before the card went to Done, and what the team's Done check is. Check: DEMO-32 should reach Done again, with a note on how it was verified, by the next refresh.\nDid anyone test DEMO-32 with the case Ana describes before it was moved to Done?\n\nWhy:\n- DEMO-32: Ana's comment 6 days ago says: \"Reopened: items added today still sort below last week's.\" The same symptom as the title is still there. (Jira)\n- DEMO-32: History shows In progress, then Done 7 days ago, then back to In progress 6 days ago. It spent only about a day in Done, and it never went through Review in this history. (Jira)\n- DEMO-32: No pull request is linked, and the branch had a commit within the last day. Work is going on now, so the card is not parked. (GitHub)\n- Ruled out: DEMO-32: It was not a new request. The reopening comment describes the original behaviour, not added scope. (Jira)\n\nOptions:\nA. Treat it as rework and finish the fix now, with Ana confirming against the same example before it moves to Done Needs a person to confirm, which may take a day Check: DEMO-32 reaches Done and stays there through the next refresh (recommended)\nB. Agree that a bug-fix card goes through Review or a named check before Done Adds a step and some waiting to small fixes Check: No further item re-enters the flow after Done by the next refresh\nRecommended because it is one item with a clear cause, so confirming the fix is enough before changing the process",
-      "card": {
-        "verdict": "**DEMO-32 looks like a fix that did not work**, not a card moved too early: it was reopened a day after Done because the bug still reproduced.",
-        "confidence": "likely",
-        "basis": "Jira and GitHub agree",
-        "sources": ["Jira", "GitHub"],
-        "reasons": [
-          {
-            "kind": "supports",
-            "source": "Jira",
-            "keys": ["DEMO-32"],
-            "fact": "Ana's comment 6 days ago says: \"Reopened: items added today still sort below last week's.\" The same symptom as the title is still there."
-          },
-          {
-            "kind": "supports",
-            "source": "Jira",
-            "keys": ["DEMO-32"],
-            "fact": "History shows In progress, then Done 7 days ago, then back to In progress 6 days ago. It spent only about a day in Done, and it never went through Review in this history."
-          },
-          {
-            "kind": "supports",
-            "source": "GitHub",
-            "keys": ["DEMO-32"],
-            "fact": "No pull request is linked, and the branch had a commit within the last day. Work is going on now, so the card is not parked."
-          },
-          {
-            "kind": "rules-out",
-            "source": "Jira",
-            "keys": ["DEMO-32"],
-            "fact": "It was not a new request. The reopening comment describes the original behaviour, not added scope."
-          }
-        ],
-        "options": [
-          {
-            "what": "Treat it as rework and finish the fix now, with Ana confirming against the same example before it moves to Done",
-            "tradeOff": "Needs a person to confirm, which may take a day",
-            "checkpoint": "DEMO-32 reaches Done and stays there through the next refresh",
-            "keys": ["DEMO-32"],
-            "recommended": true
-          },
-          {
-            "what": "Agree that a bug-fix card goes through Review or a named check before Done",
-            "tradeOff": "Adds a step and some waiting to small fixes",
-            "checkpoint": "No further item re-enters the flow after Done by the next refresh",
-            "keys": ["DEMO-32"]
-          }
-        ],
-        "why": "it is one item with a clear cause, so confirming the fix is enough before changing the process",
-        "next": "Ask Priya whether the fix was checked against Ana's example (items added today sorting below last week's) before the card went to Done, and what the team's Done check is.",
-        "checkpoint": "DEMO-32 should reach Done again, with a note on how it was verified, by the next refresh.",
-        "question": "Did anyone test DEMO-32 with the case Ana describes before it was moved to Done?"
-      },
+      "message": "**DEMO-32 came back as rework, not a card moved too early.** Ana reopened it 6 days ago with the comment \"items added today still sort below last week's\", so the fix did not work. The card went to Done 7 days ago after one day in progress, and it went back to In progress a day later. There is no linked pull request, but the branch had a commit today, so work is under way again. Ask Ana whether the original acceptance check covered newly added items. Ask Priya whether that case is now in the test.",
       "checkedJiraKeys": ["DEMO-32"],
       "skill": {
         "id": "flow-diagnosis",
@@ -509,53 +451,42 @@
       "trail": [
         {
           "step": "plan",
-          "label": "Planning",
+          "label": "Reading your board",
           "at": 2
         },
         {
           "step": "jira",
           "label": "Read DEMO-32 in detail: description, comments, history and links",
-          "at": 1048
-        },
-        {
-          "step": "jira",
-          "label": "Read the code trail of DEMO-32: branch, pull requests and review timing",
-          "at": 1048
+          "at": 1629
         },
         {
           "step": "plan",
-          "label": "Thinking",
-          "at": 1048
-        },
-        {
-          "step": "jira",
-          "label": "Read DEMO-32: status, owner, priority and dates",
-          "at": 2006
-        },
-        {
-          "step": "plan",
-          "label": "Thinking",
-          "at": 2007
+          "label": "Weighing 1 item",
+          "at": 1630
         }
       ]
     },
     {
       "label": "Why do pull requests wait for review?",
       "question": "Pull requests wait 1.1 days for a first review\n58% of the time inside Review passes before anyone looks at the code. DEMO-34 has waited 5 days with no review yet.\n\nPull requests wait long for a first review. Treat it as a team agreement problem, never as any reviewer’s performance. Check which items wait now and propose a review agreement with a measurable checkpoint.",
-      "message": "Only **DEMO-34 is waiting for a first review now**: its pull request has sat 5 days, and at 920 lines it is far larger than the rest.\nLikely · GitHub + Jira: GitHub and Jira agree.\n- DEMO-34: Ready for review 5 days ago, no review yet, 23 files. Ask Tom: can it be split, or reviewed in a pair?\n- DEMO-33: Approved, but the checkout end-to-end test fails on CI. Ask Ana whether the test is flaky and who can rerun or fix it.\nNext step: Ask Tom whether DEMO-34 can be split so a reviewer can start on one part now, and whether the card should move to Review. Check: DEMO-34 gets a first review within one working day, and its card shows Review instead of In progress.\nDoes the team already have a rule for who looks at a new pull request first?\n\nWhy:\n- DEMO-34: Pull request acme/shop#202 has been open and ready for 5 days with no review and no activity. Checks pass, so nothing technical holds reviewers back. (GitHub)\n- DEMO-34: The change is 920 lines across 23 files. Tom's comment 5 days ago says it grew beyond plan and touches basket, checkout and order emails. (GitHub)\n- DEMO-34: The card is still In progress, though the pull request has been ready for 5 days. Reviewers scanning the Review column will not see it. (Jira)\n- DEMO-33: The pull request waited 3 days for its first review. It was approved 1 day ago, and its latest build is failing. (GitHub)\n- Ruled out: DEMO-89, DEMO-90: Not a general review queue: the first look came after 17 hours on DEMO-89 and after 1 day on DEMO-90. (GitHub)\n\nOptions:\nA. Agree that a ready pull request gets a first look within one working day, and the card moves to Review when it is ready. Reviewers interrupt their own work, and big changes still wait unless they are split. Check: Every pull request ready from now on has a first review within one working day by the next refresh. (recommended)\nB. Split DEMO-34 into smaller pull requests, for example basket first, then checkout and order emails. Tom spends extra time on the split and the parts must still work together. Check: The first part of DEMO-34 is reviewed within one working day of being ready. (recommended)\nC. Have a reviewer and Tom go through DEMO-34 together in one sitting, as it is. Takes a block of both people's time and leaves the change large. Check: DEMO-34 has a first review by the next refresh.\nRecommended because the agreement fixes the wait for normal-sized changes, and the split fixes the one change too large to pick up",
+      "message": "Only **DEMO-34 waits for a first review now**, and it is the one large change. Agree a first look within one working day, with big changes split first.\nLikely · GitHub + Jira: GitHub and Jira agree.\n- DEMO-34: 920 lines in 23 files, ready 5 days with no review. Ask Tom whether it can be split.\n- DEMO-33: Approved 1 day ago, but the e2e check fails on CI. Ask Jonas and Ana whether it is a known flaky test.\n- DEMO-34, DEMO-33: Both cards sit in In progress while their code waits for review. Ask the team to move cards when the pull request is ready.\nNext step: Ask Tom whether DEMO-34 can be split into basket, checkout and order emails, so a reviewer can take the first part today. Check: DEMO-34 gets its first review, and DEMO-33 is merged or its failing check explained.\nCan DEMO-34 be split without breaking the rounding fix?\n\nWhy:\n- DEMO-34: Pull request acme/shop#202 changes 920 lines in 23 files and has been ready for 5 days with no review. Tom's comment says it grew past the plan. (GitHub)\n- DEMO-76: The largest finished change (796 lines) waited 2.4 days for a first look. The other finished changes were 309 lines or fewer and waited 0.5 to 1.6 days. (GitHub)\n- DEMO-33: Its first review took 3 days. Jonas approved it 1 day ago and noted the e2e checkout test fails on CI but passes locally. (Jira)\n- Ruled out: DEMO-90, DEMO-89: Not a general reviewer shortage: DEMO-89 got a first look after 17 hours and DEMO-90 after 1 day. Priya's requested changes on DEMO-90 came 2 days ago and Sam pushed the fixes today. (GitHub)\n\nOptions:\nA. Agree that every pull request gets a first look within one working day, and that a change over about 300 lines is announced when it is opened so a reviewer books time for it. Reviewers must interrupt their own work; large changes still need a booked slot. Check: Typical wait for a first review is under 1 day across the next finished items, and DEMO-34 is reviewed. (recommended)\nB. Split DEMO-34 into smaller pull requests (basket, checkout, order emails) and review each one separately. Some rework for Tom, and the parts must still work in sequence. Check: The first part of DEMO-34 gets a first review within one working day of being opened. (recommended)\nC. Move the card to Review as soon as the pull request is ready, and make the failing e2e check on DEMO-33 someone's task to confirm or fix. Needs a small habit change, but the wait shows on the board. Check: DEMO-34 and DEMO-33 show in Review, and DEMO-33's check is green or marked flaky.\nRecommended because The wait comes from large changes rather than a slow queue, so a time limit plus smaller changes fits.",
       "card": {
-        "verdict": "Only **DEMO-34 is waiting for a first review now**: its pull request has sat 5 days, and at 920 lines it is far larger than the rest.",
+        "verdict": "Only **DEMO-34 waits for a first review now**, and it is the one large change. Agree a first look within one working day, with big changes split first.",
         "confidence": "likely",
         "basis": "GitHub and Jira agree",
         "sources": ["GitHub", "Jira"],
         "list": [
           {
             "keys": ["DEMO-34"],
-            "text": "Ready for review 5 days ago, no review yet, 23 files. Ask Tom: can it be split, or reviewed in a pair?"
+            "text": "920 lines in 23 files, ready 5 days with no review. Ask Tom whether it can be split."
           },
           {
             "keys": ["DEMO-33"],
-            "text": "Approved, but the checkout end-to-end test fails on CI. Ask Ana whether the test is flaky and who can rerun or fix it."
+            "text": "Approved 1 day ago, but the e2e check fails on CI. Ask Jonas and Ana whether it is a known flaky test."
+          },
+          {
+            "keys": ["DEMO-34", "DEMO-33"],
+            "text": "Both cards sit in In progress while their code waits for review. Ask the team to move cards when the pull request is ready."
           }
         ],
         "reasons": [
@@ -563,59 +494,53 @@
             "kind": "supports",
             "source": "GitHub",
             "keys": ["DEMO-34"],
-            "fact": "Pull request acme/shop#202 has been open and ready for 5 days with no review and no activity. Checks pass, so nothing technical holds reviewers back."
+            "fact": "Pull request acme/shop#202 changes 920 lines in 23 files and has been ready for 5 days with no review. Tom's comment says it grew past the plan."
           },
           {
             "kind": "supports",
             "source": "GitHub",
-            "keys": ["DEMO-34"],
-            "fact": "The change is 920 lines across 23 files. Tom's comment 5 days ago says it grew beyond plan and touches basket, checkout and order emails."
+            "keys": ["DEMO-76"],
+            "fact": "The largest finished change (796 lines) waited 2.4 days for a first look. The other finished changes were 309 lines or fewer and waited 0.5 to 1.6 days."
           },
           {
             "kind": "supports",
             "source": "Jira",
-            "keys": ["DEMO-34"],
-            "fact": "The card is still In progress, though the pull request has been ready for 5 days. Reviewers scanning the Review column will not see it."
-          },
-          {
-            "kind": "supports",
-            "source": "GitHub",
             "keys": ["DEMO-33"],
-            "fact": "The pull request waited 3 days for its first review. It was approved 1 day ago, and its latest build is failing."
+            "fact": "Its first review took 3 days. Jonas approved it 1 day ago and noted the e2e checkout test fails on CI but passes locally."
           },
           {
             "kind": "rules-out",
             "source": "GitHub",
-            "keys": ["DEMO-89", "DEMO-90"],
-            "fact": "Not a general review queue: the first look came after 17 hours on DEMO-89 and after 1 day on DEMO-90."
+            "keys": ["DEMO-90", "DEMO-89"],
+            "fact": "Not a general reviewer shortage: DEMO-89 got a first look after 17 hours and DEMO-90 after 1 day. Priya's requested changes on DEMO-90 came 2 days ago and Sam pushed the fixes today."
           }
         ],
         "options": [
           {
-            "what": "Agree that a ready pull request gets a first look within one working day, and the card moves to Review when it is ready.",
-            "tradeOff": "Reviewers interrupt their own work, and big changes still wait unless they are split.",
-            "checkpoint": "Every pull request ready from now on has a first review within one working day by the next refresh.",
+            "what": "Agree that every pull request gets a first look within one working day, and that a change over about 300 lines is announced when it is opened so a reviewer books time for it.",
+            "tradeOff": "Reviewers must interrupt their own work; large changes still need a booked slot.",
+            "checkpoint": "Typical wait for a first review is under 1 day across the next finished items, and DEMO-34 is reviewed.",
             "keys": ["DEMO-34", "DEMO-33"],
             "recommended": true
           },
           {
-            "what": "Split DEMO-34 into smaller pull requests, for example basket first, then checkout and order emails.",
-            "tradeOff": "Tom spends extra time on the split and the parts must still work together.",
-            "checkpoint": "The first part of DEMO-34 is reviewed within one working day of being ready.",
+            "what": "Split DEMO-34 into smaller pull requests (basket, checkout, order emails) and review each one separately.",
+            "tradeOff": "Some rework for Tom, and the parts must still work in sequence.",
+            "checkpoint": "The first part of DEMO-34 gets a first review within one working day of being opened.",
             "keys": ["DEMO-34"],
             "recommended": true
           },
           {
-            "what": "Have a reviewer and Tom go through DEMO-34 together in one sitting, as it is.",
-            "tradeOff": "Takes a block of both people's time and leaves the change large.",
-            "checkpoint": "DEMO-34 has a first review by the next refresh.",
-            "keys": ["DEMO-34"]
+            "what": "Move the card to Review as soon as the pull request is ready, and make the failing e2e check on DEMO-33 someone's task to confirm or fix.",
+            "tradeOff": "Needs a small habit change, but the wait shows on the board.",
+            "checkpoint": "DEMO-34 and DEMO-33 show in Review, and DEMO-33's check is green or marked flaky.",
+            "keys": ["DEMO-34", "DEMO-33"]
           }
         ],
-        "why": "the agreement fixes the wait for normal-sized changes, and the split fixes the one change too large to pick up",
-        "next": "Ask Tom whether DEMO-34 can be split so a reviewer can start on one part now, and whether the card should move to Review.",
-        "checkpoint": "DEMO-34 gets a first review within one working day, and its card shows Review instead of In progress.",
-        "question": "Does the team already have a rule for who looks at a new pull request first?"
+        "why": "The wait comes from large changes rather than a slow queue, so a time limit plus smaller changes fits.",
+        "next": "Ask Tom whether DEMO-34 can be split into basket, checkout and order emails, so a reviewer can take the first part today.",
+        "checkpoint": "DEMO-34 gets its first review, and DEMO-33 is merged or its failing check explained.",
+        "question": "Can DEMO-34 be split without breaking the rounding fix?"
       },
       "checkedJiraKeys": [
         "DEMO-34",
@@ -631,42 +556,32 @@
       "trail": [
         {
           "step": "plan",
-          "label": "Planning",
+          "label": "Looking at DEMO-34",
           "at": 2
         },
         {
           "step": "jira",
           "label": "Read DEMO-34, DEMO-33, DEMO-90, DEMO-89 and 1 more in detail: description, comments, history and links",
-          "at": 2473
+          "at": 3113
         },
         {
           "step": "jira",
-          "label": "Read the code trail of DEMO-34: branch, pull requests and review timing",
-          "at": 2473
+          "label": "Read the code trail of DEMO-34, DEMO-33: branch, pull requests and review timing",
+          "at": 3113
         },
         {
           "step": "plan",
-          "label": "Thinking",
-          "at": 2473
-        },
-        {
-          "step": "jira",
-          "label": "Read the code trail of DEMO-33: branch, pull requests and review timing",
-          "at": 3297
-        },
-        {
-          "step": "plan",
-          "label": "Thinking",
-          "at": 3297
+          "label": "Weighing 5 items and 2 code trails",
+          "at": 3113
         }
       ]
     },
     {
       "label": "Why are merged items not Done?",
       "question": "2 items are merged but not Done\nTheir code was merged 2 to 4 days ago, but the cards are still in progress. Either testing happens after the merge, or the cards were not moved.\n\nItems are merged but still in progress on the board. Check for each whether testing happens after the merge or the card was not moved, and propose the smallest board or policy change.",
-      "message": "**The cards were most likely not moved**: DEMO-31 and DEMO-30 went to In progress only after their code was ready, and nothing on them points to testing after the merge.\nLikely · Jira + GitHub: Jira and GitHub agree.\nNext step: Ask Tom about DEMO-31 and Ana about DEMO-30 whether anything is still checked after the merge. If not, move both cards out of In progress today. Check: DEMO-31 and DEMO-30 leave In progress by the next refresh, and merged-but-in-progress items drop from 2 to 0.\nDoes anyone check these changes after the merge, or is merging the end of the work?\n\nWhy:\n- DEMO-31: The card moved from Backlog to In progress 5 days ago, but its pull request was ready 8 days ago and approved the same day the card moved. (Jira)\n- DEMO-30: The card sat in Backlog until 2 days ago, the same time its pull request merged. That pull request had been ready for 7 days. (Jira)\n- DEMO-31, DEMO-30: Neither card went through Review. The board never showed their code review, so the board lags the work. (GitHub)\n- Ruled out: DEMO-31, DEMO-30: Nothing says testing happens after the merge. Neither card has comments, links or a status change after the merge. Only the owners can confirm it. (Jira)\n- Ruled out: DEMO-31, DEMO-30: Not rework: no changes were requested on either pull request, and each merged within a day of approval. (GitHub)\n\nOptions:\nA. Ask the two assignees whether anything is checked after the merge. If nothing is, move both cards on now. Costs a short conversation. It only clears these two cards. Check: Both cards out of In progress by the next refresh. (recommended)\nB. Agree that a card moves to Review when its pull request is ready and moves on when it merges. Needs a small habit change. Cards then show their real stage and age. Check: No card has a merged pull request while still in In progress at the next refresh. (recommended)\nC. If testing does happen after the merge, add a Testing column and move both cards there. Changes the workflow and the measured stages. Only worth it if a check really exists. Check: Both cards sit in Testing, not In progress, by the next refresh.\nRecommended because A clears the two cards today and B stops the gap from coming back, without changing the workflow.",
+      "message": "Probably **the cards were not moved**: DEMO-31 and DEMO-30 show no sign of testing after the merge, though Tom and Ana can confirm.\nLikely · Jira + GitHub: Jira and GitHub agree.\nNext step: Ask Tom and Ana whether any check remains on DEMO-31 and DEMO-30. If none does, move both cards out of In progress today. Check: DEMO-31 and DEMO-30 leave In progress, and the 'board and code disagree' count falls from 3 to 1.\nDoes anyone do a manual check after a merge that the board does not show?\n\nWhy:\n- DEMO-31, DEMO-30: Neither card has comments, and the history shows only Backlog to In progress, 5 days ago for DEMO-31 and 2 days ago for DEMO-30. Nothing mentions testing. (Jira)\n- DEMO-31, DEMO-30: The pull requests were ready 8 and 7 days ago, before the cards moved to In progress. The board was behind the work from the start. (GitHub)\n- Ruled out: Testing after the merge is not the usual pattern here. Finished items left the board within hours of the merge, for example DEMO-86 merged 12 hours ago and finished 10 hours ago. (Board)\n- DEMO-31, DEMO-30: Both merged without changes requested, 4 and 2 days ago, so rework is not holding them. (GitHub)\n\nOptions:\nA. Ask Tom and Ana whether any check remains, then move both cards on today Takes a short conversation. If a check does remain, the cards stay and you learn what it is. Check: DEMO-31 and DEMO-30 out of In progress by the next refresh. (recommended)\nB. Agree that a card moves when its pull request merges A small habit change with no new column. It only works if the team treats merge as the finish. Check: No card sits in In progress more than a day after its merge over the next week. (recommended)\nC. Add a Testing column, only if testing after the merge is real A bigger workflow change. The answers from Tom and Ana should justify it, and nothing on the board does yet. Check: The answers from Tom and Ana show a real post-merge check by the next refresh.\nRecommended because Nothing shows a post-merge step, so a conversation and a merge-moves-the-card habit are the smallest fix.",
       "card": {
-        "verdict": "**The cards were most likely not moved**: DEMO-31 and DEMO-30 went to In progress only after their code was ready, and nothing on them points to testing after the merge.",
+        "verdict": "Probably **the cards were not moved**: DEMO-31 and DEMO-30 show no sign of testing after the merge, though Tom and Ana can confirm.",
         "confidence": "likely",
         "basis": "Jira and GitHub agree",
         "sources": ["Jira", "GitHub"],
@@ -674,60 +589,54 @@
           {
             "kind": "supports",
             "source": "Jira",
-            "keys": ["DEMO-31"],
-            "fact": "The card moved from Backlog to In progress 5 days ago, but its pull request was ready 8 days ago and approved the same day the card moved."
-          },
-          {
-            "kind": "supports",
-            "source": "Jira",
-            "keys": ["DEMO-30"],
-            "fact": "The card sat in Backlog until 2 days ago, the same time its pull request merged. That pull request had been ready for 7 days."
+            "keys": ["DEMO-31", "DEMO-30"],
+            "fact": "Neither card has comments, and the history shows only Backlog to In progress, 5 days ago for DEMO-31 and 2 days ago for DEMO-30. Nothing mentions testing."
           },
           {
             "kind": "supports",
             "source": "GitHub",
             "keys": ["DEMO-31", "DEMO-30"],
-            "fact": "Neither card went through Review. The board never showed their code review, so the board lags the work."
+            "fact": "The pull requests were ready 8 and 7 days ago, before the cards moved to In progress. The board was behind the work from the start."
           },
           {
             "kind": "rules-out",
-            "source": "Jira",
-            "keys": ["DEMO-31", "DEMO-30"],
-            "fact": "Nothing says testing happens after the merge. Neither card has comments, links or a status change after the merge. Only the owners can confirm it."
+            "source": "Board",
+            "keys": [],
+            "fact": "Testing after the merge is not the usual pattern here. Finished items left the board within hours of the merge, for example DEMO-86 merged 12 hours ago and finished 10 hours ago."
           },
           {
-            "kind": "rules-out",
+            "kind": "supports",
             "source": "GitHub",
             "keys": ["DEMO-31", "DEMO-30"],
-            "fact": "Not rework: no changes were requested on either pull request, and each merged within a day of approval."
+            "fact": "Both merged without changes requested, 4 and 2 days ago, so rework is not holding them."
           }
         ],
         "options": [
           {
-            "what": "Ask the two assignees whether anything is checked after the merge. If nothing is, move both cards on now.",
-            "tradeOff": "Costs a short conversation. It only clears these two cards.",
-            "checkpoint": "Both cards out of In progress by the next refresh.",
+            "what": "Ask Tom and Ana whether any check remains, then move both cards on today",
+            "tradeOff": "Takes a short conversation. If a check does remain, the cards stay and you learn what it is.",
+            "checkpoint": "DEMO-31 and DEMO-30 out of In progress by the next refresh.",
             "keys": ["DEMO-31", "DEMO-30"],
             "recommended": true
           },
           {
-            "what": "Agree that a card moves to Review when its pull request is ready and moves on when it merges.",
-            "tradeOff": "Needs a small habit change. Cards then show their real stage and age.",
-            "checkpoint": "No card has a merged pull request while still in In progress at the next refresh.",
+            "what": "Agree that a card moves when its pull request merges",
+            "tradeOff": "A small habit change with no new column. It only works if the team treats merge as the finish.",
+            "checkpoint": "No card sits in In progress more than a day after its merge over the next week.",
             "keys": ["DEMO-31", "DEMO-30"],
             "recommended": true
           },
           {
-            "what": "If testing does happen after the merge, add a Testing column and move both cards there.",
-            "tradeOff": "Changes the workflow and the measured stages. Only worth it if a check really exists.",
-            "checkpoint": "Both cards sit in Testing, not In progress, by the next refresh.",
+            "what": "Add a Testing column, only if testing after the merge is real",
+            "tradeOff": "A bigger workflow change. The answers from Tom and Ana should justify it, and nothing on the board does yet.",
+            "checkpoint": "The answers from Tom and Ana show a real post-merge check by the next refresh.",
             "keys": ["DEMO-31", "DEMO-30"]
           }
         ],
-        "why": "A clears the two cards today and B stops the gap from coming back, without changing the workflow.",
-        "next": "Ask Tom about DEMO-31 and Ana about DEMO-30 whether anything is still checked after the merge. If not, move both cards out of In progress today.",
-        "checkpoint": "DEMO-31 and DEMO-30 leave In progress by the next refresh, and merged-but-in-progress items drop from 2 to 0.",
-        "question": "Does anyone check these changes after the merge, or is merging the end of the work?"
+        "why": "Nothing shows a post-merge step, so a conversation and a merge-moves-the-card habit are the smallest fix.",
+        "next": "Ask Tom and Ana whether any check remains on DEMO-31 and DEMO-30. If none does, move both cards out of In progress today.",
+        "checkpoint": "DEMO-31 and DEMO-30 leave In progress, and the 'board and code disagree' count falls from 3 to 1.",
+        "question": "Does anyone do a manual check after a merge that the board does not show?"
       },
       "checkedJiraKeys": ["DEMO-31", "DEMO-30"],
       "skill": {
@@ -737,86 +646,87 @@
       "trail": [
         {
           "step": "plan",
-          "label": "Planning",
+          "label": "Reading your board",
           "at": 2
         },
         {
           "step": "jira",
           "label": "Read DEMO-31, DEMO-30 in detail: description, comments, history and links",
-          "at": 2452
+          "at": 2487
         },
         {
           "step": "jira",
           "label": "Read the code trail of DEMO-31, DEMO-30: branch, pull requests and review timing",
-          "at": 2452
+          "at": 2487
         },
         {
           "step": "plan",
-          "label": "Thinking",
-          "at": 2453
+          "label": "Weighing 2 items and 2 code trails",
+          "at": 2487
         }
       ]
     },
     {
       "label": "What is the failing build holding up?",
       "question": "An approved pull request is held by failing checks\nDEMO-33: the checks on its latest commit fail. It is already approved, so only the checks stand between it and the merge.\n\nPull requests have failing checks on their latest commit. For each, say how long it has been open, whether it is already approved, and what the red build holds back on the board. Propose the smallest team agreement, such as fixing a red build before new work, with a measurable checkpoint. Never blame whoever wrote the code.",
-      "message": "Only **DEMO-33** has a red build. Its pull request acme/shop#203 is approved, and a failing end-to-end checkout test is the only thing holding the merge.\nLikely · GitHub + Jira + Board: GitHub, Jira and the board agree.\nNext step: Ask Ana whether the e2e checkout test is known to be flaky, and whether it can be re-run or quarantined today so acme/shop#203 can merge. Check: acme/shop#203 merged and DEMO-33 out of In progress by the next refresh.\nHas the e2e checkout test failed on CI before, on other pull requests?\n\nWhy:\n- DEMO-33: acme/shop#203 has been ready for review for 6 days. It was approved 1 day ago, and the checks on its latest commit are failing. (GitHub)\n- DEMO-33: Jonas's approval comment 1 day ago says the e2e checkout test fails on CI but passes locally, and asks whether it is flaky. No reply is recorded. (Jira)\n- DEMO-33: DEMO-33 has been in In progress for 11 days, which is past the usual 7 days. The board does not show that the work is done and only the build is left. (Board)\n- Ruled out: DEMO-33: Not waiting for a reviewer: the first look came after 3 days, and the pull request has been approved with no changes requested. (GitHub)\n- Ruled out: DEMO-35, DEMO-34, DEMO-90, DEMO-89: No other open pull request has a red build. DEMO-34 and DEMO-89 pass, and DEMO-35 and DEMO-90 are still running. (GitHub)\n\nOptions:\nA. Re-run the e2e checkout test on acme/shop#203 and merge if it passes. If it fails again, treat it as a real defect. Cheap and fast, but it hides a flaky test if it passes. Check: Checks green and acme/shop#203 merged within 1 working day. (recommended)\nB. Open a separate item to fix or quarantine the flaky e2e checkout test, and merge DEMO-33 once it is isolated. Takes more work now, but removes the cause for every later pull request. Check: The follow-up item exists, and acme/shop#203 is merged by the next refresh.\nRecommended because A re-run settles within hours whether the failure is flaky or real, and the follow-up can wait until you know.",
+      "message": "Only **DEMO-33** has a red build: its pull request is approved, and the failing checkout test is the one thing between it and the merge.\nLikely · GitHub + Jira: GitHub and Jira agree.\nNext step: Ask Ana whether the checkout end-to-end test on acme/shop#203 can be rerun today, and merge if it passes, since Jonas already approved. Check: DEMO-33 merged and out of In progress by the next refresh.\nHas the checkout end-to-end test failed on CI for other items before?\n\nWhy:\n- DEMO-33: acme/shop#203 was ready for review 6 days ago, approved 1 day ago, and the checks on its latest commit fail. (GitHub)\n- DEMO-33: Jonas wrote 1 day ago: 'Approved. The e2e checkout test fails on CI but passes locally. Flaky?'. The card has been In progress for 11 days. (Jira)\n- Ruled out: DEMO-33: Not waiting for reviewers: the first look came after 3 days, the approval followed, and the red build has held the merge for about 1 day. (GitHub)\n- Ruled out: DEMO-34, DEMO-35, DEMO-89, DEMO-90: No other pull request has a red build: acme/shop#202 and acme/shop#206 pass, and acme/shop#201 and acme/shop#207 are still running. (GitHub)\n\nOptions:\nA. Rerun the failing test on acme/shop#203 and merge if it passes A flaky test may hide a real checkout bug, so confirm with Ana first Check: acme/shop#203 merged and DEMO-33 moved on by the next refresh (recommended)\nB. Agree that a red build on an approved pull request gets a look within one working day, before anyone starts new work A small interruption to new work, only when a build is red Check: No approved pull request stays red for more than 1 day over the next two weeks (recommended)\nC. If the rerun fails, park that checkout test as flaky and raise a ticket to fix it, then merge The team loses that test's protection until the ticket is done Check: The follow-up ticket exists and DEMO-33 is merged within 2 days\nRecommended because A clears the one blocked item now, and B stops the next red build from sitting unnoticed after approval.",
       "card": {
-        "verdict": "Only **DEMO-33** has a red build. Its pull request acme/shop#203 is approved, and a failing end-to-end checkout test is the only thing holding the merge.",
+        "verdict": "Only **DEMO-33** has a red build: its pull request is approved, and the failing checkout test is the one thing between it and the merge.",
         "confidence": "likely",
-        "basis": "GitHub, Jira and the board agree",
-        "sources": ["GitHub", "Jira", "Board"],
+        "basis": "GitHub and Jira agree",
+        "sources": ["GitHub", "Jira"],
         "reasons": [
           {
             "kind": "supports",
             "source": "GitHub",
             "keys": ["DEMO-33"],
-            "fact": "acme/shop#203 has been ready for review for 6 days. It was approved 1 day ago, and the checks on its latest commit are failing."
+            "fact": "acme/shop#203 was ready for review 6 days ago, approved 1 day ago, and the checks on its latest commit fail."
           },
           {
             "kind": "supports",
             "source": "Jira",
             "keys": ["DEMO-33"],
-            "fact": "Jonas's approval comment 1 day ago says the e2e checkout test fails on CI but passes locally, and asks whether it is flaky. No reply is recorded."
-          },
-          {
-            "kind": "supports",
-            "source": "Board",
-            "keys": ["DEMO-33"],
-            "fact": "DEMO-33 has been in In progress for 11 days, which is past the usual 7 days. The board does not show that the work is done and only the build is left."
+            "fact": "Jonas wrote 1 day ago: 'Approved. The e2e checkout test fails on CI but passes locally. Flaky?'. The card has been In progress for 11 days."
           },
           {
             "kind": "rules-out",
             "source": "GitHub",
             "keys": ["DEMO-33"],
-            "fact": "Not waiting for a reviewer: the first look came after 3 days, and the pull request has been approved with no changes requested."
+            "fact": "Not waiting for reviewers: the first look came after 3 days, the approval followed, and the red build has held the merge for about 1 day."
           },
           {
             "kind": "rules-out",
             "source": "GitHub",
-            "keys": ["DEMO-35", "DEMO-34", "DEMO-90", "DEMO-89"],
-            "fact": "No other open pull request has a red build. DEMO-34 and DEMO-89 pass, and DEMO-35 and DEMO-90 are still running."
+            "keys": ["DEMO-34", "DEMO-35", "DEMO-89", "DEMO-90"],
+            "fact": "No other pull request has a red build: acme/shop#202 and acme/shop#206 pass, and acme/shop#201 and acme/shop#207 are still running."
           }
         ],
         "options": [
           {
-            "what": "Re-run the e2e checkout test on acme/shop#203 and merge if it passes. If it fails again, treat it as a real defect.",
-            "tradeOff": "Cheap and fast, but it hides a flaky test if it passes.",
-            "checkpoint": "Checks green and acme/shop#203 merged within 1 working day.",
+            "what": "Rerun the failing test on acme/shop#203 and merge if it passes",
+            "tradeOff": "A flaky test may hide a real checkout bug, so confirm with Ana first",
+            "checkpoint": "acme/shop#203 merged and DEMO-33 moved on by the next refresh",
             "keys": ["DEMO-33"],
             "recommended": true
           },
           {
-            "what": "Open a separate item to fix or quarantine the flaky e2e checkout test, and merge DEMO-33 once it is isolated.",
-            "tradeOff": "Takes more work now, but removes the cause for every later pull request.",
-            "checkpoint": "The follow-up item exists, and acme/shop#203 is merged by the next refresh.",
+            "what": "Agree that a red build on an approved pull request gets a look within one working day, before anyone starts new work",
+            "tradeOff": "A small interruption to new work, only when a build is red",
+            "checkpoint": "No approved pull request stays red for more than 1 day over the next two weeks",
+            "keys": ["DEMO-33"],
+            "recommended": true
+          },
+          {
+            "what": "If the rerun fails, park that checkout test as flaky and raise a ticket to fix it, then merge",
+            "tradeOff": "The team loses that test's protection until the ticket is done",
+            "checkpoint": "The follow-up ticket exists and DEMO-33 is merged within 2 days",
             "keys": ["DEMO-33"]
           }
         ],
-        "why": "A re-run settles within hours whether the failure is flaky or real, and the follow-up can wait until you know.",
-        "next": "Ask Ana whether the e2e checkout test is known to be flaky, and whether it can be re-run or quarantined today so acme/shop#203 can merge.",
-        "checkpoint": "acme/shop#203 merged and DEMO-33 out of In progress by the next refresh.",
-        "question": "Has the e2e checkout test failed on CI before, on other pull requests?"
+        "why": "A clears the one blocked item now, and B stops the next red build from sitting unnoticed after approval.",
+        "next": "Ask Ana whether the checkout end-to-end test on acme/shop#203 can be rerun today, and merge if it passes, since Jonas already approved.",
+        "checkpoint": "DEMO-33 merged and out of In progress by the next refresh.",
+        "question": "Has the checkout end-to-end test failed on CI for other items before?"
       },
       "checkedJiraKeys": ["DEMO-33"],
       "skill": {
@@ -826,23 +736,23 @@
       "trail": [
         {
           "step": "plan",
-          "label": "Planning",
-          "at": 1
+          "label": "Looking at DEMO-33",
+          "at": 2
         },
         {
           "step": "jira",
           "label": "Read DEMO-33 in detail: description, comments, history and links",
-          "at": 3208
+          "at": 2669
         },
         {
           "step": "jira",
-          "label": "Read the code trail of DEMO-33: branch, pull requests and review timing",
-          "at": 3208
+          "label": "Read the code trail of DEMO-33, DEMO-34, DEMO-35, DEMO-90 and 1 more: branch, pull requests and review timing",
+          "at": 2669
         },
         {
           "step": "plan",
-          "label": "Thinking",
-          "at": 3209
+          "label": "Weighing 1 item and 5 code trails",
+          "at": 2669
         }
       ]
     }

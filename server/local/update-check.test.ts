@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { expect, it } from 'vitest'
 import { compareVersions, readRelease } from '../http/release'
-import { updateChecker } from './update-check'
+import { updateCheckEnabled, updateChecker } from './update-check'
 
 it('orders date versions, including several releases a day', () => {
   expect(compareVersions('2026.10.28', '2026.10.27')).toBeGreaterThan(0)
@@ -120,11 +120,52 @@ it('gives the update command without asking anyone: npm for a copy installed wit
     request: site.request,
   })
   expect((await updates.command(true)).command).toBe(
-    'steerloom stop; npm install -g steerloom@latest; steerloom',
+    'steerloom stop; npm install -g --ignore-scripts steerloom@latest; steerloom',
   )
   // An earlier install is moved to the npm package.
   expect((await updates.command()).command).toBe(
     'npm install -g steerloom; steerloom',
   )
   expect(site.asked).toEqual([])
+})
+
+it('names the exact newer version in the npm command, so npm installs only that one', async () => {
+  const site = fakeSite(() => ({ version: '2026.12.4.3' }))
+  const updates = updateChecker({
+    current: '2026.12.4.2',
+    releases: RELEASES,
+    request: site.request,
+  })
+  await updates.check()
+  expect((await updates.command(true)).command).toBe(
+    'steerloom stop; npm install -g --ignore-scripts steerloom@2026.1204.3; steerloom',
+  )
+})
+
+it('asks nothing at all when the check is turned off', async () => {
+  const site = fakeSite(() => ({ version: '2026.12.4.3' }))
+  const updates = updateChecker({
+    current: '2026.12.4.2',
+    enabled: false,
+    releases: RELEASES,
+    request: site.request,
+  })
+  updates.start()
+  await updates.check()
+  expect((await updates.state(true)).available).toBe(false)
+  expect(await updates.latestPackage()).toBeNull()
+  expect(site.asked).toEqual([])
+  expect(['off', 'OFF ', '0', 'false', 'no'].map(updateCheckEnabled)).toEqual([
+    false,
+    false,
+    false,
+    false,
+    false,
+  ])
+  expect([undefined, '', 'on', '1'].map(updateCheckEnabled)).toEqual([
+    true,
+    true,
+    true,
+    true,
+  ])
 })

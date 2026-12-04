@@ -6,13 +6,20 @@ import { afterEach, expect, it } from 'vitest'
 import type { AiJiraIssueEvidence } from '../../src/lib/ai/jira-evidence'
 import type { BoardReader, BoardSearch } from './board-reader'
 import {
+  aboutTheScreen,
   askedKeys,
   firstSentence,
   inParallel,
   notOnBoard,
+  runAgent,
   toollessEndpoints,
 } from './agent'
-import { AI_RETRY, learnedStyles } from './client'
+import {
+  AI_RETRY,
+  learnedStyles,
+  type AgentStep,
+  type AiClient,
+} from './client'
 import { aiConfigFromKey } from './workspace-key'
 import { createAiHandler } from './vite-plugin'
 
@@ -779,4 +786,98 @@ it('sends an answer that names unread items back to read those items', async () 
   expect(String(push.content)).toContain('read DEMO-36 with detail')
   expect(String(push.content)).not.toContain('piles up')
   expect(answer.stats).toMatchObject({ nudged: true })
+})
+
+/** The progress lines one question shows, with a scripted model. */
+async function progressOf(
+  messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+  steps: AgentStep[],
+  extra: Record<string, unknown> = {},
+) {
+  const labels: string[] = []
+  const client = {
+    agentStep: () => Promise.resolve(steps.shift()),
+  } as unknown as AiClient
+  await runAgent({
+    client,
+    reader: fakeBoard().reader,
+    context: { ...context, ...extra } as typeof context as never,
+    messages,
+    boardAllowed: true,
+    boardDeclined: false,
+    report: (event) => labels.push(event.label),
+    signal: new AbortController().signal,
+  })
+  return labels
+}
+
+it('says what each question is about, then what it weighs, never a fixed "Planning"', async () => {
+  const read: AgentStep = {
+    text: '',
+    toolCalls: [
+      {
+        id: 't1',
+        name: 'get_items',
+        args: { keys: ['DEMO-36'], detail: true },
+      },
+    ],
+    raw: null,
+  }
+  const done = (text: string): AgentStep => ({ text, toolCalls: [], raw: null })
+  // Kanban: an item question.
+  expect(
+    await progressOf(
+      [{ role: 'user', content: 'Why is DEMO-36 slow?' }],
+      [read, done('DEMO-36 waits on a design decision.')],
+    ),
+  ).toEqual([
+    'Looking at DEMO-36',
+    'Read DEMO-36 in detail: description, comments, history and links',
+    'Weighing 1 item',
+  ])
+  // A follow-up carries on rather than starting over.
+  expect(
+    await progressOf(
+      [
+        { role: 'user', content: 'Why is DEMO-36 slow?' },
+        { role: 'assistant', content: 'It waits on a design decision.' },
+        { role: 'user', content: 'And who holds it now?' },
+      ],
+      [done('Fictional Person holds it.')],
+    ),
+  ).toEqual(['Following up'])
+  // Sprint: the running sprint by name.
+  expect(
+    await progressOf(
+      [{ role: 'user', content: 'Will we meet the goal?' }],
+      [done('Likely, if DEMO-36 lands.')],
+      { sprint: { running: { name: 'Sprint 24' } } },
+    ),
+  ).toEqual(['Looking at Sprint 24'])
+})
+
+it('answers a question about the screen from the briefing, without the push to read', async () => {
+  const { reader } = fakeBoard()
+  expect(
+    aboutTheScreen(
+      reader,
+      'Why does “Do your points predict time?” say “Not really”?',
+    ),
+  ).toBe(true)
+  expect(aboutTheScreen(reader, 'Why is the forecast card empty?')).toBe(true)
+  // About the work, or about an item: the board explains it.
+  expect(aboutTheScreen(reader, 'Why are items stuck in review?')).toBe(false)
+  expect(aboutTheScreen(reader, 'Why does DEMO-36 show as late?')).toBe(false)
+  const done: AgentStep = {
+    text: 'Bigger estimates did not take longer here.',
+    toolCalls: [],
+    raw: null,
+  }
+  // One model step and no second one: the push would have asked again.
+  expect(
+    await progressOf(
+      [{ role: 'user', content: 'Why is the points card empty?' }],
+      [done],
+    ),
+  ).toEqual(['Checking the numbers'])
 })

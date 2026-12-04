@@ -777,6 +777,9 @@ function PointsTime({ view }: { view: PointsTimeView }) {
     <section
       className="work-stages points-time sl-rise"
       aria-labelledby="points-time-title"
+      data-ranges={
+        view.rows.some((row) => row.fromPoints !== undefined) || undefined
+      }
     >
       <div className="work-stages__header">
         <h2 id="points-time-title" className="work-stages__title">
@@ -800,7 +803,12 @@ function PointsTime({ view }: { view: PointsTimeView }) {
       >
         {view.rows.map((row) => (
           <li key={row.points}>
-            <strong>{formatNumber(row.points)} pt</strong>
+            <strong>
+              {row.fromPoints !== undefined
+                ? `${formatNumber(row.fromPoints)}–${formatNumber(row.points)}`
+                : formatNumber(row.points)}{' '}
+              pt
+            </strong>
             <span className="points-time__track" aria-hidden="true">
               <span
                 className="points-time__range"

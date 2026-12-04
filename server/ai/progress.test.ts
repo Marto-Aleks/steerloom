@@ -85,10 +85,14 @@ it('streams the steps of an answer when the browser asks for progress', async ()
   const lines = (await response.text())
     .trim()
     .split('\n')
-    .map((line) => JSON.parse(line) as { type: string; step?: string })
-  expect(
-    lines.filter((line) => line.type === 'progress').map((l) => l.step),
-  ).toEqual(['read', 'answer'])
+    .map(
+      (line) =>
+        JSON.parse(line) as { type: string; step?: string; label?: string },
+    )
+  const progress = lines.filter((line) => line.type === 'progress')
+  expect(progress.map((line) => line.step)).toEqual(['plan', 'answer'])
+  // What the question is about, not a fixed "Planning".
+  expect(progress[0]?.label).not.toMatch(/^(?:Planning|Reading the report)$/)
   expect(lines.at(-1)).toMatchObject({
     type: 'result',
     value: { message: 'Fictional answer.' },

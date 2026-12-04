@@ -16,11 +16,19 @@ export const INSTALL_COMMAND = `npm install -g ${NPM_PACKAGE}`
 /** Starts Steerloom in the background and opens it in the browser. */
 export const START_COMMAND = 'steerloom'
 /**
- * Stops Steerloom, installs the newest version and starts it again. The
- * steps are joined with ";", which works in Terminal and in PowerShell
- * (Windows PowerShell 5.1 has no "&&").
+ * Stops Steerloom, installs a version and starts it again: the release named,
+ * or the newest when none is. Steerloom has no install scripts, and
+ * --ignore-scripts keeps it that way for every version. The steps are joined
+ * with ";", which works in Terminal and in PowerShell (Windows PowerShell 5.1
+ * has no "&&").
  */
-export const UPDATE_COMMAND = `steerloom stop; ${INSTALL_COMMAND}@latest; ${START_COMMAND}`
+export function updateCommand(release?: string): string {
+  const version = release ? npmVersion(release) : 'latest'
+  return `steerloom stop; npm install -g --ignore-scripts ${NPM_PACKAGE}@${version}; ${START_COMMAND}`
+}
+
+/** The update to the newest version, where the version is not known. */
+export const UPDATE_COMMAND = updateCommand()
 
 /** The latest release's files, by name. */
 export const latestAsset = (name: string, releases = RELEASES_URL) =>
@@ -45,9 +53,13 @@ export function installCommands(): {
   return { command, windowsCommand: command }
 }
 
-/** The command that updates a copy installed with npm. */
-export function updateCommands(): { command: string; windowsCommand: string } {
-  return { command: UPDATE_COMMAND, windowsCommand: UPDATE_COMMAND }
+/** The command that updates a copy installed with npm, to the release named. */
+export function updateCommands(release?: string): {
+  command: string
+  windowsCommand: string
+} {
+  const command = updateCommand(release)
+  return { command, windowsCommand: command }
 }
 
 /**
