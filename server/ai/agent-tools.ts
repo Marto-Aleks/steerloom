@@ -1,5 +1,11 @@
 import type { AiJiraIssueEvidence } from '../../src/lib/ai/jira-evidence'
 import type { AiItemPullRequests } from '../../src/lib/ai/pull-request-evidence'
+import type { AiReportContext } from '../../src/lib/ai/report-context'
+import {
+  finishDatesWhatIf,
+  sprintWhatIf,
+  WHAT_IF_MAX_ITEMS,
+} from '../../src/lib/ai/what-if'
 import {
   DETAIL_LIMIT,
   OVERVIEW_LIMIT,
@@ -36,7 +42,13 @@ export interface AgentToolResult {
 }
 
 /** Per answer: enough to cover a whole set of late items in detail. */
-export const TOOL_BUDGET = { detailed: 30, items: 150, searches: 8, code: 30 }
+export const TOOL_BUDGET = {
+  detailed: 30,
+  items: 150,
+  searches: 8,
+  code: 30,
+  whatIfs: 8,
+}
 /** Items one get_code call returns. */
 const CODE_PER_CALL = 10
 /** Model turns per answer before it must answer with what it has. */
@@ -140,8 +152,40 @@ export function describeToolCall(
         : keys.join(', ')
     return `Read the code trail of ${list || 'items'}: branch, pull requests and review timing`
   }
+  if (call.name === 'sprint_what_if') {
+    const part = (keys: string[]) =>
+      keys.length > 3
+        ? `${keys.slice(0, 3).join(', ')} and ${keys.length - 3} more`
+        : keys.join(', ')
+    const without = stringList(call.args.without)
+    const finished = stringList(call.args.finished)
+    return `Forecast the sprint again${without.length ? ` without ${part(without)}` : ''}${without.length && finished.length ? ',' : ''}${finished.length ? ` with ${part(finished)} finished` : ''}`
+  }
+  if (call.name === 'finish_dates_what_if') {
+    const items = wholeNumber(call.args.items)
+    return `Forecast when ${items ?? 'these'} ${items === 1 ? 'item' : 'items'} would be finished`
+  }
   return `Use ${call.name}`
 }
+
+/** The keys in a tool argument, upper case, once each. */
+function stringList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? [
+        ...new Set(
+          value
+            .filter((key): key is string => typeof key === 'string')
+            .map((key) => key.trim().toUpperCase())
+            .filter(Boolean),
+        ),
+      ]
+    : []
+}
+
+const wholeNumber = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 1
+    ? Math.floor(value)
+    : undefined
 
 export function describeSearch(query: BoardSearch): string {
   const parts = [
@@ -193,6 +237,7 @@ export interface ToolUsage {
   items: number
   searches: number
   code: number
+  whatIfs: number
 }
 
 export const newToolUsage = (): ToolUsage => ({
@@ -200,6 +245,7 @@ export const newToolUsage = (): ToolUsage => ({
   items: 0,
   searches: 0,
   code: 0,
+  whatIfs: 0,
 })
 
 /**
@@ -420,4 +466,176 @@ function bounded(value: unknown): string {
   return text.length <= RESULT_CHAR_LIMIT
     ? text
     : `${text.slice(0, RESULT_CHAR_LIMIT)}… [cut: ask for fewer items]`
+}
+
+/* ---------------------------------------------------------------------------
+ * What-if forecasts: the briefing's own forecasts made again for a changed
+ * plan. They read no system and change nothing: they calculate, from facts
+ * the briefing already sent, so they need no permission to read the board.
+ * ------------------------------------------------------------------------- */
+
+const WHAT_IF_TOOLS = new Set(['sprint_what_if', 'finish_dates_what_if'])
+
+/** A tool that only calculates from the briefing: nothing is read anywhere. */
+export const isCalculation = (name: string) => WHAT_IF_TOOLS.has(name)
+
+/** The what-if tools this briefing can answer: none without a forecast. */
+export function whatIfTools(
+  context: AiReportContext,
+  keyExample: string,
+): AgentTool[] {
+  const tools: AgentTool[] = []
+  const running = context.sprint?.running
+  if (running?.forecast)
+    tools.push({
+      name: 'sprint_what_if',
+      description: `Makes the forecast of the running sprint (${running.name}) again for a changed plan, in code, and returns the new numbers beside today's: how many items${context.sprint?.unit === 'points' ? ' and points' : ''} are then likely done, and how many with 85% confidence. Give "without" for items taken out of the sprint, "finished" for items treated as done, or both. Use it for every question about dropping, descoping, moving out or finishing sprint items; the numbers it returns are the ones to quote. It reads nothing new and changes nothing on the board. Each remaining item keeps its own chance: the forecast is made per item and does not model people being freed up by a change.`,
+      parameters: {
+        type: 'object',
+        properties: {
+          without: {
+            type: 'array',
+            items: { type: 'string' },
+            description: `Keys of sprint items to take out, like ${keyExample}.`,
+          },
+          finished: {
+            type: 'array',
+            items: { type: 'string' },
+            description: `Keys of sprint items to treat as finished, like ${keyExample}.`,
+          },
+        },
+      },
+    })
+  const forecast = context.forecast
+  if (forecast && !('unavailable' in forecast) && forecast.sampledDaily?.length)
+    tools.push({
+      name: 'finish_dates_what_if',
+      description: `Makes the briefing's finish forecast again for a different number of items, in code: the dates by which that many items would be finished, at 50, 70, 85 and 95% confidence, simulated from the same daily throughput as the briefing's forecast. Use it when the question is when a number of items would be done, or what happens when work is added to or taken off what is in progress; the dates it returns are the ones to quote. "items" is the total that must finish: for "five more", add five to the items in progress today. It assumes the team keeps finishing work at the pace of the sampled days, and it does not say which items finish first.`,
+      parameters: {
+        type: 'object',
+        properties: {
+          items: {
+            type: 'integer',
+            description: `How many items must finish, from 1 to ${WHAT_IF_MAX_ITEMS}.`,
+          },
+        },
+        required: ['items'],
+      },
+    })
+  return tools
+}
+
+/** Runs a what-if tool on the briefing's facts. */
+export function runWhatIfTool(
+  context: AiReportContext,
+  call: AgentToolCall,
+  usage: ToolUsage,
+): AgentToolResult {
+  const reply = (value: unknown) => ({
+    id: call.id,
+    name: call.name,
+    content: bounded(value),
+  })
+  if (usage.whatIfs >= TOOL_BUDGET.whatIfs)
+    return reply({
+      error:
+        'The what-if limit for this answer is used up. Answer with the forecasts you have.',
+    })
+  if (call.name === 'sprint_what_if') {
+    const without = stringList(call.args.without)
+    const finished = stringList(call.args.finished)
+    if (!without.length && !finished.length)
+      return reply({
+        error: 'Give item keys in "without", in "finished", or in both.',
+      })
+    const running = context.sprint?.running
+    const result = running && sprintWhatIf(running, { without, finished })
+    if (!result)
+      return reply({
+        error:
+          'This briefing has no sprint forecast to change. Say that the what-if cannot be calculated.',
+      })
+    usage.whatIfs += 1
+    const points = context.sprint?.unit === 'points'
+    const count = (value: typeof result.now) => ({
+      items: value.items,
+      likely_done: value.likelyDone,
+      done_with_85_percent_confidence: value.atLeast85,
+      ...(points && value.points
+        ? {
+            points: value.points.total,
+            points_likely_done: value.points.likely,
+          }
+        : {}),
+    })
+    const item = (entry: (typeof result.takenOut)[number]) => ({
+      key: entry.key,
+      state: entry.state,
+      ...(entry.chancePercent !== undefined
+        ? { chance_percent: entry.chancePercent }
+        : {}),
+      ...(points && entry.points !== undefined ? { points: entry.points } : {}),
+    })
+    const changed = result.takenOut.length + result.treatedAsFinished.length
+    return reply({
+      sprint: result.sprint,
+      days_left: result.daysLeft,
+      now: count(result.now),
+      then: count(result.then),
+      ...(result.takenOut.length
+        ? { taken_out: result.takenOut.map(item) }
+        : {}),
+      ...(result.treatedAsFinished.length
+        ? { treated_as_finished: result.treatedAsFinished.map(item) }
+        : {}),
+      still_not_likely: result.stillAtRisk.map(item),
+      ...(result.notInSprint.length
+        ? { not_in_this_sprint: result.notInSprint }
+        : {}),
+      note: changed
+        ? 'Each remaining item keeps its own chance: the forecast does not model people being freed up by the change.'
+        : 'None of these items is in the sprint, so nothing changes.',
+    })
+  }
+  if (call.name === 'finish_dates_what_if') {
+    const items = wholeNumber(call.args.items)
+    if (!items || items > WHAT_IF_MAX_ITEMS)
+      return reply({
+        error: `Give "items" as a whole number from 1 to ${WHAT_IF_MAX_ITEMS}.`,
+      })
+    const result = finishDatesWhatIf(context.forecast, items)
+    if (!result)
+      return reply({
+        error:
+          'This briefing has no finish forecast to make again. Say that the what-if cannot be calculated.',
+      })
+    usage.whatIfs += 1
+    return reply({
+      items: result.items,
+      finished_by: {
+        '50_percent_confidence': result.p50,
+        '70_percent_confidence': result.p70,
+        '85_percent_confidence': result.p85,
+        '95_percent_confidence': result.p95,
+      },
+      all_within_two_weeks_percent: result.withinTwoWeeksPercent,
+      ...(result.now
+        ? {
+            today: {
+              items_in_progress: result.now.items,
+              '50_percent_confidence': result.now.p50,
+              '85_percent_confidence': result.now.p85,
+            },
+          }
+        : {}),
+      based_on: {
+        from: result.basis.from,
+        to: result.basis.to,
+        days: result.basis.days,
+        items_finished: result.basis.finished,
+      },
+      note: 'A date of null is more than a year away. The forecast assumes the pace of the sampled days continues.',
+    })
+  }
+  return reply({ error: `There is no tool called ${call.name}.` })
 }

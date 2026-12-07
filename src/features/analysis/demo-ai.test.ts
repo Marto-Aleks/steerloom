@@ -41,6 +41,8 @@ describe("the demo's recorded Steerloom AI answers", () => {
   it('name no dates, which would go stale as the board moves with today', () => {
     for (const answer of recording.answers) {
       const text = `${answer.message} ${JSON.stringify(answer.card ?? {})}`
+      // An answer Steerloom could not read is nothing to replay.
+      expect(answer.message, answer.label).not.toMatch(/could not read/)
       expect(text, answer.label).not.toMatch(
         /\b\d{4}-\d\d-\d\d\b|\b\d{1,2} (?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b|\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b \d{1,2}\b/,
       )
@@ -97,6 +99,8 @@ describe("the Scrum demo's recorded Steerloom AI answers", () => {
   it('name no dates and no weekdays, which would go stale', () => {
     for (const answer of scrum.answers) {
       const text = `${answer.message} ${JSON.stringify(answer.card ?? {})}`
+      // An answer Steerloom could not read is nothing to replay.
+      expect(answer.message, answer.label).not.toMatch(/could not read/)
       expect(text, answer.label).not.toMatch(
         /\b\d{4}-\d\d-\d\d\b|\b\d{1,2} (?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b|\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b \d{1,2}\b|\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/,
       )

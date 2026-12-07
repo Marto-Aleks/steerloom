@@ -74,3 +74,20 @@ it('says so when a provider reports no token counts, and names a failure', () =>
     '[ai] answer failed 502 · openai gateway default · 3.0 s · 1 model call · no board reads · tokens not reported',
   )
 })
+
+it('counts what-if forecasts, and a plain answer’s items nobody gave the AI', () => {
+  const stats = answerStats({
+    outcome: 'text',
+    startedAt: 0,
+    now: 9_000,
+    usage,
+    agent: { toolCalls: 2, items: 0, whatIfs: 2 },
+    unchecked: ['DEMO-77'],
+  })
+  expect(stats).toMatchObject({ reads: { whatIfs: 2 }, unchecked: 1 })
+  const line = statsLine({ format: 'openai', model: 'fictional-model' }, stats)
+  expect(line).toContain(' · 2 what-ifs · ')
+  expect(line).toContain('1 not checked')
+  // Counts only: the item itself never reaches the log.
+  expect(line).not.toContain('DEMO-77')
+})

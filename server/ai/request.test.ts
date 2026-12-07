@@ -4,6 +4,7 @@ import {
   AI_USER_MESSAGE_CHAR_LIMIT,
 } from '../../src/lib/ai/conversation'
 import { parseAiChatRequest } from './request'
+import { TEAM_NOTES_LIMIT } from '../../src/lib/workspace/model'
 
 const validRequest = {
   context: {
@@ -301,6 +302,19 @@ describe('on-prem AI request validation', () => {
       nextTwoWeeks: forecast.nextTwoWeeks,
     })
     expect(JSON.stringify(withForecast(forecast))).not.toContain('DEMO-SECRET')
+    // The daily sample a what-if forecast is made from: a whole number for
+    // each sampled day, or the forecast is refused.
+    const sampledDaily = Array.from({ length: 56 }, (_, day) => day % 3)
+    expect(
+      withForecast({ ...forecast, sampledDaily })?.context.forecast,
+    ).toMatchObject({ sampledDaily })
+    for (const wrong of [
+      sampledDaily.slice(1),
+      sampledDaily.map((count) => count + 0.5),
+      sampledDaily.map(() => -1),
+      'not a list',
+    ])
+      expect(withForecast({ ...forecast, sampledDaily: wrong })).toBeNull()
     expect(
       withForecast({ ...forecast, finishCurrentWork: null })?.context.forecast,
     ).toMatchObject({ finishCurrentWork: null })
@@ -588,7 +602,10 @@ describe('on-prem AI request validation', () => {
     expect(
       parseAiChatRequest({
         ...validRequest,
-        context: { ...validRequest.context, teamNotes: 'x'.repeat(601) },
+        context: {
+          ...validRequest.context,
+          teamNotes: 'x'.repeat(TEAM_NOTES_LIMIT + 1),
+        },
       }),
     ).toBeNull()
   })

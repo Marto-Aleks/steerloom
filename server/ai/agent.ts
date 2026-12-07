@@ -10,9 +10,13 @@ import {
   runBoardTool,
   type AgentToolResult,
   codeTool,
+  isCalculation,
   runCodeTool,
+  runWhatIfTool,
+  whatIfTools,
 } from './agent-tools'
 import { looksLikeCard } from './answer-card'
+import { newSeen, see } from './answer-check'
 import type { BoardReader } from './board-reader'
 import {
   AiUpstreamError,
@@ -56,6 +60,8 @@ export interface AgentStats {
   detailed: number
   searches: number
   code: number
+  /** Forecasts made again for a changed plan. */
+  whatIfs: number
   /** The model answered a why question without reading and was sent back. */
   nudged: boolean
   /** The turn limit ended the reading. */
@@ -171,6 +177,11 @@ export async function runAgent(
         : { role: 'assistant' as const, content: message.content },
     )
   const skillTrace = { id: skill.id, name: skill.name }
+  // Every item key and figure the model is given, for the check of its
+  // answer: the conversation here, each read as it comes back.
+  const seen = newSeen()
+  for (const message of run.messages) see(seen, message.content)
+  see(seen, run.conversationSummary ?? '')
 
   if (run.boardDeclined) {
     report({ step: 'answer', label: 'Writing' })
@@ -181,13 +192,14 @@ export async function runAgent(
       run.conversationSummary,
       signal,
     )
-    return { message, skill: skillTrace }
+    return { message, skill: skillTrace, seen }
   }
 
   const lookup = run.context.codeLookup ?? []
   const tools = [
     ...boardTools(reader),
     ...(lookup.length ? [codeTool(reader.keyExample)] : []),
+    ...whatIfTools(run.context, reader.keyExample),
   ]
   const usage = newToolUsage()
   const checked = new Set<string>()
@@ -204,6 +216,7 @@ export async function runAgent(
     detailed: usage.detailed,
     searches: usage.searches,
     code: usage.code,
+    whatIfs: usage.whatIfs,
     nudged,
     outOfTurns,
   })
@@ -214,6 +227,7 @@ export async function runAgent(
       notOnBoard(askedKeys(reader, question), checked, unavailable) ?? text,
     skill: skillTrace,
     stats: stats(),
+    seen,
     ...(checked.size || unavailable.size
       ? {
           jira: {
@@ -276,13 +290,16 @@ export async function runAgent(
       }
       return answer(step.text)
     }
-    if (!run.boardAllowed)
+    // Reading the board needs the person's yes; a calculation on the
+    // briefing's own facts does not.
+    const reads = step.toolCalls
+      .slice(0, CALLS_PER_TURN)
+      .filter((call) => !isCalculation(call.name))
+    if (!run.boardAllowed && reads.length)
       return {
         confirmation: {
           board: reader.label,
-          requests: step.toolCalls
-            .slice(0, CALLS_PER_TURN)
-            .map((call) => describeToolCall(reader, call)),
+          requests: reads.map((call) => describeToolCall(reader, call)),
           skill: skillTrace,
         },
         stats: stats(),
@@ -305,18 +322,22 @@ export async function runAgent(
       report({
         step: 'jira',
         label: describeToolCall(reader, call),
-        detail:
-          call.name === 'get_code'
+        detail: isCalculation(call.name)
+          ? 'Calculated by Steerloom'
+          : call.name === 'get_code'
             ? 'Read-only · GitHub, already loaded'
             : `Read-only · ${reader.label}`,
       })
     }
     const runs = await inParallel(allowed, READS_AT_ONCE, async (call) =>
-      call.name === 'get_code'
-        ? { result: runCodeTool(lookup, call, usage) }
-        : await runBoardTool(reader, call, usage, signal),
+      isCalculation(call.name)
+        ? { result: runWhatIfTool(run.context, call, usage) }
+        : call.name === 'get_code'
+          ? { result: runCodeTool(lookup, call, usage) }
+          : await runBoardTool(reader, call, usage, signal),
     )
     const results: AgentToolResult[] = runs.map((run) => run.result)
+    for (const result of results) see(seen, result.content)
     for (const run of runs) {
       if (!('checked' in run)) continue
       run.checked.forEach((key) => checked.add(key))

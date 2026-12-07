@@ -8,7 +8,8 @@ import {
   type DemoTeam,
   type RecordedAnswer,
 } from '../../../src/features/analysis/demo-ai'
-import { finishAnswer } from '../answer-card'
+import { finishAnswer, looksLikeCard } from '../answer-card'
+import type { SeenEvidence } from '../answer-check'
 import { runAgent } from '../agent'
 import { AiClient } from '../client'
 import { aiConfigFromKey, DEFAULT_ANTHROPIC_MODEL } from '../workspace-key'
@@ -70,36 +71,58 @@ async function main() {
     `Recording ${questions.length} ${TEAM} demo answers with ${model}\n`,
   )
   for (const question of questions) {
-    const started = Date.now()
     // One client per question, so its counts are that question's cost.
     const client = new AiClient(config)
-    const trail: RecordedAnswer['trail'] = []
-    const result = await runAgent({
-      client,
-      reader: demoBoardReader(
-        snapshot,
-        TEAM === 'scrum' ? SCRUM_DEMO_NOTES : DEMO_ITEM_NOTES,
-      ),
-      context,
-      messages: [{ role: 'user', content: question.question }],
-      boardAllowed: true,
-      boardDeclined: false,
-      report: (event: Omit<ProgressEvent, 'type'>) =>
-        trail.push({
-          step: event.step,
-          label: event.label,
-          at: Date.now() - started,
-        }),
-      signal: AbortSignal.timeout(240_000),
-    })
-    const jira = result.jira as { checkedKeys?: string[] } | undefined
-    const checked = jira?.checkedKeys ?? []
-    const finished = finishAnswer(
-      typeof result.message === 'string' ? result.message : '',
-      context,
-      { checked: new Set(checked) },
-    )
-    if (!finished.message) throw new Error(`No answer for "${question.label}"`)
+    const ask = async () => {
+      const started = Date.now()
+      const trail: RecordedAnswer['trail'] = []
+      const result = await runAgent({
+        client,
+        reader: demoBoardReader(
+          snapshot,
+          TEAM === 'scrum' ? SCRUM_DEMO_NOTES : DEMO_ITEM_NOTES,
+        ),
+        context,
+        messages: [{ role: 'user', content: question.question }],
+        boardAllowed: true,
+        boardDeclined: false,
+        report: (event: Omit<ProgressEvent, 'type'>) =>
+          trail.push({
+            step: event.step,
+            label: event.label,
+            at: Date.now() - started,
+          }),
+        signal: AbortSignal.timeout(240_000),
+      })
+      const raw = typeof result.message === 'string' ? result.message : ''
+      const jira = result.jira as { checkedKeys?: string[] } | undefined
+      const checked = jira?.checkedKeys ?? []
+      const finished = finishAnswer(raw, context, {
+        checked: new Set(checked),
+        ...(result.seen ? { seen: result.seen as SeenEvidence } : {}),
+      })
+      return {
+        started,
+        trail,
+        result,
+        checked,
+        finished,
+        // Meant as a card and not readable as one: nothing to show a visitor.
+        unreadable: !finished.card && looksLikeCard(raw),
+      }
+    }
+    // A model now and then writes a card that cannot be read. The demo must
+    // never replay that, so the question is asked again, three times at most.
+    let attempt = await ask()
+    for (let again = 0; attempt.unreadable && again < 2; again++) {
+      console.log(
+        `↻ ${question.label}: the answer could not be read, asking again`,
+      )
+      attempt = await ask()
+    }
+    const { started, trail, result, checked, finished } = attempt
+    if (!finished.message || attempt.unreadable)
+      throw new Error(`No readable answer for "${question.label}"`)
     const skill = result.skill as RecordedAnswer['skill']
     answers.push({
       ...question,

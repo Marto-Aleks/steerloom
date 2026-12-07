@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { expect, it } from 'vitest'
 import { checkAnswerCard, finishAnswer, splitFollowUps } from './answer-card'
+import { newSeen, see } from './answer-check'
 import { EVAL_CONTEXT } from './eval/board'
 import type { AiReportContext } from '../../src/lib/ai/report-context'
 
@@ -533,4 +534,25 @@ it('takes a card’s followUps without changing the card', () => {
     'Draft a note to Ben',
     'What if Logistics stays silent?',
   ])
+})
+
+it('says under a plain answer which items the AI was never given', () => {
+  const read = { checked: new Set(['EVAL-101']) }
+  const answer =
+    'EVAL-101 waits on a review, and EVAL-999 is stuck the same way.'
+  // With what the model was given: the conversation and what it read.
+  const seen = see(newSeen(), 'Why is EVAL-101 late? {"key":"EVAL-101"}')
+  expect(finishAnswer(answer, EVAL_CONTEXT, { ...read, seen })).toEqual({
+    message: answer,
+    unchecked: ['EVAL-999'],
+  })
+  // An item the person asked about is theirs to name, read or not.
+  expect(
+    finishAnswer('EVAL-999 is not on this board.', EVAL_CONTEXT, {
+      ...read,
+      seen: see(newSeen(), 'What about EVAL-999?'),
+    }),
+  ).toEqual({ message: 'EVAL-999 is not on this board.' })
+  // Without it, as before: only a card is checked.
+  expect(finishAnswer(answer, EVAL_CONTEXT, read)).toEqual({ message: answer })
 })

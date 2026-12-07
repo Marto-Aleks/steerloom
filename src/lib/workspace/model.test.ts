@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseFigmaFiles, readDashboard } from './model'
+import { parseFigmaFiles, readDashboard, TEAM_NOTES_LIMIT } from './model'
 
 const dashboard = {
   id: 'sample:1',
@@ -88,7 +88,10 @@ describe('dashboard configuration', () => {
       readDashboard({ ...dashboard, teamNotes: '   ' }),
     ).not.toHaveProperty('teamNotes')
     expect(() =>
-      readDashboard({ ...dashboard, teamNotes: 'x'.repeat(601) }),
+      readDashboard({
+        ...dashboard,
+        teamNotes: 'x'.repeat(TEAM_NOTES_LIMIT + 1),
+      }),
     ).toThrow()
     expect(() => readDashboard({ ...dashboard, teamNotes: 42 })).toThrow()
   })

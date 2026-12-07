@@ -63,7 +63,15 @@ export interface ThroughputForecast {
 }
 
 export type ThroughputForecastResult =
-  | { forecast: ThroughputForecast; simulatedDays: number }
+  | {
+      forecast: ThroughputForecast
+      simulatedDays: number
+      /**
+       * Items finished on each sampled day, oldest first: what the forecast
+       * was drawn from, and what a what-if forecast is drawn from again.
+       */
+      daily: number[]
+    }
   | { unavailable: string; basis: ForecastBasis | null }
 
 export function forecastThroughput({
@@ -193,6 +201,7 @@ export function forecastThroughput({
       },
     },
     simulatedDays,
+    daily,
   }
 }
 

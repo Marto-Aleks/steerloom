@@ -4,7 +4,11 @@ import type {
   AiPullRequestEvidence,
 } from '../../../src/lib/ai/pull-request-evidence'
 import type { AiJiraIssueEvidence } from '../../../src/lib/ai/jira-evidence'
-import type { AiReportContext } from '../../../src/lib/ai/report-context'
+import type {
+  AiForecast,
+  AiReportContext,
+} from '../../../src/lib/ai/report-context'
+import { forecastThroughput } from '../../../src/lib/statistics/forecast'
 import type { BoardReader, BoardSearch } from '../board-reader'
 
 /*
@@ -460,6 +464,28 @@ const pullRequests: AiPullRequestEvidence = {
 }
 
 /** The briefing the AI sees, as Steerloom would build it for this board. */
+/**
+ * The board's forecast, made as the briefing makes it: fifteen items
+ * finished in the eight weeks before today, in uneven batches, and eleven in
+ * progress. With its daily sample, so a what-if forecast can be made again.
+ */
+function evalForecast(): AiForecast {
+  const sampleStart = EVAL_NOW - (EVAL_NOW % DAY) - 56 * DAY
+  const finishedOnDay = [
+    4, 4, 4, 11, 11, 18, 25, 25, 25, 32, 39, 39, 46, 53, 53,
+  ]
+  const result = forecastThroughput({
+    completedExits: finishedOnDay.map((day) =>
+      new Date(sampleStart + day * DAY + DAY / 2).toISOString(),
+    ),
+    asOf: new Date(EVAL_NOW).toISOString(),
+    currentWorkInProgress: 11,
+    historyStart: new Date(sampleStart).toISOString(),
+  })
+  if (!('forecast' in result)) return { unavailable: result.unavailable }
+  return { ...result.forecast, sampledDaily: result.daily }
+}
+
 export const EVAL_CONTEXT: AiReportContext = {
   generatedAt: new Date(EVAL_NOW).toISOString(),
   sourceLabel: 'EVAL · Fictional test board',
@@ -541,24 +567,7 @@ export const EVAL_CONTEXT: AiReportContext = {
     ],
   },
   // Eleven items in progress against about two finished a week.
-  forecast: {
-    basis: {
-      sampleStart: '2026-09-13',
-      sampleEndExclusive: '2026-11-08',
-      sampledDays: 56,
-      completedItems: 15,
-    },
-    finishCurrentWork: {
-      items: 11,
-      p50: '2026-12-16',
-      p70: '2026-12-27',
-      p85: '2027-01-09',
-      p95: '2027-01-26',
-      beyondYear: false,
-      withinTwoWeeksPercent: 2,
-    },
-    nextTwoWeeks: { atLeastItemsP85: 2, itemsP50: 4 },
-  },
+  forecast: evalForecast(),
   pullRequests,
   codeLookup: EVAL_CODE,
 }

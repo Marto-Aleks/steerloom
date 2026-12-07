@@ -134,7 +134,7 @@ export function readRepositoryList(text: string): {
 }
 
 /** Team notes stay short: a few facts, not a document. */
-export const TEAM_NOTES_LIMIT = 600
+export const TEAM_NOTES_LIMIT = 1_500
 export type AiProvider = 'anthropic' | 'openai' | 'custom'
 
 /** Public description of the workspace AI key; the key itself never leaves the server. */

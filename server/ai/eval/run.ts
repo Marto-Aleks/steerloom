@@ -14,6 +14,11 @@ import { WorkspaceStore } from '../../workspace/store'
 import type { AnswerCard } from '../../../src/lib/ai/answer-card'
 import type { AiReportContext } from '../../../src/lib/ai/report-context'
 import { finishAnswer } from '../answer-card'
+import {
+  seenInBriefing,
+  untracedFigures,
+  type SeenEvidence,
+} from '../answer-check'
 import { runAgent } from '../agent'
 import { AiClient, type AiUsage } from '../client'
 import { loadAiServerConfig, type AiServerConfig } from '../config'
@@ -235,6 +240,12 @@ interface Run {
   seconds: number
   usage: AiUsage
   judge?: string
+  /** Items a plain answer names that were in nothing the model was given. */
+  unchecked?: string[]
+  /** Figures of the answer found nowhere in what the model was given. */
+  untraced?: string[]
+  /** Forecasts made again for a changed plan. */
+  whatIfs?: number
 }
 
 async function ask(
@@ -250,6 +261,9 @@ async function ask(
   let answer = ''
   let card: AnswerCard | undefined
   let followUps: string[] = []
+  let unchecked: string[] = []
+  let untraced: string[] = []
+  let whatIfs = 0
   let error: string | undefined
   try {
     const result = await runAgent({
@@ -265,6 +279,8 @@ async function ask(
       report: () => undefined,
       signal: AbortSignal.timeout(240_000),
     })
+    const given = result.seen as SeenEvidence | undefined
+    whatIfs = (result.stats as { whatIfs?: number } | undefined)?.whatIfs ?? 0
     // As the reader sees it: a checked card's text, or the plain answer.
     const finished = finishAnswer(
       typeof result.message === 'string' ? result.message : '',
@@ -274,18 +290,35 @@ async function ask(
           (result.jira as { checkedKeys?: string[] } | undefined)
             ?.checkedKeys ?? [],
         ),
+        ...(given ? { seen: given } : {}),
       },
     )
     answer = finished.message
     card = finished.card
     followUps = finished.followUps ?? []
+    unchecked = finished.unchecked ?? []
+    // The answer's figures that are nowhere in the briefing, the question
+    // or what was read: worked out by the model, or made up. To read by.
+    if (given) {
+      const briefing = seenInBriefing(context)
+      untraced = untracedFigures(answer, {
+        keys: given.keys,
+        figures: new Set([...briefing.figures, ...given.figures]),
+      })
+    }
   } catch (caught) {
     error = caught instanceof Error ? caught.message : String(caught)
   }
   const seconds = Math.round((Date.now() - started) / 1000)
   const score = error
     ? { pass: false, failures: [`error: ${error}`] }
-    : scoreAnswer(test, answer, board.readKeys(), card ? 'card' : 'text')
+    : scoreAnswer(
+        test,
+        answer,
+        board.readKeys(),
+        card ? 'card' : 'text',
+        whatIfs,
+      )
   let graded: Verdict | undefined
   if (grader && !error && answer)
     graded = await judge(grader, test, answer).catch(
@@ -308,6 +341,9 @@ async function ask(
     seconds,
     usage: client.usage(),
     ...(graded ? { judge: graded.why } : {}),
+    ...(unchecked.length ? { unchecked } : {}),
+    ...(untraced.length ? { untraced } : {}),
+    whatIfs,
   }
 }
 
@@ -336,6 +372,7 @@ async function regrade(path: string, grader: AiClient | null) {
         answer: string
         card?: AnswerCard
         followUps?: string[]
+        whatIfs?: number
         seconds?: number
         reads: Array<{ keys: string[] }>
       }>
@@ -360,6 +397,7 @@ async function regrade(path: string, grader: AiClient | null) {
         run.answer,
         new Set(run.reads.flatMap((read) => read.keys)),
         'card' in run ? (run.card ? 'card' : 'text') : undefined,
+        'whatIfs' in run ? run.whatIfs : undefined,
       )
       const graded =
         grader && run.answer
@@ -484,6 +522,10 @@ async function main() {
     `${total.requests} model calls · ${tokens(total)} · median ${seconds}s an answer`,
   )
   console.log(styleLine(results))
+  const everyRun = results.flatMap((result) => result.runs)
+  console.log(
+    `${everyRun.filter((run) => run.unchecked?.length).length} answers name an item nobody gave the model · ${everyRun.filter((run) => run.untraced?.length).length} of ${everyRun.length} hold a figure not found in what the model was given (worked out or made up: read them in the answers file)`,
+  )
 
   const out = expand(option('out') ?? '.eval')
   mkdirSync(out, { recursive: true })
@@ -515,7 +557,7 @@ async function main() {
       `${passedRuns} of ${totalRuns} runs passed · ${when}`,
       ...results.map((result) => {
         const shown = result.runs.find((run) => !run.pass) ?? result.runs[0]!
-        return `\n## ${result.passes === result.runs.length ? '✓' : '✗'} ${result.passes}/${result.runs.length} · ${result.question}\n\n**Board:** ${result.board} · **Expected:** ${result.expect}\n\n${shown.failures.length ? `**Failed:** ${shown.failures.join('; ')}\n\n` : ''}**Read:** ${[...new Set(shown.reads.flatMap((read) => read.keys))].join(', ') || 'nothing'} · ${shown.seconds}s · ${shown.usage.requests} model calls\n\n${shown.answer}`
+        return `\n## ${result.passes === result.runs.length ? '✓' : '✗'} ${result.passes}/${result.runs.length} · ${result.question}\n\n**Board:** ${result.board} · **Expected:** ${result.expect}\n\n${shown.failures.length ? `**Failed:** ${shown.failures.join('; ')}\n\n` : ''}**Read:** ${[...new Set(shown.reads.flatMap((read) => read.keys))].join(', ') || 'nothing'} · ${shown.seconds}s · ${shown.usage.requests} model calls${shown.unchecked?.length ? `\n\n**Names items nobody gave it:** ${shown.unchecked.join(', ')}` : ''}${shown.untraced?.length ? `\n\n**Figures not found in what it was given:** ${shown.untraced.join(', ')}` : ''}\n\n${shown.answer}`
       }),
     ].join('\n'),
   )

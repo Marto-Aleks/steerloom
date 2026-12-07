@@ -16,11 +16,13 @@ import {
 } from './agent'
 import {
   AI_RETRY,
+  isDeclined,
   learnedStyles,
   type AgentStep,
   type AiClient,
 } from './client'
 import { aiConfigFromKey } from './workspace-key'
+import { EVAL_SPRINT_CONTEXT } from './eval/board'
 import { createAiHandler } from './vite-plugin'
 
 /*
@@ -880,4 +882,132 @@ it('answers a question about the screen from the briefing, without the push to r
       [done],
     ),
   ).toEqual(['Checking the numbers'])
+})
+
+it('makes a forecast again for a what-if without asking to read the board', async () => {
+  const board = fakeBoard()
+  const { agent, bodies } = model(
+    'https://api.openai.com',
+    '/v1/chat/completions',
+    [
+      openAiToolCall({ without: ['EVAL-107', 'EVAL-101'] }, 'sprint_what_if'),
+      openAiText('Without them 6 items and 18 points are left; 3 are likely.'),
+    ],
+  )
+  const ask = await serve('openai', agent, board.reader)
+  const reply = await ask({
+    context: EVAL_SPRINT_CONTEXT,
+    allowJiraForConversation: false,
+    messages: [
+      { role: 'user', content: 'What if we take EVAL-107 and EVAL-101 out?' },
+    ],
+  })
+  // A calculation on the briefing's own facts: no permission asked, nothing read.
+  expect(reply.confirmation).toBeUndefined()
+  expect(reply.message).toBe(
+    'Without them 6 items and 18 points are left; 3 are likely.',
+  )
+  expect(board.reads).toEqual([])
+  const offered = (
+    bodies[0]!.tools as Array<{ function: { name: string } }>
+  ).map((tool) => tool.function.name)
+  expect(offered).toEqual(
+    expect.arrayContaining(['sprint_what_if', 'finish_dates_what_if']),
+  )
+  // The forecast made again went back to the model as the tool's answer.
+  const result = (bodies[1]!.messages as Array<Record<string, unknown>>).at(-1)!
+  expect(result).toMatchObject({ role: 'tool', tool_call_id: 'call-1' })
+  expect(JSON.parse(String(result.content))).toMatchObject({
+    now: { items: 8, likely_done: 3, points: 31 },
+    then: { items: 6, likely_done: 3, points: 18 },
+  })
+  // What the model was given never leaves the server.
+  expect(reply).not.toHaveProperty('seen')
+})
+
+it('still asks before a board read that comes with a what-if', async () => {
+  const board = fakeBoard()
+  const { agent } = model('https://api.openai.com', '/v1/chat/completions', [
+    {
+      choices: [
+        {
+          message: {
+            role: 'assistant',
+            content: null,
+            tool_calls: [
+              {
+                id: 'call-1',
+                type: 'function',
+                function: {
+                  name: 'sprint_what_if',
+                  arguments: JSON.stringify({ without: ['EVAL-107'] }),
+                },
+              },
+              {
+                id: 'call-2',
+                type: 'function',
+                function: {
+                  name: 'get_items',
+                  arguments: JSON.stringify({ keys: ['DEMO-36'] }),
+                },
+              },
+            ],
+          },
+        },
+      ],
+    },
+  ])
+  const ask = await serve('openai', agent, board.reader)
+  const reply = await ask({
+    context: EVAL_SPRINT_CONTEXT,
+    allowJiraForConversation: false,
+  })
+  // Only the read is asked about; the calculation is not a read.
+  expect(reply.confirmation).toMatchObject({
+    requests: ['Read DEMO-36: status, owner, priority and dates'],
+  })
+  expect(board.reads).toEqual([])
+})
+
+it('says so plainly when the model declines to answer', async () => {
+  const board = fakeBoard()
+  const declined = [
+    // OpenAI: a refusal in place of the answer.
+    {
+      choices: [
+        {
+          message: { role: 'assistant', content: null, refusal: 'I cannot.' },
+          finish_reason: 'stop',
+        },
+      ],
+    },
+    // A provider's content filter.
+    {
+      choices: [
+        {
+          message: { role: 'assistant', content: '' },
+          finish_reason: 'content_filter',
+        },
+      ],
+    },
+  ]
+  for (const answer of declined) {
+    const { agent } = model('https://api.openai.com', '/v1/chat/completions', [
+      answer,
+    ])
+    const ask = await serve('openai', agent, board.reader)
+    const reply = await ask({ allowJiraForConversation: true })
+    expect(reply.error).toBe(
+      'The AI model declined to answer this question. Ask it another way, or ask about what the board shows.',
+    )
+    server?.close()
+  }
+  // Anthropic and Gemini say it their own way.
+  expect(isDeclined({ stop_reason: 'refusal', content: [] })).toBe(true)
+  expect(isDeclined({ candidates: [{ finishReason: 'SAFETY' }] })).toBe(true)
+  expect(isDeclined({ promptFeedback: { blockReason: 'SAFETY' } })).toBe(true)
+  // An ordinary answer, in each format, is not a refusal.
+  expect(isDeclined(openAiText('All fine.'))).toBe(false)
+  expect(isDeclined({ stop_reason: 'end_turn', content: [] })).toBe(false)
+  expect(isDeclined({ candidates: [{ finishReason: 'STOP' }] })).toBe(false)
 })

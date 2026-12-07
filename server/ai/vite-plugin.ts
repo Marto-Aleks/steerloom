@@ -17,6 +17,7 @@ import type { JiraServerConnection } from '../jira/config'
 import { JiraUpstreamError, JiraClient } from '../jira/jira-client'
 import type { BoardReader } from './board-reader'
 import { finishAnswer, looksLikeCard } from './answer-card'
+import { newSeen, see, type SeenEvidence } from './answer-check'
 import { answerStats, statsLine, type AnswerOutcome } from './answer-stats'
 import type { AgentStats } from './agent'
 import type { AnswerCard } from '../../src/lib/ai/answer-card'
@@ -217,6 +218,7 @@ export function createAiHandler(
         usage: spent?.(),
         agent: payload.stats as Partial<AgentStats> | undefined,
         card: payload.card as AnswerCard | undefined,
+        unchecked: payload.unchecked as string[] | undefined,
       })
       console.info(statsLine(config, stats, status))
       return stats
@@ -490,6 +492,14 @@ export function createAiHandler(
               message,
               skill: { id: skill.id, name: skill.name },
               stats: plannerStats,
+              // The conversation and the items read for this answer.
+              seen: see(
+                seenInConversation(
+                  chatRequest.messages,
+                  chatRequest.conversationSummary,
+                ),
+                JSON.stringify(jiraEvidence ?? {}),
+              ),
               ...(jiraEvidence
                 ? {
                     jira: {
@@ -657,19 +667,34 @@ function withCard(
   outcome: Record<string, unknown>,
   context: AiReportContext,
 ): Record<string, unknown> {
-  if (typeof outcome.message !== 'string') return outcome
-  const jira = outcome.jira as { checkedKeys?: string[] } | undefined
-  const finished = finishAnswer(outcome.message, context, {
+  // What the model was given stays on the server: it is only for the check.
+  const { seen, ...shown } = outcome as Record<string, unknown> & {
+    seen?: SeenEvidence
+  }
+  if (typeof shown.message !== 'string') return shown
+  const jira = shown.jira as { checkedKeys?: string[] } | undefined
+  const finished = finishAnswer(shown.message, context, {
     checked: new Set(jira?.checkedKeys ?? []),
+    ...(seen ? { seen } : {}),
   })
   return {
-    ...outcome,
+    ...shown,
     ...finished,
     // Meant as a card but not readable as one: counted, never shown raw.
-    ...(!finished.card && looksLikeCard(outcome.message)
+    ...(!finished.card && looksLikeCard(shown.message)
       ? { unreadableCard: true }
       : {}),
   }
+}
+
+/** The item keys and figures in a conversation, for the check of its answer. */
+function seenInConversation(
+  messages: ReadonlyArray<{ content: string }>,
+  summary?: string,
+): SeenEvidence {
+  const seen = newSeen()
+  for (const message of messages) see(seen, message.content)
+  return see(seen, summary ?? '')
 }
 
 /** The finished reply with what it took, in place of the agent's own counts. */

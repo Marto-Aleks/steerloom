@@ -219,3 +219,17 @@ export function answerCardText(card: AnswerCard): string {
   ]
   return lines.join('\n').trim()
 }
+
+/** "SHOP-9", "SHOP-9 and SHOP-12", "SHOP-9, SHOP-12 and SHOP-14". */
+const listedKeys = (keys: string[]) =>
+  keys.length < 3
+    ? keys.join(' and ')
+    : `${keys.slice(0, -1).join(', ')} and ${keys.at(-1)}`
+
+/**
+ * Under a plain answer: the items it names that were in nothing the AI was
+ * given, so nobody checked what it says about them.
+ */
+export function uncheckedNote(keys: string[]): string {
+  return `Not checked: ${listedKeys(keys)} ${keys.length === 1 ? 'is' : 'are'} not in this briefing or in what Steerloom AI read.`
+}

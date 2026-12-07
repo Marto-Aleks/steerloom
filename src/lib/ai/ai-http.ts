@@ -50,12 +50,18 @@ export interface AiConversationMessage {
   card?: AnswerCard
   /** What the AI suggests asking next, shown as buttons. Never sent. */
   followUps?: string[]
+  /**
+   * Items a plain answer names that were in nothing the AI was given, so
+   * nobody checked what it says about them. Never sent.
+   */
+  unchecked?: string[]
 }
 
 interface AiChatResponse {
   message?: string
   card?: AnswerCard
   followUps?: string[]
+  unchecked?: string[]
   confirmation?: AiAgentConfirmation
   skill?: AiAgentSkillTrace
   jira?: {
@@ -73,6 +79,7 @@ export interface AiChatResult {
   message: string
   card?: AnswerCard
   followUps?: string[]
+  unchecked?: string[]
   confirmation?: AiAgentConfirmation
   skill?: AiAgentSkillTrace
   checkedJiraKeys: string[]
@@ -133,6 +140,13 @@ export async function sendAiChat(
           followUps: response.followUps
             .filter((question) => typeof question === 'string')
             .slice(0, 2),
+        }
+      : {}),
+    ...(Array.isArray(response.unchecked) && response.unchecked.length
+      ? {
+          unchecked: response.unchecked.filter(
+            (key) => typeof key === 'string',
+          ),
         }
       : {}),
     confirmation: response.confirmation,

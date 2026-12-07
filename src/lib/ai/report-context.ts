@@ -268,7 +268,14 @@ export interface AiDataChecks {
  * Dates are yyyy-mm-dd; a null finish date means beyond a year.
  */
 export type AiForecast =
-  | (ThroughputForecast & { backtest?: ForecastBacktest })
+  | (ThroughputForecast & {
+      backtest?: ForecastBacktest
+      /**
+       * Items finished on each sampled day, oldest first. Never written
+       * into the prompt: a what-if forecast is rerun from it, in code.
+       */
+      sampledDaily?: number[]
+    })
   | { unavailable: string }
 
 interface AiPeriodSummary {
@@ -484,6 +491,7 @@ function toAiForecast(
     basis: { ...basis },
     finishCurrentWork: finishCurrentWork ? { ...finishCurrentWork } : null,
     nextTwoWeeks: { ...nextTwoWeeks },
+    sampledDaily: [...result.daily],
     ...(check
       ? {
           backtest: {

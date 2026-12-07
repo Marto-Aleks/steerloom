@@ -23,6 +23,10 @@ export const AI_PLANNER_TOKEN_BUDGET = 2_000
 export const AI_ANSWER_TOKEN_BUDGET = 4_000
 export const AI_REQUEST_TIMEOUT_MS = 180_000
 
+/** The model said no: said plainly, so it does not read as a fault. */
+const DECLINED =
+  'The AI model declined to answer this question. Ask it another way, or ask about what the board shows.'
+
 const BUDGET_EXHAUSTED =
   'The AI model spent all its room thinking and did not get to the answer, even after a second try with more room. Ask about fewer things at once, or choose a larger model in the AI settings.'
 
@@ -331,6 +335,7 @@ export class AiClient {
       signal,
       onText,
     )
+    if (isDeclined(payload)) throw new AiUpstreamError(502, DECLINED)
     let step = readAgentStep(payload, this.config.format)
     // Out of room while thinking: once more with twice the room.
     if (
@@ -688,6 +693,7 @@ export class AiClient {
       temperature,
       signal,
     )
+    if (isDeclined(payload)) throw new AiUpstreamError(502, DECLINED)
     let content = extractAssistantContent(payload)
     // Out of room while thinking: once more with twice the room.
     if (
@@ -1149,6 +1155,38 @@ function isReasoningBudgetExhausted(payload: unknown): boolean {
   return isRecord(first) && first.finish_reason === 'length'
 }
 
+/**
+ * The model, or its provider's filter, refused to answer. Each API says so
+ * its own way: Anthropic by stop_reason "refusal", OpenAI by a refusal text
+ * or finish_reason "content_filter", Gemini by a blocked prompt or a safety
+ * finish reason.
+ */
+export function isDeclined(payload: unknown): boolean {
+  if (!isRecord(payload)) return false
+  if (payload.stop_reason === 'refusal') return true
+  if (isRecord(payload.promptFeedback) && payload.promptFeedback.blockReason)
+    return true
+  if (Array.isArray(payload.candidates)) {
+    const first: unknown = payload.candidates[0]
+    return (
+      isRecord(first) &&
+      typeof first.finishReason === 'string' &&
+      ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII'].includes(
+        first.finishReason,
+      )
+    )
+  }
+  if (!Array.isArray(payload.choices)) return false
+  const first: unknown = payload.choices[0]
+  if (!isRecord(first)) return false
+  if (first.finish_reason === 'content_filter') return true
+  return (
+    isRecord(first.message) &&
+    typeof first.message.refusal === 'string' &&
+    first.message.refusal.trim() !== ''
+  )
+}
+
 function isCertificateError(value: unknown): boolean {
   const code = nestedErrorCode(value)
   return [
@@ -1321,6 +1359,18 @@ END_STEERLOOM_METRIC_DEFINITIONS`
  * How to join GitHub and the board. Only when pull requests are present:
  * the value is what neither source shows alone, never the state itself.
  */
+/**
+ * The forecast as the prompt shows it: without the daily counts it was drawn
+ * from, which only the what-if tool uses.
+ */
+function withoutDailySample(
+  context: AiReportContext,
+): Pick<AiReportContext, 'forecast'> {
+  const forecast = context.forecast
+  if (!forecast || 'unavailable' in forecast) return {}
+  return { forecast: { ...forecast, sampledDaily: undefined } }
+}
+
 /** Most active items one prompt lists with their code state. */
 export const CODE_BY_ITEM_LIMIT = 80
 
@@ -1487,7 +1537,7 @@ END_ACTIVE_SKILL
 ${conversationSummary ? `EARLIER_CONVERSATION_MEMORY\n${conversationSummary}\nEND_EARLIER_CONVERSATION_MEMORY\n` : ''}
 
 ${codeAndBoardSection(context)}${sprintSection(context)}${teamNotesSection(context.teamNotes)}REPORT_CONTEXT_JSON
-${JSON.stringify({ ...context, teamNotes: undefined, codeLookup: undefined, codeByItem: codeByItem(context) })}
+${JSON.stringify({ ...context, teamNotes: undefined, codeLookup: undefined, ...withoutDailySample(context), codeByItem: codeByItem(context) })}
 END_REPORT_CONTEXT_JSON`
 }
 

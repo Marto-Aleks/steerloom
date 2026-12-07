@@ -7,6 +7,7 @@ import {
   type AnswerSource,
 } from '../../src/lib/ai/answer-card'
 import type { AiReportContext } from '../../src/lib/ai/report-context'
+import { seenInBriefing, unseenKeys, type SeenEvidence } from './answer-check'
 
 /*
  * Turns the AI's answer into a checked card. The AI writes the fields; this
@@ -38,6 +39,11 @@ const PULL_REQUEST = /(?:[\w.-]+\/[\w.-]+)?#\d+\b/
 export interface CardEvidence {
   /** Items the AI read on the board in this answer. */
   checked: ReadonlySet<string>
+  /**
+   * Every item key in the conversation and in what was read for this answer.
+   * With it, a plain answer is checked too; without it, only a card is.
+   */
+  seen?: SeenEvidence
 }
 
 /** Every item key this briefing knows about, and those with a code trail. */
@@ -295,15 +301,20 @@ export function checkAnswerCard(
 }
 
 /**
- * The finished answer: a checked card with its text, or the plain answer.
- * An answer that was meant as a card but cannot be read is never shown as
- * raw JSON.
+ * The finished answer: a checked card with its text, or the plain answer
+ * with the items it names that nobody gave the AI. An answer that was meant
+ * as a card but cannot be read is never shown as raw JSON.
  */
 export function finishAnswer(
   answer: string,
   context: AiReportContext,
   evidence: CardEvidence,
-): { message: string; card?: AnswerCard; followUps?: string[] } {
+): {
+  message: string
+  card?: AnswerCard
+  followUps?: string[]
+  unchecked?: string[]
+} {
   const split = splitFollowUps(answer)
   const next = split.followUps.length ? { followUps: split.followUps } : {}
   const card = checkAnswerCard(split.answer, context, evidence)
@@ -313,7 +324,25 @@ export function finishAnswer(
       message:
         'Steerloom AI answered in a shape Steerloom could not read. Ask again, or ask a narrower question.',
     }
-  return { message: plainWords(split.answer), ...next }
+  const unchecked = evidence.seen
+    ? unseenKeys(
+        split.answer,
+        [...knownKeys(context).board, ...evidence.checked],
+        {
+          keys: new Set([
+            ...seenInBriefing(context).keys,
+            ...evidence.seen.keys,
+            ...evidence.checked,
+          ]),
+          figures: evidence.seen.figures,
+        },
+      )
+    : []
+  return {
+    message: plainWords(split.answer),
+    ...next,
+    ...(unchecked.length ? { unchecked } : {}),
+  }
 }
 
 /** Most follow-up questions shown, and the longest kept. */

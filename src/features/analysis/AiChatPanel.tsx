@@ -43,6 +43,7 @@ import { withoutFollowUpLine } from '../../lib/ai/follow-ups'
 import { RichText } from './AiRichText'
 import { AgentActivity } from './AgentActivity'
 import { AnswerCard } from './AnswerCard'
+import { uncheckedNote } from '../../lib/ai/answer-card'
 import { StreamingAnswer } from './StreamingAnswer'
 import {
   recordedAnswer,
@@ -189,6 +190,8 @@ export function AiChatPanel({
   }
   const [copied, setCopied] = useState<number | null>(null)
   const activeRequest = useRef<AbortController | null>(null)
+  /** The person pressed Stop on the request that is ending. */
+  const stopped = useRef(false)
   const conversationRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const launcherRef = useRef<HTMLButtonElement>(null)
@@ -327,6 +330,7 @@ export function AiChatPanel({
     activeRequest.current?.abort()
     const controller = new AbortController()
     activeRequest.current = controller
+    stopped.current = false
     setError('')
     setProgress(null)
     setTrail([])
@@ -361,6 +365,7 @@ export function AiChatPanel({
           content: answer.message,
           ...(answer.card ? { card: answer.card } : {}),
           ...(answer.followUps?.length ? { followUps: answer.followUps } : {}),
+          ...(answer.unchecked?.length ? { unchecked: answer.unchecked } : {}),
           ...(answer.checkedJiraKeys.length
             ? { checkedJiraKeys: answer.checkedJiraKeys }
             : {}),
@@ -408,6 +413,7 @@ export function AiChatPanel({
     activeRequest.current?.abort()
     const controller = new AbortController()
     activeRequest.current = controller
+    stopped.current = false
     const shown = [
       ...messages,
       { role: 'user' as const, content: found.label },
@@ -453,7 +459,8 @@ export function AiChatPanel({
         },
       ])
     } catch {
-      /* Cleared or closed: nothing to show. */
+      // Cleared or closed: nothing to show. Stopped: the question goes too.
+      if (stopped.current) setMessages(messages)
     } finally {
       if (!controller.signal.aborted) setSending(false)
     }
@@ -526,19 +533,30 @@ export function AiChatPanel({
     setPendingConfirmation(null)
     // The planner's proposal is approved as a plan; the agent simply asks
     // again with board reading allowed, or answers without it.
-    if (pendingConfirmation.plan) {
-      const approval: AiAgentApproval = {
-        plan: pendingConfirmation.plan,
-        allowJira,
-      }
-      await requestChat(messages, approval)
-      return
+    const completed = pendingConfirmation.plan
+      ? await requestChat(messages, {
+          plan: pendingConfirmation.plan,
+          allowJira,
+        } satisfies AiAgentApproval)
+      : await requestChat(
+          messages,
+          undefined,
+          allowJira ? { allow: true } : { decline: true },
+        )
+    // Stopped before an answer: the question goes back to the box, as it
+    // does when it is stopped before the board is read.
+    const question = messages.at(-1)
+    if (!completed && stopped.current && question?.role === 'user') {
+      setMessages(messages.slice(0, -1))
+      setDraft(question.display ?? question.content)
     }
-    await requestChat(
-      messages,
-      undefined,
-      allowJira ? { allow: true } : { decline: true },
-    )
+  }
+
+  /** Ends the answer being written: the request, and the model's work with it. */
+  const stop = () => {
+    stopped.current = true
+    activeRequest.current?.abort()
+    setSending(false)
   }
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -804,6 +822,14 @@ export function AiChatPanel({
                           : ''}
                       </p>
                     )}
+                  {/* A plain answer about an item the AI was never given. */}
+                  {message.role === 'assistant' &&
+                    !message.card &&
+                    Boolean(message.unchecked?.length) && (
+                      <p className="ai-chat__jira-result">
+                        {uncheckedNote(message.unchecked ?? [])}
+                      </p>
+                    )}
                 </article>
               ))}
 
@@ -1007,15 +1033,20 @@ export function AiChatPanel({
                     Clear chat
                   </GlassButton>
                 )}
-                <GlassButton
-                  type="submit"
-                  variant="primary"
-                  disabled={
-                    !draft.trim() || sending || Boolean(jiraDraftProblem)
-                  }
-                >
-                  {sending ? 'Thinking…' : 'Send'}
-                </GlassButton>
+                {sending ? (
+                  // The question returns to the box.
+                  <GlassButton variant="primary" onClick={stop}>
+                    Stop
+                  </GlassButton>
+                ) : (
+                  <GlassButton
+                    type="submit"
+                    variant="primary"
+                    disabled={!draft.trim() || Boolean(jiraDraftProblem)}
+                  >
+                    Send
+                  </GlassButton>
+                )}
               </div>
             </form>
           </>

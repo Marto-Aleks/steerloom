@@ -7,8 +7,12 @@
  * when a change is worth installing, and say what is new in plain words.
  */
 export const RELEASE = {
-  version: '2026.12.7',
+  version: '2026.12.7.2',
   notes: [
+    'Steerloom AI answers what-if questions from a forecast made again in code: the sprint without an item or with one finished, or the finish dates for a different number of items. It quotes those numbers and asks no permission, since nothing is read from the board',
+    'Steerloom AI: under an answer in plain words, a line says when it names an item that was not in the briefing or in anything it read. The check is Steerloom’s own, so it holds for every AI model',
+    'Steerloom AI: Stop ends an answer and puts the question back in the box. When the model declines to answer, the panel says so',
+    'Team notes hold up to 1,500 characters',
     'Sprint tab: a long list of open items shows the three that most need a decision first: blocked or flagged, then carried over, then the largest. “Show all” opens the rest. Steerloom AI is still given every sprint item',
     'Sprint tab: its question buttons put their own short words in the chat, as on the flow briefing',
     'Updating: the update notice shows the same command as the website again: the newest version, with install scripts off',

@@ -19,6 +19,7 @@ describe('ForecastPanel', () => {
         onAsk={onAsk}
         result={{
           simulatedDays: 1,
+          daily: [],
           forecast: {
             basis,
             finishCurrentWork: {
@@ -58,6 +59,7 @@ describe('ForecastPanel', () => {
         onAsk={vi.fn()}
         result={{
           simulatedDays: 1,
+          daily: [],
           forecast: {
             basis,
             finishCurrentWork: {

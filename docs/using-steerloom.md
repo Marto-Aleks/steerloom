@@ -462,7 +462,7 @@ SHOP-231", "Looking at Sprint 24", "Following up"), then what it read, then
 
 **Team notes** sit at the top of the chat: a few facts the AI should always
 know about this team, such as "We don't run stand-ups", "Review limit is 4" or
-"The API team is external". They are saved with the briefing (up to 600
+"The API team is external". They are saved with the briefing (up to 1,500
 characters), everyone in the workspace sees them, and owners and admins edit
 them. The AI reads them with every question on that board as facts about the
 team; they never override its rules on people and evidence.
@@ -497,6 +497,25 @@ limited to eight rounds of reading, eight searches and 30 items read in
 detail; when a limit stops it, the unread keys are listed once at the end.
 Under each answer, the panel lists the items that were checked.
 
+**What-if questions.** Ask what the sprint looks like without an item or with
+one finished, or when a different number of items would be done, and Steerloom
+makes its own forecast again for that plan, in code. The AI quotes the result
+and explains it; it does not work the numbers out itself. On a running sprint
+the answer sets the items and points then likely done beside today's. On any
+board with a forecast it gives the finish dates for that many items, from the
+same daily throughput as the briefing's forecast. A what-if reads nothing from
+the board, so it asks no permission. Each remaining item keeps its own chance:
+the forecast does not model people being freed up by a change.
+
+**What an answer rests on.** Steerloom checks this itself, whichever model
+wrote the answer. On a card, a reason about an item nobody read is marked "Not
+checked". Under an answer in plain words, an item it names that is not in the
+briefing, the conversation or anything the assistant read gets one line: "Not
+checked: KEY is not in this briefing or in what Steerloom AI read."
+
+While an answer is being written, **Stop** ends it and puts the question back
+in the box. When the model declines to answer, the panel says so.
+
 Item keys in answers work like keys everywhere else in Steerloom: they link
 to the item and show its title on hover, including items the assistant read
 that are not in the briefing.
@@ -514,8 +533,10 @@ Conversation history exists only in browser memory. Steerloom sends the latest
 16 messages plus a bounded recap of older turns and clears everything on reload
 or report change. AI receives a minimized report snapshot and bounded,
 authorized provider evidence; credentials, emails, attachments, worklogs, and
-arbitrary custom fields are excluded. Model-service retention is governed by
-the configured enterprise provider.
+arbitrary custom fields are excluded. The forecast's daily counts of finished
+items travel with the snapshot for what-if questions and are not written into
+the prompt. Model-service retention is governed by the configured enterprise
+provider.
 
 ### Forecast
 
@@ -540,6 +561,10 @@ history. The result is a range with confidence levels:
 
 The AI states the basis it used: the sampled dates, the number of days, and the
 number of finished items. The same board data always gives the same forecast.
+
+Ask "what if nine more items come in?" or "when would five of these be done?"
+and the same simulation runs again for that number of items: for the number in
+progress today it gives the dashboard's own dates.
 
 **Has it been right on this board?** Steerloom makes the same forecast again at
 up to twelve earlier dates, a week apart, from the board history as it was

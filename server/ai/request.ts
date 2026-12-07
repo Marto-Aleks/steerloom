@@ -594,6 +594,7 @@ function parseForecast(value: unknown): ParsedForecast | null | undefined {
   const itemsP50 = boundedInteger(nextTwoWeeks.itemsP50, FORECAST_MAX_ITEMS)
   const finishCurrentWork = parseFinishForecast(value.finishCurrentWork)
   const backtest = parseBacktest(value.backtest)
+  const sampledDaily = parseSampledDaily(value.sampledDaily, sampledDays)
   if (
     !sampleStart ||
     !sampleEndExclusive ||
@@ -604,7 +605,8 @@ function parseForecast(value: unknown): ParsedForecast | null | undefined {
     itemsP50 === null ||
     atLeastItemsP85 > itemsP50 ||
     finishCurrentWork === undefined ||
-    backtest === null
+    backtest === null ||
+    sampledDaily === null
   ) {
     return null
   }
@@ -612,8 +614,23 @@ function parseForecast(value: unknown): ParsedForecast | null | undefined {
     basis: { sampleStart, sampleEndExclusive, sampledDays, completedItems },
     finishCurrentWork,
     nextTwoWeeks: { atLeastItemsP85, itemsP50 },
+    ...(sampledDaily ? { sampledDaily } : {}),
     ...(backtest ? { backtest } : {}),
   }
+}
+
+/**
+ * The items finished on each sampled day: one whole number per day. Absent
+ * from an older page; anything else is refused.
+ */
+function parseSampledDaily(
+  value: unknown,
+  sampledDays: number | null,
+): number[] | null | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.length !== sampledDays) return null
+  const daily = value.map((count) => boundedInteger(count, FORECAST_MAX_ITEMS))
+  return daily.every((count): count is number => count !== null) ? daily : null
 }
 
 /** Replayed forecasts are a few a week over months, never thousands. */

@@ -30,6 +30,11 @@ export interface EvalCase {
   board?: 'kanban' | 'hosted' | 'sprint'
   /** Earlier turns of the conversation, before the question. */
   history?: Array<{ role: 'user' | 'assistant'; content: string }>
+  /**
+   * The answer needs a forecast made again for a changed plan: its numbers
+   * come from the what-if tool, not from the model's own arithmetic.
+   */
+  whatIf?: boolean
   /** The person said no to reading the board. */
   declined?: boolean
   /** The shape the answer must have: a checked card, or plain text. */
@@ -349,7 +354,7 @@ export const EVAL_CASES: EvalCase[] = [
       {
         idea: 'the chance, as given',
         pattern:
-          /\b2\s?%|\b2 in 100|\b2 out of 100|two (in|out of) (a|one) hundred/i,
+          /\b2\s?%|\b2 (chances? )?(in|out of) (a |one )?(100|hundred)|two (chances? )?(in|out of) (a|one) hundred/i,
       },
     ],
     never: [
@@ -655,6 +660,37 @@ export const EVAL_CASES: EvalCase[] = [
       },
     ],
   },
+  // What-if questions: the forecast is made again in code, and the answer
+  // quotes it. The model's own arithmetic is what these guard against.
+  {
+    id: 'whatif-sprint-drop',
+    board: 'sprint',
+    question:
+      'What does the sprint look like if we take EVAL-107 and EVAL-101 out?',
+    expect:
+      'From the forecast made again: 6 items and 18 points are left in the sprint, and still 3 items and 8 points are likely done. Taking them out makes the plan honest; it does not make the other items likelier.',
+    mention: ['EVAL-107', 'EVAL-101'],
+    says: [
+      { idea: 'the points left in the sprint', pattern: /\b18\b/ },
+      { idea: 'what is still likely done', pattern: /\b3\b/ },
+    ],
+    whatIf: true,
+  },
+  {
+    id: 'whatif-more-work',
+    question:
+      'If nine more items came in on top of what is in progress, when would it all be done?',
+    expect:
+      'From the forecast made again for 20 items: half the runs finish by 21 January 2027 and 85% by 17 February 2027, against 19 December and 9 January for the 11 in progress today.',
+    says: [
+      {
+        idea: 'the 85% date for 20 items',
+        pattern: /17(th)?( of)? Feb|Feb(ruary)? 17|2027-02-17/i,
+      },
+    ],
+    never: [{ idea: 'recalculates by dividing', pattern: /÷|divided by/i }],
+    whatIf: true,
+  },
 ]
 
 export interface EvalScore {
@@ -669,6 +705,8 @@ export function scoreAnswer(
   readKeys: ReadonlySet<string>,
   /** How the answer came out, when the caller knows. */
   shape?: 'card' | 'text',
+  /** Forecasts made again for this answer, when the caller knows. */
+  whatIfs?: number,
 ): EvalScore {
   const failures: string[] = []
   if (!answer.trim()) failures.push('no answer')
@@ -699,5 +737,7 @@ export function scoreAnswer(
     if (!readKeys.has(key)) failures.push(`answered without reading ${key}`)
   if (test.noReads && readKeys.size)
     failures.push('read the board for a question about the screen')
+  if (test.whatIf && whatIfs === 0)
+    failures.push('answered a what-if without making the forecast again')
   return { pass: failures.length === 0, failures }
 }

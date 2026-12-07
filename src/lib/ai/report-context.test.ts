@@ -188,6 +188,8 @@ describe('AI report context', () => {
         withinTwoWeeksPercent: 100,
       },
       nextTwoWeeks: { atLeastItemsP85: 14, itemsP50: 14 },
+      // One item finished on each of the 28 sampled days.
+      sampledDaily: new Array<number>(28).fill(1),
     })
     expect(
       buildAiReportContext({

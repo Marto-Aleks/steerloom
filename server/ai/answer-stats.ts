@@ -42,12 +42,17 @@ export interface AnswerStats {
     detailed: number
     searches: number
     code: number
+    /** Forecasts made again for a changed plan. */
+    whatIfs: number
   }
   /** Steerloom sent the model back to read the board before answering. */
   nudged: boolean
   /** The turn limit ended the reading. */
   outOfTurns: boolean
-  /** On a card: reasons and options taken out, and reasons marked not checked. */
+  /**
+   * On a card: reasons and options taken out, and reasons marked not
+   * checked. On a plain answer: items it names that the AI was never given.
+   */
   removed: number
   unchecked: number
 }
@@ -59,6 +64,8 @@ export function answerStats(input: {
   usage?: AiUsage
   agent?: Partial<AgentStats>
   card?: AnswerCard
+  /** A plain answer's items that were in nothing the AI was given. */
+  unchecked?: string[]
 }): AnswerStats {
   const { usage, agent, card } = input
   const reported = usage ? usage.requests - usage.unreported : 0
@@ -84,12 +91,14 @@ export function answerStats(input: {
       detailed: agent?.detailed ?? 0,
       searches: agent?.searches ?? 0,
       code: agent?.code ?? 0,
+      whatIfs: agent?.whatIfs ?? 0,
     },
     nudged: agent?.nudged ?? false,
     outOfTurns: agent?.outOfTurns ?? false,
     removed: card?.removed?.length ?? 0,
     unchecked:
-      card?.reasons.filter((reason) => reason.kind === 'unchecked').length ?? 0,
+      (card?.reasons.filter((reason) => reason.kind === 'unchecked').length ??
+        0) + (input.unchecked?.length ?? 0),
   }
 }
 
@@ -110,6 +119,7 @@ export function statsLine(
       ? plural(stats.reads.searches, 'search', 'searches')
       : '',
     stats.reads.code ? plural(stats.reads.code, 'code trail') : '',
+    stats.reads.whatIfs ? plural(stats.reads.whatIfs, 'what-if') : '',
   ].filter(Boolean)
   const notes = [
     stats.retries ? plural(stats.retries, 'retry', 'retries') : '',

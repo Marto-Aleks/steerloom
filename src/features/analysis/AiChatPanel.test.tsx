@@ -88,6 +88,62 @@ describe('Steerloom AI contextual drafts', () => {
     await waitFor(() => expect(aiMocks.sendAiChat).toHaveBeenCalledTimes(1))
   })
 
+  it('stops an answer and hands the question back', async () => {
+    const prompt = 'Why is the fictional item late?'
+    // An answer that only ends when its request is aborted.
+    aiMocks.sendAiChat.mockImplementation(
+      (...call: unknown[]) =>
+        new Promise((_, reject) => {
+          const signal = call[5] as AbortSignal
+          signal.addEventListener('abort', () =>
+            reject(new DOMException('Aborted', 'AbortError')),
+          )
+        }),
+    )
+    render(<AiChatPanel context={context} draftRequest={{ id: 1, prompt }} />)
+    const composer = await screen.findByLabelText(
+      'Ask a question about this report',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    const stop = await screen.findByRole('button', { name: 'Stop' })
+    expect(aiMocks.sendAiChat.mock.calls[0]?.[5]).toHaveProperty(
+      'aborted',
+      false,
+    )
+    fireEvent.click(stop)
+    // The request ended, the question is back in the box, nothing reads as
+    // an error and the chat holds no unanswered question.
+    await waitFor(() => expect(composer).toHaveValue(prompt))
+    expect(aiMocks.sendAiChat.mock.calls[0]?.[5]).toHaveProperty(
+      'aborted',
+      true,
+    )
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByText('You')).not.toBeInTheDocument()
+  })
+
+  it('says under a plain answer which items the AI was never given', async () => {
+    aiMocks.sendAiChat.mockResolvedValue({
+      message: 'WEB-12 waits on a review, and WEB-77 is stuck the same way.',
+      unchecked: ['WEB-77'],
+      checkedJiraKeys: ['WEB-12'],
+      unavailableJiraKeys: [],
+      omittedJiraKeys: 0,
+    })
+    render(
+      <AiChatPanel
+        context={context}
+        draftRequest={{ id: 1, prompt: 'Why is WEB-12 late?', autoSend: true }}
+      />,
+    )
+    expect(
+      await screen.findByText(
+        'Not checked: WEB-77 is not in this briefing or in what Steerloom AI read.',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('starts a signal investigation once with the active report context', async () => {
     const prompt = 'Investigate the fictional aging signal.'
     const props = { context, draftRequest: { id: 1, prompt, autoSend: true } }
