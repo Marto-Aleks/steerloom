@@ -21,13 +21,74 @@ const DAY = 86_400_000
  * The same team in the states a real board gets into, by ?case=…: an item
  * blocked and one flagged, the sprint two days past its end date, two
  * sprints running at once, a day on which work moved, the days between
- * two sprints, when the next one is planned and not started, and estimates
- * in the hundreds.
+ * two sprints, when the next one is planned and not started, estimates
+ * in the hundreds, and a sprint with more open work than a card lists.
  */
 function boardCase(name: string | null): FlowBoardSnapshot {
   const snapshot = scrumDemoSnapshot()
   const now = Date.parse(snapshot.loadedAt)
   const data = snapshot.sprints!
+  // The sprint's open items again under made-up keys and titles, each with
+  // its source's history, so the lists run long.
+  if (name === 'many') {
+    const sources = ['SHOP-246', 'SHOP-248', 'SHOP-251', 'SHOP-247', 'SHOP-231']
+    const copies = [
+      'Gift card balance check',
+      'Order history filters',
+      'Address autocomplete',
+      'Wishlist sharing link',
+      'Promo codes: use two at once',
+      'Invoice download',
+      'Guest checkout',
+      'Saved cards screen',
+      'Delivery slot picker',
+      'Review photo upload',
+      'Price drop alert',
+      'Store pickup option',
+      'Reorder from history',
+      'Cart reminder email',
+    ].map((title, index) => {
+      const source = snapshot.issues.find(
+        (issue) => issue.key === sources[index % sources.length],
+      )!
+      const key = `SHOP-${260 + index}`
+      return {
+        from: source.id,
+        issue: {
+          ...source,
+          id: `many-${index}`,
+          key,
+          title,
+          ...(source.browseUrl
+            ? { browseUrl: source.browseUrl.replace(source.key, key) }
+            : {}),
+        },
+      }
+    })
+    return {
+      ...snapshot,
+      issues: [...snapshot.issues, ...copies.map((copy) => copy.issue)],
+      transitions: [
+        ...snapshot.transitions,
+        ...copies.flatMap((copy) =>
+          snapshot.transitions
+            .filter((transition) => transition.issueId === copy.from)
+            .map((transition) => ({ ...transition, issueId: copy.issue.id })),
+        ),
+      ],
+      sprints: {
+        ...data,
+        items: [
+          ...data.items,
+          ...copies.flatMap((copy) =>
+            data.items
+              .filter((item) => item.issueId === copy.from)
+              .map((item) => ({ ...item, issueId: copy.issue.id })),
+          ),
+        ],
+      },
+    }
+  }
   if (name === 'blocked')
     return {
       ...snapshot,

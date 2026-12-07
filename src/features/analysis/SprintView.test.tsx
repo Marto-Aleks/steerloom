@@ -157,10 +157,15 @@ it('splits what needs a decision into what could still land and what is unlikely
     'SHOP-248Returns label downloadTo Do · 3 pts54%',
     'SHOP-251Product size guideTo Do · added on day 8 · 3 pts54%',
   ])
+  // The blocked item, in its third sprint, before one that is only late.
   expect(rows('Unlikely to land')).toEqual([
-    'SHOP-247Checkout v2: rollout switch for 10%To Do · 5 pts8%',
     'SHOP-231Checkout v2: 3-D Secure payment stepReview · blocked by PAY-88 · 3rd sprint · 8 pts5%',
+    'SHOP-247Checkout v2: rollout switch for 10%To Do · 5 pts8%',
   ])
+  // Lists this short are shown whole.
+  expect(
+    within(hero).queryByRole('button', { name: /^Show all/ }),
+  ).not.toBeInTheDocument()
   // The Jira link moved to the menu: the card keeps only its questions.
   expect(
     within(hero).queryByRole('link', { name: /Open the sprint in Jira/ }),
@@ -200,6 +205,37 @@ it('leads with how the last sprint ended when none is running', () => {
   expect(
     screen.getByRole('heading', { level: 2, name: 'Next planning' }),
   ).toBeInTheDocument()
+})
+
+it('hands each question to the chat under its button’s words', async () => {
+  const onAsk = vi.fn()
+  render(
+    <SprintView
+      briefing={buildSprintBriefing(scrumDemoSnapshot(NOW))!}
+      onAsk={onAsk}
+    />,
+  )
+  const buttons = [
+    'What to raise today',
+    'Will we meet the goal?',
+    'What to descope',
+    'What do the last sprints tell us?',
+    'Choose what to leave out',
+  ]
+  for (const words of buttons) {
+    // The last sprints' chart, and the questions under it, load after the page.
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: new RegExp(words.replace('?', '\\?')),
+      }),
+    )
+  }
+  // The prompt is what is sent; the label is what the person sees they asked.
+  expect(onAsk.mock.calls.map((call) => call[2])).toEqual(buttons)
+  for (const [prompt, fallback, label] of onAsk.mock.calls) {
+    expect(fallback).toBeUndefined()
+    expect(String(prompt).length).toBeGreaterThan(String(label).length)
+  }
 })
 
 it('opens the sprint in Jira from the menu', () => {
@@ -262,4 +298,52 @@ it('shows spread-out estimates as ranges on the points card', () => {
   expect(within(card).getByText('40–100 pt')).toBeInTheDocument()
   expect(within(card).getByText('120–250 pt')).toBeInTheDocument()
   expect(within(card).getByText('400 pt')).toBeInTheDocument()
+})
+
+it('lists the items that most need a decision, and the rest behind a link', () => {
+  const briefing = buildSprintBriefing(scrumDemoSnapshot(NOW))!
+  const active = briefing.active!
+  const waiting = active.items.find(
+    (item) =>
+      (item.state === 'risk' || item.state === 'todo') &&
+      (item.chance ?? 0) >= 0.2,
+  )!
+  // The same open item five more times, the last one blocked.
+  const more = Array.from({ length: 5 }, (_, index) => ({
+    ...waiting,
+    key: `SHOP-90${index}`,
+    ...(index === 4 ? { blockedBy: ['PAY-91'] } : {}),
+  }))
+  render(
+    <SprintView
+      briefing={{
+        ...briefing,
+        active: { ...active, items: [...active.items, ...more] },
+      }}
+      onAsk={vi.fn()}
+    />,
+  )
+  const hero = screen.getByRole('article', { name: /sprint items likely/ })
+  const list = () =>
+    within(hero).getByRole('list', { name: 'Could still land' })
+  const keys = () =>
+    within(list())
+      .getAllByRole('listitem')
+      .map((row) => row.textContent?.match(/SHOP-\d+/)?.[0])
+  // Three rows, the blocked one first.
+  expect(keys()).toHaveLength(3)
+  expect(keys()[0]).toBe('SHOP-904')
+  // A list short enough to read at once has no link.
+  expect(
+    within(
+      within(hero).getByRole('list', { name: 'Unlikely to land' }),
+    ).getAllByRole('listitem'),
+  ).toHaveLength(2)
+  expect(
+    within(hero).getAllByRole('button', { name: /^Show all/ }),
+  ).toHaveLength(1)
+  fireEvent.click(within(hero).getByRole('button', { name: /^Show all 8/ }))
+  expect(keys()).toHaveLength(8)
+  fireEvent.click(within(hero).getByRole('button', { name: /^Show fewer/ }))
+  expect(keys()).toHaveLength(3)
 })

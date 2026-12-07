@@ -10,6 +10,8 @@ import {
 import { AskAiTag } from '../../components/AskAiTag'
 import { StatusMessage } from '../../components/ui'
 import {
+  rankSprintItems,
+  SPRINT_QUESTION_LABELS,
   sprintDescopePrompt,
   sprintGoalPrompt,
   sprintHistoryPrompt,
@@ -65,6 +67,11 @@ const GROUPS = ['risk', 'todo', 'open', 'track', 'done'] as const
  * puts it apart from the items that could still land with help.
  */
 const UNLIKELY = 0.2
+/**
+ * Rows a list shows before its "Show all" link: the ones that most need a
+ * decision. A list one row longer is shown whole, since the link is a row too.
+ */
+const FIRST_ROWS = 3
 
 export function SprintView({
   briefing,
@@ -167,9 +174,15 @@ export function SprintView({
                         <button
                           type="button"
                           className="briefing-link"
-                          onClick={() => onAsk(sprintHistoryPrompt(history))}
+                          onClick={() =>
+                            onAsk(
+                              sprintHistoryPrompt(history),
+                              undefined,
+                              SPRINT_QUESTION_LABELS.history,
+                            )
+                          }
                         >
-                          <AskAiTag /> · What do the last sprints tell us?{' '}
+                          <AskAiTag /> · {SPRINT_QUESTION_LABELS.history}{' '}
                           <span aria-hidden="true">→</span>
                         </button>
                       </div>
@@ -237,28 +250,39 @@ function SprintHero({
       }`
   // The list: what needs a decision, the items that could still land with
   // help apart from those unlikely to land at all; a chosen group otherwise.
+  // Each in the order it needs a decision. Unasked, a long list shows its
+  // first rows and a link to the rest; a group someone chose is shown whole.
   const groups: ListGroup[] = opened
     ? [
         {
           title: `${count(opened)} ${stateLabel[opened]}`,
-          items: items.filter((item) => item.state === opened),
+          items: rankSprintItems(items.filter((item) => item.state === opened)),
         },
       ]
     : forecast
       ? [
           {
             title: 'Could still land',
-            items: unlikely.filter((item) => (item.chance ?? 0) >= UNLIKELY),
+            items: rankSprintItems(
+              unlikely.filter((item) => (item.chance ?? 0) >= UNLIKELY),
+            ),
+            first: FIRST_ROWS,
           },
           {
             title: 'Unlikely to land',
-            items: unlikely.filter((item) => (item.chance ?? 0) < UNLIKELY),
+            items: rankSprintItems(
+              unlikely.filter((item) => (item.chance ?? 0) < UNLIKELY),
+            ),
+            first: FIRST_ROWS,
           },
         ]
       : [
           {
             title: 'Still open',
-            items: items.filter((item) => item.state !== 'done'),
+            items: rankSprintItems(
+              items.filter((item) => item.state !== 'done'),
+            ),
+            first: FIRST_ROWS,
           },
         ]
   return (
@@ -368,7 +392,8 @@ function SprintHero({
       </ul>
       <ItemList id={listId} groups={groups} unit={unit} />
       <div className="hero-signal__actions">
-        {/* The sprint's questions, ready to send, as in the briefing's header. */}
+        {/* The sprint's questions, ready to send, as in the briefing's header.
+        The chat shows the button's words; the prompt behind them is sent. */}
         <div
           className="report-hero__ask sprint-hero__ask"
           role="group"
@@ -380,26 +405,44 @@ function SprintHero({
           <button
             type="button"
             className="briefing-link"
-            onClick={() => onAsk(sprintTodayPrompt(active))}
+            onClick={() =>
+              onAsk(
+                sprintTodayPrompt(active),
+                undefined,
+                SPRINT_QUESTION_LABELS.today,
+              )
+            }
           >
-            What to raise today <span aria-hidden="true">→</span>
+            {SPRINT_QUESTION_LABELS.today} <span aria-hidden="true">→</span>
           </button>
           {sprint.goal && (
             <button
               type="button"
               className="briefing-link"
-              onClick={() => onAsk(sprintGoalPrompt(active))}
+              onClick={() =>
+                onAsk(
+                  sprintGoalPrompt(active),
+                  undefined,
+                  SPRINT_QUESTION_LABELS.goal,
+                )
+              }
             >
-              Will we meet the goal? <span aria-hidden="true">→</span>
+              {SPRINT_QUESTION_LABELS.goal} <span aria-hidden="true">→</span>
             </button>
           )}
           {unlikely.length > 0 && !ended && (
             <button
               type="button"
               className="briefing-link"
-              onClick={() => onAsk(sprintDescopePrompt(active))}
+              onClick={() =>
+                onAsk(
+                  sprintDescopePrompt(active),
+                  undefined,
+                  SPRINT_QUESTION_LABELS.descope,
+                )
+              }
             >
-              What to descope <span aria-hidden="true">→</span>
+              {SPRINT_QUESTION_LABELS.descope} <span aria-hidden="true">→</span>
             </button>
           )}
         </div>
@@ -425,12 +468,16 @@ interface ListItem extends SprintRef {
 
 interface ListGroup {
   title: string
+  /** In the order to show them. */
   items: Array<SprintItemView | ListItem>
+  /** Show this many rows, and the rest behind a link. All of them when absent. */
+  first?: number
 }
 
 /**
- * A card's list of items: each one by key and title, what matters about it
- * under them, and its chance of finishing on the right, most likely first.
+ * A card's list of items, in the order given: each one by key and title, what
+ * matters about it under them, and its chance of finishing on the right. A
+ * group with a limit shows its first rows and a link that opens the rest.
  * Empty groups are left out.
  */
 function ItemList({
@@ -442,17 +489,23 @@ function ItemList({
   groups: ListGroup[]
   unit: 'points' | 'items'
 }) {
+  // The groups shown in full, by title.
+  const [whole, setWhole] = useState<string[]>([])
   const shown = groups.filter((group) => group.items.length)
   if (!shown.length) return null
   return (
     <div id={id} className="code-review__open sprint-hero__list">
-      {shown.map((group) => (
-        <Fragment key={group.title}>
-          <p className="sprint-hero__list-title">{group.title}</p>
-          <ul className="code-review__items" aria-label={group.title}>
-            {[...group.items]
-              .sort((a, b) => (b.chance ?? -1) - (a.chance ?? -1))
-              .map((item) => (
+      {shown.map((group) => {
+        const long =
+          group.first !== undefined && group.items.length > group.first + 1
+        const open = whole.includes(group.title)
+        const rows =
+          long && !open ? group.items.slice(0, group.first) : group.items
+        return (
+          <Fragment key={group.title}>
+            <p className="sprint-hero__list-title">{group.title}</p>
+            <ul className="code-review__items" aria-label={group.title}>
+              {rows.map((item) => (
                 <li
                   key={item.key}
                   data-group={
@@ -479,9 +532,27 @@ function ItemList({
                   )}
                 </li>
               ))}
-          </ul>
-        </Fragment>
-      ))}
+            </ul>
+            {long && (
+              <button
+                type="button"
+                className="briefing-link sprint-hero__more"
+                aria-expanded={open}
+                onClick={() =>
+                  setWhole(
+                    open
+                      ? whole.filter((title) => title !== group.title)
+                      : [...whole, group.title],
+                  )
+                }
+              >
+                {open ? 'Show fewer' : `Show all ${group.items.length}`}{' '}
+                <span aria-hidden="true">{open ? '↑' : '→'}</span>
+              </button>
+            )}
+          </Fragment>
+        )
+      })}
     </div>
   )
 }
@@ -746,10 +817,16 @@ function PlanningCheck({
         <button
           type="button"
           className="briefing-link"
-          aria-label="Choose what to leave out, with Steerloom AI"
-          onClick={() => onAsk(sprintPlanningPrompt(planning, unit))}
+          aria-label={`${SPRINT_QUESTION_LABELS.planning}, with Steerloom AI`}
+          onClick={() =>
+            onAsk(
+              sprintPlanningPrompt(planning, unit),
+              undefined,
+              SPRINT_QUESTION_LABELS.planning,
+            )
+          }
         >
-          <AskAiTag /> · Choose what to leave out{' '}
+          <AskAiTag /> · {SPRINT_QUESTION_LABELS.planning}{' '}
           <span aria-hidden="true">→</span>
         </button>
       )}

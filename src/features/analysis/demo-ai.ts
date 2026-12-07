@@ -11,6 +11,7 @@ import { DEMO_FILTERS, demoSnapshot } from '../../lib/workspace/demo'
 import { focusSignalAgentPrompt } from '../../lib/statistics/focus-now'
 import {
   buildSprintBriefing,
+  SPRINT_QUESTION_LABELS,
   sprintDescopePrompt,
   sprintGoalPrompt,
   sprintHistoryPrompt,
@@ -171,29 +172,29 @@ function scrumAiSetup(now: Date) {
   const active = sprint.active!
   const questions: DemoAiQuestion[] = [
     {
-      label: 'What to raise today',
+      label: SPRINT_QUESTION_LABELS.today,
       question: sprintTodayPrompt(active),
       starter: true,
     },
     {
-      label: 'Will we meet the goal?',
+      label: SPRINT_QUESTION_LABELS.goal,
       question: sprintGoalPrompt(active),
       starter: true,
     },
     {
-      label: 'What to descope',
+      label: SPRINT_QUESTION_LABELS.descope,
       question: sprintDescopePrompt(active),
       starter: true,
     },
     {
-      label: 'What do the last sprints tell us?',
+      label: SPRINT_QUESTION_LABELS.history,
       question: sprintHistoryPrompt(sprint.history),
       starter: true,
     },
     ...(sprint.planning && sprint.planning.planned > sprint.planning.high
       ? [
           {
-            label: 'Choose what to leave out',
+            label: SPRINT_QUESTION_LABELS.planning,
             question: sprintPlanningPrompt(sprint.planning, sprint.unit),
           },
         ]

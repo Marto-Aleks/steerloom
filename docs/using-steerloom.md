@@ -288,7 +288,11 @@ planning.
   from how long the board's finished items took in the last 90 days. The card
   counts the items that are done or likely. Under it, the items at risk or not
   started, by title, with their chance on the right: those that could still
-  land with help, then those unlikely to land at all (under 20%).
+  land with help, then those unlikely to land at all (under 20%). Each list is
+  in the order the items need a decision: blocked or flagged first, then
+  carried over from earlier sprints, then the largest estimate, then the most
+  likely to finish. A list of five or more shows its first three and a link to
+  the rest. Steerloom AI is given every sprint item, whatever the card lists.
 - **Forecast record.** Once a quarter of the sprint has passed, the same
   forecast is made again at this point of each of the last sprints, from what
   the board knew then, and checked against how many of those items were done

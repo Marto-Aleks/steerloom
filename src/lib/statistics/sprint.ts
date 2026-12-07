@@ -1414,6 +1414,26 @@ export function sprintChart(
  * Signals that need a decision this sprint.
  * ------------------------------------------------------------------------- */
 
+/**
+ * A sprint's items in the order they need a decision, as the signals raise
+ * them: blocked or flagged first, then carried over (the most sprints first),
+ * then the largest estimate, then the most likely to finish. A list that
+ * shows only its first rows shows these.
+ */
+export function rankSprintItems<Item extends SprintItemView>(
+  items: Item[],
+): Item[] {
+  const blocked = (item: SprintItemView) =>
+    item.flagged || item.blockedBy?.length ? 1 : 0
+  return [...items].sort(
+    (a, b) =>
+      blocked(b) - blocked(a) ||
+      b.sprints - a.sprints ||
+      (b.points ?? 0) - (a.points ?? 0) ||
+      (b.chance ?? -1) - (a.chance ?? -1),
+  )
+}
+
 function sprintSignals(
   active: ActiveSprintView,
   p85: number | null,
@@ -1557,6 +1577,18 @@ const asTicket = (ref: SprintRef) => ({
  * travel with the briefing data and how to answer lives with the assistant,
  * so a question stays short however large the sprint is.
  */
+
+/**
+ * What each question is called: on its button, and in the chat as what the
+ * person asked. The prompt behind it is what is sent.
+ */
+export const SPRINT_QUESTION_LABELS = {
+  today: 'What to raise today',
+  goal: 'Will we meet the goal?',
+  descope: 'What to descope',
+  history: 'What do the last sprints tell us?',
+  planning: 'Choose what to leave out',
+} as const
 
 /** A sprint goal is free text: quoted in a question up to this length. */
 const GOAL_IN_QUESTION = 240

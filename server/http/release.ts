@@ -7,8 +7,10 @@
  * when a change is worth installing, and say what is new in plain words.
  */
 export const RELEASE = {
-  version: '2026.12.4.4',
+  version: '2026.12.7',
   notes: [
+    'Sprint tab: a long list of open items shows the three that most need a decision first: blocked or flagged, then carried over, then the largest. “Show all” opens the rest. Steerloom AI is still given every sprint item',
+    'Sprint tab: its question buttons put their own short words in the chat, as on the flow briefing',
     'Updating: the update notice shows the same command as the website again: the newest version, with install scripts off',
     'Steerloom AI answers in fewer words: a card only for decisions, two or three sentences for the rest, and two suggested next questions as buttons under each answer',
     'Steerloom AI says what it is looking at while it works, on every board: the item, the sprint, or that it is following up',

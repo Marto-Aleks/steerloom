@@ -13,6 +13,7 @@ import {
   confidentAtLeast,
   ordinal,
   pointsAt,
+  rankSprintItems,
   spearman,
   sprintsAt,
   sprintDay,
@@ -26,6 +27,7 @@ import {
   sprintSinceLine,
   sprintSinceText,
   sprintTodayPrompt,
+  type SprintItemView,
   type SprintSinceView,
 } from './sprint'
 
@@ -1217,6 +1219,52 @@ describe('what counts as started, finished and reliable', () => {
     expect(link.pathname).toBe('/issues/')
     expect(link.searchParams.get('jql')).toBe(
       `sprint = ${briefing.active!.sprint.id}`,
+    )
+  })
+})
+
+describe('the order of a sprint’s item lists', () => {
+  const item = (key: string, change: Partial<SprintItemView>) =>
+    ({
+      key,
+      state: 'risk',
+      status: 'In Progress',
+      stage: 'active',
+      column: 'In Progress',
+      sprints: 1,
+      carriedFrom: [],
+      added: false,
+      ...change,
+    }) satisfies SprintItemView
+
+  it('puts blocked items first, then carried over, then the largest, then the most likely', () => {
+    const ranked = rankSprintItems([
+      item('LIKELY', { points: 3, chance: 0.6 }),
+      item('LARGE', { points: 8, chance: 0.2 }),
+      item('SECOND-SPRINT', { sprints: 2, points: 1 }),
+      item('THIRD-SPRINT', { sprints: 3, points: 1 }),
+      item('FLAGGED', { flagged: true, points: 1 }),
+      item('WAITS', { blockedBy: ['PAY-88'], sprints: 2 }),
+      item('LESS-LIKELY', { points: 3, chance: 0.3 }),
+      item('NO-ESTIMATE', { chance: 0.9 }),
+    ])
+    expect(ranked.map((entry) => entry.key)).toEqual([
+      'WAITS',
+      'FLAGGED',
+      'THIRD-SPRINT',
+      'SECOND-SPRINT',
+      'LARGE',
+      'LIKELY',
+      'LESS-LIKELY',
+      'NO-ESTIMATE',
+    ])
+  })
+
+  it('gives Steerloom AI every sprint item, whatever a card lists first', () => {
+    const briefing = buildSprintBriefing(scrumDemoSnapshot())!
+    const given = toAiSprintContext(briefing)!.running!.items
+    expect(given.map((entry) => entry.key).sort()).toEqual(
+      briefing.active!.items.map((entry) => entry.key).sort(),
     )
   })
 })

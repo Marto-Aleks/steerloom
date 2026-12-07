@@ -258,11 +258,17 @@
 }
 
 /* The list under the groups: at risk and not started unless a group is
-   chosen. In full: it is the card's point, never a box to scroll. */
+   chosen. Never a box to scroll: a long list shows the rows that most need a
+   decision, and a link opens the rest in place. */
 .sprint-hero__list {
   display: grid;
   gap: var(--space-2);
   max-height: none;
+}
+
+.sprint-hero__more {
+  min-height: 0;
+  justify-self: start;
 }
 
 .sprint-hero__list-title {
