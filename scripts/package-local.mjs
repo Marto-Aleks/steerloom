@@ -103,8 +103,18 @@ try {
       join(packageRoot, 'server', 'ai', 'skills', entry.name, 'SKILL.md'),
     )
   }
-  for (const file of ['LOCAL-SETUP.md', '.env.example'])
+  for (const file of ['LICENSE', 'LOCAL-SETUP.md', '.env.example'])
     await cp(join(root, file), join(packageRoot, file))
+  // The bundled fonts' licence texts, written by the web build. Both the
+  // download and the npm package carry them at their root.
+  await cp(
+    join(app, 'fonts-license.txt'),
+    join(packageRoot, 'FONTS-LICENSE.txt'),
+  ).catch(() => {
+    throw new Error(
+      'Missing dist/fonts-license.txt: the fonts must ship with their licence texts. Run "npm run build" first.',
+    )
+  })
   const version = new Date().toISOString().slice(0, 16).replace('T', ' ')
   await writeFile(join(packageRoot, 'VERSION'), `${version} UTC\n`)
   await assertPublishable(packageRoot, forbidden)

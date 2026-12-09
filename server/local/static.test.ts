@@ -47,3 +47,14 @@ it('serves nothing outside the app folder or the allowed paths', async () => {
     (await proxyRequest(`${url}/`, { method: 'POST', body: '{}' })).status,
   ).toBe(405)
 })
+
+it('serves the bundled fonts’ licence texts', async () => {
+  writeFileSync(
+    join(dir, 'app', 'fonts-license.txt'),
+    'SIL OPEN FONT LICENSE Version 1.1',
+  )
+  const text = await proxyRequest(`${url}/fonts-license.txt`)
+  expect(text.status).toBe(200)
+  expect(text.headers.get('content-type')).toContain('text/plain')
+  expect(await text.text()).toContain('SIL OPEN FONT LICENSE')
+})

@@ -105,7 +105,7 @@ export function hostedHttpServer(
         }
         if (relative === '/') relative = '/index.html'
         if (
-          !/^\/(?:index\.html|about\.html|privacy\.html|terms\.html|robots\.txt|sitemap\.xml|llms\.txt|manifest\.webmanifest|assets\/[\w.-]+|brands\/[\w.-]+|icons\/[\w.-]+|social\/[\w.-]+|video\/[\w.-]+)$/.test(
+          !/^\/(?:index\.html|about\.html|privacy\.html|terms\.html|robots\.txt|sitemap\.xml|llms\.txt|fonts-license\.txt|manifest\.webmanifest|assets\/[\w.-]+|brands\/[\w.-]+|icons\/[\w.-]+|social\/[\w.-]+|video\/[\w.-]+)$/.test(
             relative,
           )
         ) {

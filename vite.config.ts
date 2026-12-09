@@ -2,6 +2,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 import { aiApiPlugin } from './server/ai/vite-plugin'
+import { FONT_LICENSE_FILE, fontLicenses } from './server/build/font-licenses'
 import { jiraApiPlugin } from './server/jira/vite-plugin'
 import { createWorkspaceServices } from './server/workspace/vite-plugin'
 
@@ -74,6 +75,18 @@ const hosted = createHostedAuthServices(
 
 export default defineConfig({
   plugins: [
+    // The bundled fonts' licence texts, shipped with every build.
+    {
+      name: 'steerloom-font-licenses',
+      apply: 'build',
+      generateBundle() {
+        this.emitFile({
+          type: 'asset',
+          fileName: FONT_LICENSE_FILE,
+          source: fontLicenses(process.cwd()),
+        })
+      },
+    },
     hosted.plugin,
     workspace.plugin,
     jiraApiPlugin(workspace.jiraConnections),

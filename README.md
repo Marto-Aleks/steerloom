@@ -186,4 +186,7 @@ A few things in this repository are not covered by that licence:
 - **Other companies' marks** in `public/brands/` (Jira, Trello, Azure DevOps,
   GitHub, Figma and the AI services). They belong to their owners; see
   [public/brands/README.md](public/brands/README.md).
-- **Fonts.** Inter and Sora are under the SIL Open Font License.
+- **Fonts.** Inter and Sora are bundled unmodified under the SIL Open Font
+  License 1.1. Their licence texts ship with every build: `FONTS-LICENSE.txt`
+  in the npm package and the download, and
+  [steerloom.app/fonts-license.txt](https://steerloom.app/fonts-license.txt).

@@ -156,3 +156,14 @@ it('rejects private or non-HTTPS Jira targets in production', () => {
   ])
     expect(() => publicJiraUrl(target)).toThrow(/public HTTPS/)
 })
+
+it('serves the bundled fonts’ licence texts', async () => {
+  writeFileSync(
+    join(dir, 'fonts-license.txt'),
+    'SIL OPEN FONT LICENSE Version 1.1',
+  )
+  const text = await get('/fonts-license.txt')
+  expect(text.status).toBe(200)
+  expect(text.headers.get('content-type')).toContain('text/plain')
+  expect(await text.text()).toContain('SIL OPEN FONT LICENSE')
+})

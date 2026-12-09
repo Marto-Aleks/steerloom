@@ -10,6 +10,7 @@ import { extname, resolve, sep } from 'node:path'
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
@@ -22,7 +23,7 @@ const types: Record<string, string> = {
 }
 
 const ALLOWED =
-  /^\/(?:index\.html|privacy\.html|terms\.html|manifest\.webmanifest|assets\/[\w.-]+|brands\/[\w.-]+|icons\/[\w.-]+)$/
+  /^\/(?:index\.html|privacy\.html|terms\.html|fonts-license\.txt|manifest\.webmanifest|assets\/[\w.-]+|brands\/[\w.-]+|icons\/[\w.-]+)$/
 
 export const SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
