@@ -7,7 +7,7 @@ import { Wordmark } from '../../components/Wordmark'
 import { useTheme } from '../../hooks/useTheme'
 import { GithubLocalCard } from './GithubLocalNote'
 import { SendToComputer } from './SendToComputer'
-import { UpdateSheet, type UpdatePhase } from './UpdateNotice'
+import { UpdateSheet } from './UpdateNotice'
 import { LocalSetupPage } from './LocalExperience'
 import { WorkLocationChoice } from './WorkLocationChoice'
 
@@ -169,38 +169,29 @@ function LoomyPreview() {
   )
 }
 
-/** The two install drafts: updating from inside the app, and the phone card. */
+/** The installed app's update sheet, and the phone card of the setup page. */
 function InstallPreview() {
-  const [phase, setPhase] = useState<UpdatePhase | null>(null)
+  const [open, setOpen] = useState(false)
   const update = {
     current: '2026.11.13',
     available: true,
     latest: '2026.11.14',
     notes: [
-      'Update Steerloom from inside the app: one click, no terminal',
       'A shorter briefing header, and “Ask AI” on every link that opens Steerloom AI',
     ],
     updateUrl: '/?hosted=1&page=local',
   }
-  const phases: Array<[UpdatePhase, string]> = [
-    ['ready', '1. Update is ready'],
-    ['updating', '2. Updating'],
-    ['done', '3. Done'],
-    ['failed', 'If it fails'],
-  ]
   return (
     <section className="loomy-preview">
-      <h1 className="entry-choice__title">Install without the terminal</h1>
+      <h1 className="entry-choice__title">Updating and installing</h1>
       <p className="entry-choice__lead">
-        In the installed app, “Update available” opens this sheet. Choose a
-        state to see it.
+        In the installed app, “Update available” opens this sheet. It shows the
+        command to paste; Steerloom installs nothing itself.
       </p>
       <div className="loomy-preview__actions">
-        {phases.map(([value, label]) => (
-          <GlassButton key={value} onClick={() => setPhase(value)}>
-            {label}
-          </GlassButton>
-        ))}
+        <GlassButton onClick={() => setOpen(true)}>
+          Show the update sheet
+        </GlassButton>
       </div>
       <p className="entry-choice__lead">
         On a phone, the local setup page shows this card above the install
@@ -209,13 +200,11 @@ function InstallPreview() {
       <div className="lp">
         <SendToComputer force />
       </div>
-      {phase && (
+      {open && (
         <UpdateSheet
           update={update}
-          phase={phase}
-          onUpdate={() => setPhase('updating')}
-          onLater={() => setPhase(null)}
-          onClose={() => setPhase(null)}
+          onLater={() => setOpen(false)}
+          onClose={() => setOpen(false)}
         />
       )}
     </section>

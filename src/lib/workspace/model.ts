@@ -73,6 +73,14 @@ export interface SavedDashboard {
   figmaFiles?: string[]
 }
 
+/**
+ * Whether the briefing shows anything from Figma. It does not yet, so the app
+ * does not offer to connect Figma or to name design files: a token saved
+ * earlier is only shown so it can be removed. Turn on with the briefing's
+ * design view.
+ */
+export const FIGMA_IN_BRIEFING: boolean = false
+
 /** At most this many Figma files per dashboard. */
 export const FIGMA_FILE_LIMIT = 10
 const FIGMA_FILE_KEY = /^[A-Za-z0-9]{10,64}$/

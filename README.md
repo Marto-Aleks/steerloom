@@ -158,7 +158,7 @@ Found a security problem? Please report it privately:
 | No completed observations | Measure stages before the last one, or choose a longer period. |
 | AI setup needed           | Add an AI key on the workspace page.                           |
 | AI certificate error      | Set `FLOWLENS_AI_CA_FILE` to your organisation's CA file.      |
-| Session expired           | Sign in again; sessions last eight hours.                      |
+| Session expired           | Password sessions last eight hours: sign in again.             |
 
 More in [Providers, proxies and AI](docs/providers.md).
 

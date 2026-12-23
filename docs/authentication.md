@@ -14,7 +14,20 @@ migrated.
 
 ## Local accounts
 
-The welcome screen offers Google sign-in and username/password registration.
+**The installed app has no sign-in.** Starting it (`steerloom`) creates the
+person's workspace on the first start, with no username or password, and opens
+an automatic session (see [Local sessions](#local-sessions)). With no session
+open, the app shows how to open Steerloom again (`steerloom`, or the icon of a
+copy set up before the npm package) and never a sign-in form, as long as no
+account on that computer has a password or a Google sign-in
+(`opensWith` in `GET /api/auth/providers`, `LocalEntry.tsx`). The page cannot
+open a session itself: only a start code, which only the computer account can
+read, does.
+
+The sign-in form is for the development server, for workspaces created with a
+username and password, and for `/?page=signin` and `/?page=signup`, which is
+how a computer shared under one login gets separate accounts. It offers Google
+sign-in and username/password registration.
 Passwords need at least 12 characters. Each local account owns its own
 workspace. Local accounts have no team invitation or password recovery flow.
 
@@ -76,13 +89,23 @@ https://developers.google.com/identity/protocols/oauth2/web-server
 
 ## Local sessions
 
-Sessions use HttpOnly, SameSite=Strict cookies with an eight-hour absolute
-lifetime and survive local server restarts. There is no automatic lifetime
-extension. Always use the same browser profile and hostname (`127.0.0.1` or
-`localhost`) to reuse the application session.
+Sessions use HttpOnly, SameSite=Strict cookies and survive local server
+restarts. There are two kinds:
+
+- **A session started with a password or Google** has an eight-hour absolute
+  lifetime, never extended.
+- **The automatic session** that starting the installed app opens lasts while
+  Steerloom is used: each use moves its end to 30 days ahead (written at most
+  once an hour, with the cookie re-sent), and it ends after 30 days without
+  use. Its cookie value does not change when it is extended.
+
+Always use the same browser profile and hostname (`127.0.0.1` or `localhost`)
+to reuse the application session.
 
 `.flowlens/sessions.json` stores SHA-256 hashes of random session cookies with
-user IDs and expiry times, using an atomic owner-only file. It never stores raw
+user IDs, expiry times and whether the session is automatic, using an atomic
+owner-only file. A record that claims more than its kind allows is dropped. It
+never stores raw
 session cookies, Google tokens, or imported board data. Logout and session
 rotation revoke the old session; the store rereads revocations across server
 instances. Corrupt or expired records fail closed.

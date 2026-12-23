@@ -367,6 +367,12 @@ describe('Ownership signals', () => {
         'Dana holds 5 of 8 active items (63%). If Dana is out, no one else holds them.',
       meta: '5 items with Dana',
       action: 'Spread the load: agree what Dana hands over this week.',
+      // For text copied out of the app: the same facts, nobody named.
+      unnamed: {
+        evidence:
+          'One person holds 5 of 8 active items (63%). If that person is out, no one else holds them.',
+        action: 'Spread the load: agree what is handed over this week.',
+      },
     })
     expect(signal?.jiraFilter?.label).toBe('Open Dana’s items in Jira')
     expect(signal?.jiraFilter?.href).toContain('DEMO-11')

@@ -77,39 +77,35 @@ it('stays quiet offline and checks again when the connection is back, at most on
   expect(site.asked).toHaveLength(2)
 })
 
-it('gives the package only from its own releases, with its size and SHA-256', async () => {
-  const sha256 = 'a'.repeat(64)
-  const answer = (url: string) => ({
+it('reads a release’s version and notes only: a package address in it is never used, and the one request is for latest.json', async () => {
+  const release = {
     version: '2026.12.1',
-    package: { url, sha256, bytes: 1000 },
-  })
-  let release: unknown = answer(
-    `${RELEASES}/download/v2026.12.1/steerloom-local.tar.gz`,
-  )
+    notes: ['New'],
+    package: {
+      url: `${RELEASES}/download/v2026.12.1/steerloom-local.tar.gz`,
+      sha256: 'a'.repeat(64),
+      bytes: 1000,
+    },
+  }
+  expect(readRelease(release)).toEqual({ version: '2026.12.1', notes: ['New'] })
+  const site = fakeSite(() => release)
   const updates = updateChecker({
     current: '2026.11.2',
     releases: RELEASES,
-    request: fakeSite(() => release).request,
+    request: site.request,
   })
-  expect(await updates.latestPackage()).toEqual({
-    version: '2026.12.1',
-    url: `${RELEASES}/download/v2026.12.1/steerloom-local.tar.gz`,
-    sha256,
-    bytes: 1000,
-  })
-  // A package anywhere else is not offered.
-  release = answer('https://evil.example/steerloom-local.tar.gz')
-  expect(await updates.latestPackage()).toBeNull()
-  // Nor one with a malformed checksum.
-  release = {
-    ...answer(`${RELEASES}/download/v2026.12.1/x.tar.gz`),
-    package: {
-      url: `${RELEASES}/download/v2026.12.1/x.tar.gz`,
-      sha256: 'nope',
-      bytes: 1,
-    },
-  }
-  expect(await updates.latestPackage()).toBeNull()
+  await updates.check()
+  expect(JSON.stringify(await updates.state())).not.toContain('tar.gz')
+  await updates.command(true)
+  await updates.command()
+  // Nothing is downloaded: no request ever names the package.
+  expect(site.asked).toEqual([`${RELEASES}/latest/download/latest.json`])
+  expect(Object.keys(updates).sort()).toEqual([
+    'check',
+    'command',
+    'start',
+    'state',
+  ])
 })
 
 it('gives the update command without asking anyone: npm for a copy installed with npm', async () => {
@@ -153,7 +149,6 @@ it('asks nothing at all when the check is turned off', async () => {
   updates.start()
   await updates.check()
   expect((await updates.state(true)).available).toBe(false)
-  expect(await updates.latestPackage()).toBeNull()
   expect(site.asked).toEqual([])
   expect(['off', 'OFF ', '0', 'false', 'no'].map(updateCheckEnabled)).toEqual([
     false,

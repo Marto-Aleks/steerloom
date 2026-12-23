@@ -466,6 +466,89 @@ it('shows saved dashboards as tiles with one primary action', () => {
   expect(screen.getByRole('button', { name: 'Connect Jira' })).toBeVisible()
 })
 
+const savedDashboard = (id: string, name: string) => ({
+  id,
+  name,
+  connectionId: 'demo',
+  provider: 'demo' as const,
+  boardId: id,
+  filters: {
+    selectedColumnIds: ['stage-1', 'stage-2'],
+    windowDays: 30,
+    ticketTypes: [],
+  },
+  metrics: defaultMetrics,
+})
+
+it('asks before it removes a dashboard, and removes nothing on Cancel', async () => {
+  const session = {
+    user: { id: 'fictional', username: 'tester' },
+    workspaceName: 'Test',
+    connections: [],
+    dashboards: [savedDashboard('a', 'Alpha'), savedDashboard('b', 'Beta')],
+  }
+  const onSession = vi.fn()
+  mocks.request.mockResolvedValue({
+    session: { ...session, dashboards: [session.dashboards[1]] },
+  })
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  render(
+    <WorkspaceHome
+      session={session}
+      busy={false}
+      onSession={onSession}
+      onOpen={vi.fn()}
+      onSelectBoards={vi.fn()}
+    />,
+  )
+  const remove = screen.getByRole('button', { name: 'Remove dashboard Alpha' })
+  fireEvent.click(remove)
+  // The question names the dashboard and what goes with it.
+  expect(confirm).toHaveBeenCalledWith(
+    'Remove Alpha? Its settings and team notes will be removed. The board will not be changed.',
+  )
+  expect(
+    mocks.request.mock.calls.some(([, method]) => method === 'DELETE'),
+  ).toBe(false)
+  confirm.mockReturnValue(true)
+  fireEvent.click(remove)
+  await waitFor(() => expect(onSession).toHaveBeenCalled())
+  expect(mocks.request).toHaveBeenCalledWith(
+    '/api/workspace/dashboards/a',
+    'DELETE',
+    {},
+  )
+  confirm.mockRestore()
+})
+
+it('does not offer Figma, which the briefing does not show yet, but lets a saved token be removed', () => {
+  mocks.request.mockReturnValue(new Promise(() => {}))
+  const session = {
+    user: { id: 'fictional', username: 'tester' },
+    workspaceName: 'Test',
+    connections: [],
+    dashboards: [savedDashboard('a', 'Alpha')],
+  }
+  const page = (figma?: { connected: true }) => (
+    <WorkspaceHome
+      session={{ ...session, ...(figma ? { figma } : {}) }}
+      busy={false}
+      onSession={vi.fn()}
+      onOpen={vi.fn()}
+      onSelectBoards={vi.fn()}
+    />
+  )
+  const { rerender } = render(page())
+  // GitHub is there; Figma is not.
+  expect(screen.getByRole('heading', { name: 'GitHub' })).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Figma' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Connect Figma' })).toBeNull()
+  rerender(page({ connected: true }))
+  expect(screen.getByRole('heading', { name: 'Figma' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Remove token' })).toBeEnabled()
+  expect(screen.queryByRole('button', { name: 'Change token' })).toBeNull()
+})
+
 it('opens the gateway key field, explained, when a company gateway turns Jira away', async () => {
   mocks.request.mockImplementation((path: string) =>
     path.endsWith('/local-jira')

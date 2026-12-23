@@ -1,4 +1,8 @@
-import { LocalSessions, SESSION_LIFETIME as sessionLifetime } from './sessions'
+import {
+  AUTOMATIC_SESSION_LIFETIME as automaticLifetime,
+  LocalSessions,
+  SESSION_LIFETIME as sessionLifetime,
+} from './sessions'
 import {
   atlassianConnections,
   loadAtlassianProvider,
@@ -85,6 +89,11 @@ export function createWorkspaceServices(
     /** Called after the link signed someone in, to replace the secret. */
     used?: () => void
     owner: { username: string; workspaceName: string }
+    /**
+     * How the person opens this copy: the `steerloom` command (installed
+     * with npm), or an icon (a copy set up before the npm package).
+     */
+    opensWith?: 'command' | 'icon'
   },
 ): WorkspaceServices {
   let storeInstance: WorkspaceStore | undefined
@@ -96,9 +105,9 @@ export function createWorkspaceServices(
     return session && session.expires > Date.now() ? session.userId : undefined
   }
   /**
-   * Signs in with the start code from the sign-in page, then goes to the app.
-   * Only the code the launcher wrote is accepted, once; anything else lands on
-   * the app's sign-in page.
+   * Opens the automatic session with the start code from the start page, then
+   * goes to the app. Only the code `steerloom` wrote is accepted, once; with
+   * anything else the app opens with no session.
    */
   const startWithCode = async (
     request: IncomingMessage,
@@ -129,11 +138,16 @@ export function createWorkspaceServices(
     ) {
       const id = getStore().startUser(start.owner)
       if (id)
-        issueSession(id, response, readSecretCookie(request, sessionCookie))
+        issueSession(
+          id,
+          response,
+          readSecretCookie(request, sessionCookie),
+          true,
+        )
       start.used?.()
     }
     // A page that moves on to the app from the app's own address, so the
-    // new sign-in cookie goes with the first request.
+    // new session cookie goes with the first request.
     response.statusCode = 200
     response.setHeader('Content-Type', 'text/html; charset=utf-8')
     response.setHeader('Cache-Control', 'no-store')
@@ -141,21 +155,30 @@ export function createWorkspaceServices(
       '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/"><title>Steerloom</title>',
     )
   }
+  /**
+   * `automatic`: opened by `steerloom` with its start code. Such a session
+   * lasts while Steerloom is used (30 days without use ends it), so the
+   * person never meets a sign-in page on their own computer. One started with
+   * a password or Google keeps its eight hours.
+   */
   const issueSession = (
     id: string,
     response: ServerResponse,
     oldToken?: string,
+    automatic = false,
   ) => {
     if (oldToken) sessions.delete(oldToken)
     const newToken = randomBytes(32).toString('hex')
+    const lifetime = automatic ? automaticLifetime : sessionLifetime
     sessions.set(newToken, {
       userId: id,
-      expires: Date.now() + sessionLifetime,
+      expires: Date.now() + lifetime,
+      ...(automatic ? { automatic } : {}),
     })
     appendCookie(response, sessionCookie, newToken, {
       path: '/',
       sameSite: 'Strict',
-      maxAge: sessionLifetime / 1000,
+      maxAge: lifetime / 1000,
     })
   }
   const google = googleAuthFlow(
@@ -263,6 +286,14 @@ export function createWorkspaceServices(
     const userId =
       session && session.expires > Date.now() ? session.userId : undefined
     if (token && !userId) sessions.delete(token)
+    // Using Steerloom keeps the automatic session: its end moves on, at most
+    // once an hour, and the cookie with it. The cookie keeps its value.
+    if (token && session && userId && sessions.renew(token, session))
+      appendCookie(response, sessionCookie, token, {
+        path: '/',
+        sameSite: 'Strict',
+        maxAge: automaticLifetime / 1000,
+      })
     if (path === '/api/auth/session' && request.method === 'GET') {
       json(response, 200, {
         session: userId ? getStore().session(userId) : null,
@@ -291,6 +322,12 @@ export function createWorkspaceServices(
           google:
             google.configured &&
             googleProvider?.redirectUri.origin === url.origin,
+          // Starting this copy opens its automatic session, and nobody here
+          // has a password or Google sign-in: the app shows no sign-in form,
+          // it says how to open Steerloom again.
+          ...(start && getStore().nothingToSignInWith()
+            ? { opensWith: start.opensWith ?? 'command' }
+            : {}),
         })
         return
       }

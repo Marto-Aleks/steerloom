@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,12 +11,29 @@ let directory: string
 let server: Server
 let origin: string
 
-async function start(secret = SECRET) {
+async function start(
+  secret = SECRET,
+  opensWithCommand = true,
+  opensWith?: 'command' | 'icon',
+) {
   directory = mkdtempSync(join(tmpdir(), 'steerloom-start-'))
-  const services = createWorkspaceServices(directory, '', null, null, {
-    secret: () => secret,
-    owner: { username: 'Fictional.Person', workspaceName: 'My workspace' },
-  })
+  const services = createWorkspaceServices(
+    directory,
+    '',
+    null,
+    null,
+    // Without it: the development server, which no start code opens.
+    opensWithCommand
+      ? {
+          secret: () => secret,
+          owner: {
+            username: 'Fictional.Person',
+            workspaceName: 'My workspace',
+          },
+          ...(opensWith ? { opensWith } : {}),
+        }
+      : undefined,
+  )
   server = createServer((request, response) => {
     void services.handle(request, response, () => {
       response.statusCode = 404
@@ -134,4 +151,117 @@ it('takes the code only as a form, from the sign-in page or the app itself', asy
   })
   expect(asJson.headers.get('set-cookie')).toBeNull()
   expect(cookieOf(await open(SECRET))).toBeTruthy()
+})
+
+const DAY = 24 * 60 * 60 * 1000
+const HOUR = 60 * 60 * 1000
+const register = (username: string) =>
+  fetch(`${origin}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: origin },
+    body: JSON.stringify({
+      username,
+      password: 'fictional-long-password',
+      workspaceName: 'Fictional team',
+    }),
+  })
+const sessionsFile = () => join(directory, 'sessions.json')
+const savedSessions = () =>
+  Object.values(
+    JSON.parse(readFileSync(sessionsFile(), 'utf8')) as Record<
+      string,
+      { expires: number; automatic?: boolean }
+    >,
+  )
+/** As if the session was last kept this long ago. */
+function age(lifetime: number, ago: number) {
+  const disk = JSON.parse(readFileSync(sessionsFile(), 'utf8')) as Record<
+    string,
+    { expires: number }
+  >
+  for (const saved of Object.values(disk))
+    saved.expires = Date.now() + lifetime - ago
+  writeFileSync(sessionsFile(), JSON.stringify(disk))
+}
+
+it('opens an automatic session that lasts while Steerloom is used: 30 days, moved on by use', async () => {
+  await start()
+  const opened = await open(SECRET)
+  const cookie = cookieOf(opened)
+  expect(opened.headers.get('set-cookie')).toContain('Max-Age=2592000')
+  expect(opened.headers.get('set-cookie')).toContain('HttpOnly')
+  expect(opened.headers.get('set-cookie')).toContain('SameSite=Strict')
+  expect(savedSessions()).toHaveLength(1)
+  expect(savedSessions()[0]!.automatic).toBe(true)
+  // Used again right away: the cookie is not sent a second time.
+  const soon = await fetch(`${origin}/api/auth/session`, {
+    headers: { Cookie: cookie },
+  })
+  expect(soon.headers.get('set-cookie')).toBeNull()
+  // Used after ten days away: the same cookie, for 30 days from now.
+  age(30 * DAY, 10 * DAY)
+  const later = await fetch(`${origin}/api/auth/session`, {
+    headers: { Cookie: cookie },
+  })
+  expect(cookieOf(later)).toBe(cookie)
+  expect(later.headers.get('set-cookie')).toContain('Max-Age=2592000')
+  expect(savedSessions()[0]!.expires).toBeGreaterThan(
+    Date.now() + 30 * DAY - HOUR,
+  )
+  expect((await session(cookie)).session?.workspaceName).toBe('My workspace')
+})
+
+it('ends the automatic session after 30 days without use', async () => {
+  await start()
+  const cookie = cookieOf(await open(SECRET))
+  age(30 * DAY, 30 * DAY + 1000)
+  const ended = await fetch(`${origin}/api/auth/session`, {
+    headers: { Cookie: cookie },
+  })
+  expect(ended.headers.get('set-cookie')).toBeNull()
+  expect(((await ended.json()) as { session: unknown }).session).toBeNull()
+  // Running steerloom opens the same workspace again.
+  const again = await session(cookieOf(await open(SECRET)))
+  expect(again.session?.workspaceName).toBe('My workspace')
+})
+
+it('keeps a session started with a password at eight hours, never moved on', async () => {
+  await start()
+  const registered = await register('sample.lead')
+  const cookie = cookieOf(registered)
+  expect(registered.headers.get('set-cookie')).toContain('Max-Age=28800')
+  expect(savedSessions()[0]!.automatic).toBeUndefined()
+  age(8 * HOUR, 3 * HOUR)
+  const before = savedSessions()[0]!.expires
+  const used = await fetch(`${origin}/api/auth/session`, {
+    headers: { Cookie: cookie },
+  })
+  expect(used.headers.get('set-cookie')).toBeNull()
+  expect(savedSessions()[0]!.expires).toBe(before)
+})
+
+const providers = () =>
+  fetch(`${origin}/api/auth/providers`).then(
+    (response) => response.json() as Promise<{ opensWith?: string }>,
+  )
+
+it('tells the app there is no sign-in form to show while nobody here has a password', async () => {
+  await start()
+  // Before the first start, and with the workspace steerloom created.
+  expect((await providers()).opensWith).toBe('command')
+  await open(SECRET)
+  expect((await providers()).opensWith).toBe('command')
+  // Someone chose a username and password: they need the form.
+  expect((await register('second.lead')).status).toBe(200)
+  expect(await providers()).not.toHaveProperty('opensWith')
+})
+
+it('says a copy from before the npm package is opened from its icon', async () => {
+  await start(SECRET, true, 'icon')
+  expect((await providers()).opensWith).toBe('icon')
+})
+
+it('keeps the sign-in form on the development server, which no command opens', async () => {
+  await start('', false)
+  expect(await providers()).not.toHaveProperty('opensWith')
 })

@@ -298,8 +298,10 @@ has expired. Revoke a test token on GitHub when the test is done.
 
 ## Figma (design files)
 
-Optional, local app only, and in progress: today Steerloom connects and checks
-the files; the briefing does not use them yet. An owner or admin opens
+Not offered in the app yet: the briefing shows nothing from Figma, so the
+Figma card and the **Designs from** field are hidden, and a token saved with
+an earlier version can only be removed. What follows is how the connection
+works once it is offered. Local app only. An owner or admin opens
 **Workspace settings → Figma** and pastes a personal access token; Steerloom
 checks it once (`GET /v1/me`) before saving it encrypted. A blank token keeps
 the saved one.

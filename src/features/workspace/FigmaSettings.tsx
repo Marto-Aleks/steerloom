@@ -24,15 +24,20 @@ const SCOPES = [
 /**
  * Workspace Figma: owners and admins connect one read-only token, like the
  * GitHub token. Dashboards then name the design files that belong to them.
+ *
+ * `unused`: the briefing shows nothing from Figma yet, so the card only says
+ * so and lets a token saved earlier be removed.
  */
 export function FigmaSettings({
   session,
   onSession,
   disabled,
+  unused = false,
 }: {
   session: WorkspaceSession
   onSession: (session: WorkspaceSession) => void
   disabled?: boolean
+  unused?: boolean
 }) {
   const current = session.figma
   const editing = session.workspaceRole !== 'member'
@@ -86,13 +91,15 @@ export function FigmaSettings({
                 Figma
               </h3>
               <p className="metadata-copy">
-                {current
-                  ? 'figma.com'
-                  : 'See where design work stands, next to the board.'}
+                {unused
+                  ? 'The briefing does not show design work yet, so the saved token is not used.'
+                  : current
+                    ? 'figma.com'
+                    : 'See where design work stands, next to the board.'}
               </p>
             </div>
-            <StatusBadge tone={current ? 'success' : 'neutral'}>
-              {current ? 'Connected' : 'Not connected'}
+            <StatusBadge tone={current && !unused ? 'success' : 'neutral'}>
+              {unused ? 'Token saved' : current ? 'Connected' : 'Not connected'}
             </StatusBadge>
           </div>
           {!editing && !current && (
@@ -102,16 +109,18 @@ export function FigmaSettings({
           )}
           {editing && !open && (
             <div className="home-ai__actions">
-              <GlassButton
-                size="compact"
-                disabled={disabled || busy}
-                onClick={() => {
-                  setOpen(true)
-                  setNotice('')
-                }}
-              >
-                {current ? 'Change token' : 'Connect Figma'}
-              </GlassButton>
+              {!unused && (
+                <GlassButton
+                  size="compact"
+                  disabled={disabled || busy}
+                  onClick={() => {
+                    setOpen(true)
+                    setNotice('')
+                  }}
+                >
+                  {current ? 'Change token' : 'Connect Figma'}
+                </GlassButton>
+              )}
               {current && (
                 <GlassButton
                   variant="quiet"

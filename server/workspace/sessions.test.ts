@@ -9,7 +9,11 @@ import {
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LocalSessions, SESSION_LIFETIME } from './sessions'
+import {
+  AUTOMATIC_SESSION_LIFETIME,
+  LocalSessions,
+  SESSION_LIFETIME,
+} from './sessions'
 let directory: string
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'steerloom-sessions-'))
@@ -60,5 +64,92 @@ describe('remembered local sign-in', () => {
       }),
     ).toThrow()
     expect(store.get('invalid-cookie')).toBeUndefined()
+  })
+})
+
+const HOUR = 60 * 60 * 1000
+const DAY = 24 * HOUR
+describe('the automatic session of a copy opened with steerloom', () => {
+  it('lasts while Steerloom is used: its end moves on, at most once an hour', () => {
+    const started = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(started)
+    const store = new LocalSessions(directory)
+    store.set(token, {
+      userId: 'fictional-owner',
+      expires: started + AUTOMATIC_SESSION_LIFETIME,
+      automatic: true,
+    })
+    // Used again within the hour: nothing is written.
+    clock.mockReturnValue(started + 30 * 60 * 1000)
+    expect(store.renew(token, store.get(token)!)).toBe(false)
+    expect(store.get(token)?.expires).toBe(started + AUTOMATIC_SESSION_LIFETIME)
+    // Used the next day: 30 days from then, and it survives a restart.
+    clock.mockReturnValue(started + DAY)
+    expect(store.renew(token, store.get(token)!)).toBe(true)
+    expect(new LocalSessions(directory).get(token)).toEqual({
+      userId: 'fictional-owner',
+      expires: started + DAY + AUTOMATIC_SESSION_LIFETIME,
+      automatic: true,
+    })
+    // Used on day 29 after that: still open, and kept again.
+    clock.mockReturnValue(started + 30 * DAY)
+    expect(store.renew(token, store.get(token)!)).toBe(true)
+  })
+  it('ends after 30 days without use, and cannot be brought back', () => {
+    const started = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(started)
+    const store = new LocalSessions(directory)
+    const entry = {
+      userId: 'fictional-owner',
+      expires: started + AUTOMATIC_SESSION_LIFETIME,
+      automatic: true,
+    }
+    store.set(token, entry)
+    clock.mockReturnValue(started + AUTOMATIC_SESSION_LIFETIME - 1)
+    expect(store.get(token)).toEqual(entry)
+    clock.mockReturnValue(started + AUTOMATIC_SESSION_LIFETIME)
+    expect(store.get(token)).toBeUndefined()
+    expect(store.renew(token, entry)).toBe(false)
+    expect(store.get(token)).toBeUndefined()
+  })
+  it('never extends a session started with a password, and gives it no more than eight hours', () => {
+    const started = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(started)
+    const store = new LocalSessions(directory)
+    const entry = {
+      userId: 'fictional-lead',
+      expires: started + SESSION_LIFETIME,
+    }
+    store.set(token, entry)
+    clock.mockReturnValue(started + 2 * HOUR)
+    expect(store.renew(token, store.get(token)!)).toBe(false)
+    // Not even when the caller claims it is automatic: the file decides.
+    expect(store.renew(token, { ...entry, automatic: true })).toBe(false)
+    expect(store.get(token)).toEqual(entry)
+    // A long life is only accepted with the automatic mark, and no session
+    // outlives 30 days.
+    expect(() =>
+      store.set(other, {
+        userId: 'fictional-lead',
+        expires: started + 2 * HOUR + SESSION_LIFETIME + 10000,
+      }),
+    ).toThrow()
+    expect(() =>
+      store.set(other, {
+        userId: 'fictional-owner',
+        expires: started + 2 * HOUR + AUTOMATIC_SESSION_LIFETIME + 10000,
+        automatic: true,
+      }),
+    ).toThrow()
+    // A file edited to give a password session 30 days is not believed.
+    const file = join(directory, 'sessions.json')
+    const disk = JSON.parse(readFileSync(file, 'utf8')) as Record<
+      string,
+      { expires: number }
+    >
+    for (const saved of Object.values(disk))
+      saved.expires = started + AUTOMATIC_SESSION_LIFETIME
+    writeFileSync(file, JSON.stringify(disk))
+    expect(store.get(token)).toBeUndefined()
   })
 })

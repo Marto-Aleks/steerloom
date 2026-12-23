@@ -59,3 +59,29 @@ it('lets members see the connection but not change it', () => {
   expect(screen.getByText('Connected')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Change token' })).toBeNull()
 })
+
+it('while the briefing shows nothing from Figma, only lets a saved token be removed', async () => {
+  const onSession = vi.fn()
+  mocks.request.mockResolvedValue({ session: session() })
+  render(
+    <FigmaSettings
+      session={session({ connected: true })}
+      onSession={onSession}
+      unused
+    />,
+  )
+  expect(screen.getByText('Token saved')).toBeTruthy()
+  expect(screen.queryByText('Connected')).toBeNull()
+  expect(screen.getByText(/does not show design work yet/)).toBeTruthy()
+  // No way to connect or change a token: nothing would use it.
+  expect(
+    screen.getAllByRole('button').map((button) => button.textContent),
+  ).toEqual(['Remove token'])
+  fireEvent.click(screen.getByRole('button', { name: 'Remove token' }))
+  await waitFor(() => expect(onSession).toHaveBeenCalled())
+  expect(mocks.request).toHaveBeenCalledWith(
+    '/api/workspace/figma-settings',
+    'DELETE',
+    {},
+  )
+})

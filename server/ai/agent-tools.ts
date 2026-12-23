@@ -479,6 +479,16 @@ const WHAT_IF_TOOLS = new Set(['sprint_what_if', 'finish_dates_what_if'])
 /** A tool that only calculates from the briefing: nothing is read anywhere. */
 export const isCalculation = (name: string) => WHAT_IF_TOOLS.has(name)
 
+/**
+ * A tool that needs the person's yes first: one that reads the board. A
+ * calculation does not, and neither does get_code, which looks keys up in the
+ * code trail the briefing already loaded: the same facts the report lists for
+ * other items, with no people and no text anyone typed. Any other name counts
+ * as a board read, so a new tool asks until it is named here.
+ */
+export const readsTheBoard = (name: string) =>
+  !isCalculation(name) && name !== 'get_code'
+
 /** The what-if tools this briefing can answer: none without a forecast. */
 export function whatIfTools(
   context: AiReportContext,

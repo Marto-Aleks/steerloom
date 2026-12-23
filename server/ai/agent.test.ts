@@ -969,6 +969,112 @@ it('still asks before a board read that comes with a what-if', async () => {
   expect(board.reads).toEqual([])
 })
 
+/** An item's code trail, as the briefing sends it with a question. */
+const codeLookup = [
+  {
+    key: 'DEMO-36',
+    stage: 'In Progress',
+    ageDays: 20,
+    code: 'review',
+    pullRequests: [
+      {
+        ref: 'fictional/web#12',
+        state: 'open',
+        readyDaysAgo: 9,
+        changesRequested: 1,
+        comments: 4,
+        linesChanged: 620,
+      },
+    ],
+  },
+]
+
+it('reads an item’s code trail without asking: it is looked up in what the briefing already loaded', async () => {
+  const board = fakeBoard()
+  const { agent, bodies } = model(
+    'https://api.openai.com',
+    '/v1/chat/completions',
+    [
+      openAiToolCall({ keys: ['DEMO-36'] }, 'get_code'),
+      openAiText('DEMO-36 has waited 9 days in review on a large change.'),
+    ],
+  )
+  const ask = await serve('openai', agent, board.reader)
+  const reply = await ask({
+    context: { ...context, codeLookup },
+    allowJiraForConversation: false,
+    messages: [{ role: 'user', content: 'Where is the code for DEMO-36?' }],
+  })
+  // No permission asked, and the board was not read.
+  expect(reply.confirmation).toBeUndefined()
+  expect(reply.message).toBe(
+    'DEMO-36 has waited 9 days in review on a large change.',
+  )
+  expect(board.reads).toEqual([])
+  expect(board.searches).toEqual([])
+  // What the model got back is the trail the question carried: timing,
+  // counts and sizes.
+  const result = (bodies[1]!.messages as Array<Record<string, unknown>>).at(-1)!
+  expect(result).toMatchObject({ role: 'tool', tool_call_id: 'call-1' })
+  expect(JSON.parse(String(result.content))).toEqual({ items: codeLookup })
+})
+
+it('still asks before a board read that comes with a code trail read', async () => {
+  const board = fakeBoard()
+  const { agent, bodies } = model(
+    'https://api.openai.com',
+    '/v1/chat/completions',
+    [
+      {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: 'call-1',
+                  type: 'function',
+                  function: {
+                    name: 'get_code',
+                    arguments: JSON.stringify({ keys: ['DEMO-36'] }),
+                  },
+                },
+                {
+                  id: 'call-2',
+                  type: 'function',
+                  function: {
+                    name: 'get_items',
+                    arguments: JSON.stringify({
+                      keys: ['DEMO-36'],
+                      detail: true,
+                    }),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  )
+  const ask = await serve('openai', agent, board.reader)
+  const reply = await ask({
+    context: { ...context, codeLookup },
+    allowJiraForConversation: false,
+  })
+  // Only the board read is asked about, and nothing ran: not the read, and
+  // not a second request to the model.
+  expect(reply.confirmation).toMatchObject({
+    requests: [
+      'Read DEMO-36 in detail: description, comments, history and links',
+    ],
+  })
+  expect(reply.message).toBeUndefined()
+  expect(board.reads).toEqual([])
+  expect(bodies).toHaveLength(1)
+})
+
 it('says so plainly when the model declines to answer', async () => {
   const board = fakeBoard()
   const declined = [

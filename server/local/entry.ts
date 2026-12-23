@@ -102,7 +102,6 @@ async function main() {
         execPath: process.execPath,
         script,
         args: command.args,
-        appDir,
       })
       return
     case 'stop': {

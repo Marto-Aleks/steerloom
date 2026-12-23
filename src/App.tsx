@@ -8,7 +8,7 @@ import { JiraAnalysisSetup } from './features/analysis/JiraAnalysisSetup'
 import { FigmaFileField } from './features/workspace/FigmaFileField'
 import { usePullRequests } from './features/workspace/use-pull-requests'
 import { demoCodeTrail } from './lib/workspace/demo-github'
-import { SignIn } from './features/workspace/SignIn'
+import { LocalEntry, type SessionEnd } from './features/workspace/LocalEntry'
 import { WorkspaceHome } from './features/workspace/WorkspaceHome'
 import { BoardLoadProgress } from './features/workspace/BoardLoadProgress'
 import {
@@ -28,12 +28,13 @@ import { demoSnapshot } from './lib/workspace/demo'
 import { askForFeedbackSoon } from './components/feedback-nudge'
 import { DemoCodeHint } from './features/workspace/GithubLocalNote'
 import { track } from './lib/usage/track'
-import type {
-  DashboardMetric,
-  SavedDashboard,
-  WorkspaceBoard,
-  WorkspaceConnection,
-  WorkspaceSession,
+import {
+  FIGMA_IN_BRIEFING,
+  type DashboardMetric,
+  type SavedDashboard,
+  type WorkspaceBoard,
+  type WorkspaceConnection,
+  type WorkspaceSession,
 } from './lib/workspace/model'
 import type { AnalysisFilters, FlowBoardSnapshot } from './types'
 
@@ -54,6 +55,8 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [boardLoad, setBoardLoad] = useState<BoardLoad | null>(null)
   const [error, setError] = useState('')
+  // A session that was open on this page ended: by itself, or by Sign out.
+  const [ended, setEnded] = useState<SessionEnd>(null)
   const [notice, setNotice] = useState('')
   // Pull requests from the workspace's GitHub repositories (local app only).
   const {
@@ -129,7 +132,8 @@ export default function App() {
       setBusy(false)
       setBoardLoad(null)
       setNotice('')
-      setError('Your session expired. Sign in again.')
+      setError('')
+      setEnded('expired')
     }
     window.addEventListener('flowlens-session-expired', expired)
     return () => {
@@ -374,6 +378,7 @@ export default function App() {
       loading.current?.abort()
       generation.current++
       acceptSession(null)
+      setEnded('signed-out')
       setSnapshot(null)
       setDashboard(null)
       setBoardLoad(null)
@@ -402,9 +407,11 @@ export default function App() {
       ) : !session &&
         new URLSearchParams(window.location.search).get('hosted') === '1' ? (
         <>
-          {error && (
+          {(error || ended === 'expired') && (
             <div className="workspace-auth-error">
-              <StatusMessage variant="error">{error}</StatusMessage>
+              <StatusMessage variant="error">
+                {error || 'Your session expired. Sign in again.'}
+              </StatusMessage>
             </div>
           )}
           <HostedAccountSetup />
@@ -416,11 +423,15 @@ export default function App() {
               <StatusMessage variant="error">{error}</StatusMessage>
             </div>
           )}
-          <SignIn
+          {/* Your own computer: how to open Steerloom, or the sign-in form
+              where a workspace has a password (LocalEntry). */}
+          <LocalEntry
+            ended={ended}
             onSession={(next) => {
               generation.current++
               acceptSession(next)
               setError('')
+              setEnded(null)
               setView('home')
             }}
           />
@@ -490,19 +501,21 @@ export default function App() {
                           }
                         />
                       </label>
-                      {session?.figma && !session.workspaceId && (
-                        <FigmaFileField
-                          value={dashboard.figmaFiles ?? []}
-                          onChange={(figmaFiles) =>
-                            setDashboard({
-                              ...dashboard,
-                              figmaFiles: figmaFiles.length
-                                ? figmaFiles
-                                : undefined,
-                            })
-                          }
-                        />
-                      )}
+                      {FIGMA_IN_BRIEFING &&
+                        session?.figma &&
+                        !session.workspaceId && (
+                          <FigmaFileField
+                            value={dashboard.figmaFiles ?? []}
+                            onChange={(figmaFiles) =>
+                              setDashboard({
+                                ...dashboard,
+                                figmaFiles: figmaFiles.length
+                                  ? figmaFiles
+                                  : undefined,
+                              })
+                            }
+                          />
+                        )}
                     </div>
                   }
                   onBack={() => navigate('home')}

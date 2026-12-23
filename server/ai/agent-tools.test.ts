@@ -1,7 +1,12 @@
 // @vitest-environment node
 import { expect, it } from 'vitest'
 import type { AiItemPullRequests } from '../../src/lib/ai/pull-request-evidence'
-import { codeTool, newToolUsage, runCodeTool } from './agent-tools'
+import {
+  codeTool,
+  newToolUsage,
+  readsTheBoard,
+  runCodeTool,
+} from './agent-tools'
 
 const lookup: AiItemPullRequests[] = [
   {
@@ -55,4 +60,13 @@ it('stops at the per-answer budget', () => {
   expect(runCodeTool(lookup, call([]), newToolUsage()).content).toMatch(
     /Give item keys/,
   )
+})
+
+it('asks for a yes before board reads only: calculations and the loaded code trail need none', () => {
+  expect(['get_items', 'search_items'].map(readsTheBoard)).toEqual([true, true])
+  expect(
+    ['get_code', 'sprint_what_if', 'finish_dates_what_if'].map(readsTheBoard),
+  ).toEqual([false, false, false])
+  // A tool nobody has named yet asks, until it is decided otherwise.
+  expect(readsTheBoard('get_comments')).toBe(true)
 })

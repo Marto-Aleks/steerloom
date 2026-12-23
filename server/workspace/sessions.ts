@@ -9,11 +9,29 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 
+/** A session started with a username and password, or with Google. */
 export const SESSION_LIFETIME = 8 * 60 * 60 * 1000
-interface Session {
+/**
+ * The automatic session `steerloom` opens on the person's own computer, with
+ * nothing to type: it lasts while Steerloom is used, and ends after 30 days
+ * without use.
+ */
+export const AUTOMATIC_SESSION_LIFETIME = 30 * 24 * 60 * 60 * 1000
+/** An automatic session's end moves at most this often, to spare the file. */
+const RENEW_AFTER = 60 * 60 * 1000
+export interface Session {
   userId: string
   expires: number
+  /** Opened by `steerloom` on this computer, not by a password or Google. */
+  automatic?: boolean
 }
+const lifetimeOf = (session: { automatic?: boolean }) =>
+  session.automatic ? AUTOMATIC_SESSION_LIFETIME : SESSION_LIFETIME
+/** A live automatic session that was last renewed more than an hour ago. */
+const renewalDue = (session: Session, now: number) =>
+  session.automatic === true &&
+  session.expires > now &&
+  session.expires - now <= AUTOMATIC_SESSION_LIFETIME - RENEW_AFTER
 
 // Only hashes of random application-session cookies are persisted. Google
 // tokens and ongoing OAuth transactions never enter this file.
@@ -33,7 +51,7 @@ export class LocalSessions {
       !session.userId ||
       !Number.isFinite(session.expires) ||
       session.expires <= Date.now() ||
-      session.expires > Date.now() + SESSION_LIFETIME
+      session.expires > Date.now() + lifetimeOf(session)
     )
       throw new Error('Could not create a valid session.')
     const sessions = this.read()
@@ -44,8 +62,25 @@ export class LocalSessions {
     sessions[this.digest(token)] = {
       userId: session.userId,
       expires: session.expires,
+      ...(session.automatic ? { automatic: true } : {}),
     }
     this.write(sessions)
+  }
+  /**
+   * Keeps an automatic session while Steerloom is used: its end moves to 30
+   * days from now, at most once an hour. True when it moved, so the cookie
+   * can follow. `known` is the session as just read, which settles most
+   * requests without opening the file again. A session started with a
+   * password or Google is never extended.
+   */
+  renew(token: string, known: Session, now = Date.now()): boolean {
+    if (!renewalDue(known, now)) return false
+    const sessions = this.read()
+    const stored = sessions[this.digest(token)]
+    if (!stored || !renewalDue(stored, now)) return false
+    stored.expires = now + AUTOMATIC_SESSION_LIFETIME
+    this.write(sessions)
+    return true
   }
   delete(token: string) {
     const sessions = this.read()
@@ -69,6 +104,7 @@ export class LocalSessions {
         if (!/^[a-f0-9]{64}$/.test(key) || !entry || typeof entry !== 'object')
           continue
         const item = entry as Record<string, unknown>
+        const automatic = item.automatic === true
         if (
           typeof item.userId !== 'string' ||
           !item.userId ||
@@ -76,10 +112,14 @@ export class LocalSessions {
           typeof item.expires !== 'number' ||
           !Number.isFinite(item.expires) ||
           item.expires <= Date.now() ||
-          item.expires > Date.now() + SESSION_LIFETIME
+          item.expires > Date.now() + lifetimeOf({ automatic })
         )
           continue
-        sessions[key] = { userId: item.userId, expires: item.expires }
+        sessions[key] = {
+          userId: item.userId,
+          expires: item.expires,
+          ...(automatic ? { automatic } : {}),
+        }
       }
       return Object.keys(sessions).length <= 1000
         ? sessions

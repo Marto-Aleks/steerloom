@@ -19,9 +19,9 @@ const answer = (value: unknown, command: unknown = COMMAND) =>
   )
 const COMMAND = {
   command:
-    'curl -fsSL "https://steerloom.app/api/hosted/install.sh?t=1&u=1" | sh',
+    'steerloom stop; npm install -g --ignore-scripts steerloom@latest; steerloom',
   windowsCommand:
-    'irm "https://steerloom.app/api/hosted/install.ps1?t=1&u=1" | iex',
+    'steerloom stop; npm install -g --ignore-scripts steerloom@latest; steerloom',
 }
 
 beforeEach(() => localStorage.clear())
@@ -36,13 +36,10 @@ const newer = {
   available: true,
   latest: '2026.11.3',
   notes: ['Faster boards'],
-  updateUrl: 'https://steerloom.app/?hosted=1&page=local',
+  updateUrl: 'https://github.example.invalid/steerloom/releases/latest',
 }
 
-const openCommand = () =>
-  fireEvent.click(screen.getByText('Or paste a command instead'))
-
-it('shows the pill and a sheet that offers the update, with the command one click away', async () => {
+it('shows the pill and a sheet with what is new and the command to copy', async () => {
   vi.stubGlobal('fetch', answer(newer))
   render(<UpdateNotice />)
   fireEvent.click(
@@ -50,10 +47,10 @@ it('shows the pill and a sheet that offers the update, with the command one clic
   )
   expect(screen.getByRole('dialog')).toHaveTextContent('Faster boards')
   expect(screen.getByRole('dialog')).toHaveTextContent('You have 2026.10.27')
-  expect(screen.getByRole('button', { name: 'Update now' })).toBeInTheDocument()
-  // The command is fetched only when someone asks for it.
-  expect(screen.queryByText(COMMAND.command)).toBeNull()
-  openCommand()
+  expect(screen.getByRole('dialog')).toHaveTextContent(
+    'Your boards, dashboards and settings are kept.',
+  )
+  expect(screen.getByText('Update with a command')).toBeInTheDocument()
   expect(await screen.findByText(COMMAND.command)).toBeInTheDocument()
   const write = vi.fn().mockResolvedValue(undefined)
   Object.assign(navigator, { clipboard: { writeText: write } })
@@ -72,28 +69,21 @@ it('falls back to the site when the command cannot be fetched', async () => {
   fireEvent.click(
     await screen.findByRole('button', { name: /Update available/ }),
   )
-  openCommand()
   expect(
     await screen.findByRole('link', { name: 'its release page' }),
   ).toHaveAttribute('href', newer.updateUrl)
 })
 
-it('updates in place: asks the local server, waits, and says when it is done', async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true })
-  let current = false
-  const calls: Array<{ url: string; init?: RequestInit }> = []
+it('never updates by itself: it only reads, and nothing in the sheet starts an update', async () => {
+  const calls: Array<{ url: string; method: string }> = []
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
-      calls.push({ url, init })
-      if (url.includes('update-now'))
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+      calls.push({ url, method: init?.method ?? 'GET' })
       return Promise.resolve({
         ok: true,
         json: () =>
-          Promise.resolve(
-            current ? { ...newer, available: false, latest: undefined } : newer,
-          ),
+          Promise.resolve(url.includes('update-command') ? COMMAND : newer),
       })
     }),
   )
@@ -101,105 +91,31 @@ it('updates in place: asks the local server, waits, and says when it is done', a
   fireEvent.click(
     await screen.findByRole('button', { name: /Update available/ }),
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Update now' }))
-  const started = calls.find((call) => call.url.includes('update-now'))
-  expect(started?.init?.method).toBe('POST')
-  expect(started?.init?.headers).toMatchObject({ 'X-Steerloom-Update': '1' })
-  expect(screen.getByRole('dialog')).toHaveTextContent('Updating Steerloom')
-  expect(screen.getByRole('status')).toHaveTextContent('reconnects by itself')
-  // Still the old version: keep waiting.
-  await vi.advanceTimersByTimeAsync(2000)
-  expect(screen.getByRole('dialog')).toHaveTextContent('Updating Steerloom')
-  current = true
-  await vi.advanceTimersByTimeAsync(2000)
-  expect(await screen.findByText('Steerloom is up to date')).toBeInTheDocument()
-  expect(screen.getByRole('dialog')).toHaveTextContent('version 2026.11.3')
-  expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
-  vi.useRealTimers()
-})
-
-it('says when the new version did not start and the previous one is back', async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true })
-  let rolledBack = false
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((url: string) =>
-      Promise.resolve({
-        ok: true,
-        json: () =>
-          Promise.resolve(
-            url.includes('update-command')
-              ? COMMAND
-              : url.includes('update-now')
-                ? {}
-                : rolledBack
-                  ? {
-                      ...newer,
-                      lastUpdate: {
-                        version: '2026.11.3',
-                        result: 'rolled-back',
-                      },
-                    }
-                  : newer,
-          ),
-      }),
-    ),
-  )
-  render(<UpdateNotice />)
-  fireEvent.click(
-    await screen.findByRole('button', { name: /Update available/ }),
-  )
-  fireEvent.click(screen.getByRole('button', { name: 'Update now' }))
-  rolledBack = true
-  await vi.advanceTimersByTimeAsync(2000)
+  expect(await screen.findByText(COMMAND.command)).toBeInTheDocument()
+  // The sheet offers to copy the command, to wait, or to close. No more.
   expect(
-    await screen.findByText('The update did not finish'),
-  ).toBeInTheDocument()
-  expect(await screen.findByText(COMMAND.command)).toBeInTheDocument()
-  vi.useRealTimers()
-})
-
-it('falls back to the pasted command when the update cannot start', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((url: string) =>
-      Promise.resolve({
-        ok: !url.includes('update-now'),
-        json: () =>
-          Promise.resolve(url.includes('update-command') ? COMMAND : newer),
-      }),
-    ),
-  )
-  render(<UpdateNotice />)
+    screen
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label') ?? button.textContent)
+      .sort(),
+  ).toEqual([
+    'Close dialog',
+    'Copy the update command',
+    'Later',
+    'Update available',
+  ])
+  const write = vi.fn().mockResolvedValue(undefined)
+  Object.assign(navigator, { clipboard: { writeText: write } })
   fireEvent.click(
-    await screen.findByRole('button', { name: /Update available/ }),
+    screen.getByRole('button', { name: 'Copy the update command' }),
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Update now' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Nothing was lost. Paste the command below instead.',
-  )
-  expect(screen.getByRole('dialog')).toHaveTextContent(
-    'The update did not finish',
-  )
-  // The command is already open, ready to copy.
-  expect(await screen.findByText(COMMAND.command)).toBeInTheDocument()
-})
-
-it('offers only the command where updating from the app is turned off', async () => {
-  const fetch = answer({ ...newer, selfUpdate: false })
-  vi.stubGlobal('fetch', fetch)
-  render(<UpdateNotice />)
-  fireEvent.click(
-    await screen.findByRole('button', { name: /Update available/ }),
-  )
-  expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull()
-  expect(screen.getByText('Update with a command')).toBeInTheDocument()
-  expect(screen.getByRole('dialog')).not.toHaveTextContent('a copy is saved')
-  // The command is open and ready to copy, and the app never starts it.
-  expect(await screen.findByText(COMMAND.command)).toBeInTheDocument()
-  expect(
-    fetch.mock.calls.some(([url]) => String(url).includes('update-now')),
-  ).toBe(false)
+  await screen.findByRole('button', { name: 'Copied' })
+  // Two addresses, both read-only, both on this computer.
+  expect(calls.map((call) => call.method)).toEqual(['GET', 'GET'])
+  expect(calls.map((call) => call.url).sort()).toEqual([
+    '/api/local/update-command',
+    '/api/local/update?refresh=1',
+  ])
 })
 
 it('hides for three days after Later, for that version only', async () => {

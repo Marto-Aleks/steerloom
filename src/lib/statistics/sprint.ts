@@ -1569,6 +1569,76 @@ const asTicket = (ref: SprintRef) => ({
 })
 
 /* ---------------------------------------------------------------------------
+ * The sprint card in words. The card says them and so does the copied
+ * message, so the two cannot drift apart.
+ * ------------------------------------------------------------------------- */
+
+/** With this share of its items likely done, a sprint reads "on track". */
+const ON_TRACK_SHARE = 0.85
+
+export interface SprintOutlook {
+  /** aging: past its end date. info: too little history to forecast. */
+  status: 'aging' | 'info' | 'ok' | 'risk'
+  /** Whether a forecast stands behind the number. */
+  forecast: boolean
+  /** Whole days left in the sprint; none on its last day. */
+  left: number
+  /** After the number: "of 20 sprint items likely done in the 4 days left". */
+  text: string
+}
+
+/** How the running sprint stands: its card's status and headline. */
+export function sprintOutlook(active: ActiveSprintView): SprintOutlook {
+  const { items, sprint } = active
+  const forecast = active.sample > 0
+  const share = items.length ? active.likely / items.length : 1
+  const left = active.days - active.day
+  // Days left, not a weekday: the same on every board and every day.
+  const byWhen = !sprint.endAt
+    ? 'by the end'
+    : left <= 0
+      ? 'by today’s end'
+      : `in the ${left} ${left === 1 ? 'day' : 'days'} left`
+  return {
+    // Past its end date and still open in Jira: what is done, no forecast.
+    status: active.endedDaysAgo
+      ? 'aging'
+      : !forecast
+        ? 'info'
+        : share >= ON_TRACK_SHARE
+          ? 'ok'
+          : 'risk',
+    forecast,
+    left,
+    text: `of ${items.length} sprint ${items.length === 1 ? 'item' : 'items'} ${
+      forecast ? `likely done ${byWhen}` : 'done'
+    }`,
+  }
+}
+
+/** The pace against the last sprints, as a verdict in words. */
+export const SPRINT_PACE_WORDS = {
+  behind: 'Behind the usual pace',
+  usual: 'On the usual pace',
+  ahead: 'Ahead of the usual pace',
+} as const
+
+/**
+ * Between sprints: what neither finished nor continued in a later sprint,
+ * each item once.
+ */
+export function sprintLeftOut(view: ClosedSprintView): SprintRef[] {
+  const finished = new Set(view.finished.map((ref) => ref.key))
+  const carried = new Set(view.carriedOver.map((ref) => ref.key))
+  return [...view.notFinished, ...view.removed].filter(
+    (ref, index, all) =>
+      !finished.has(ref.key) &&
+      !carried.has(ref.key) &&
+      all.findIndex((other) => other.key === ref.key) === index,
+  )
+}
+
+/* ---------------------------------------------------------------------------
  * Questions for Steerloom AI.
  * ------------------------------------------------------------------------- */
 

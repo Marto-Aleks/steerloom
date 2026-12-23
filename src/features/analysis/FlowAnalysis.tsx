@@ -17,6 +17,10 @@ import {
   shownSprintLink,
 } from '../../lib/statistics/sprint'
 import { rankSignals } from '../../lib/statistics/focus-now'
+import { buildBriefText } from '../../lib/statistics/brief-text'
+import { sprintBrief } from '../../lib/statistics/sprint-brief'
+import { CopyBrief } from './CopyBrief'
+import { briefFacts } from './brief-facts'
 import { NotYet, SprintView } from './SprintView'
 import {
   activeItemsWithCode,
@@ -364,6 +368,44 @@ export function FlowAnalysis({
       : focusNow.signals),
     ...(review?.signals ?? []),
   ])
+  // The signals on screen, in their order, then the forecast and the trend,
+  // as a short message to paste into a chat or an email. Built here, from
+  // the report: no AI and no request.
+  const briefDate = Number.isFinite(loadedAt.getTime())
+    ? {
+        date: loadedAt.toLocaleDateString(undefined, {
+          day: 'numeric',
+          month: 'short',
+        }),
+      }
+    : {}
+  const brief = buildBriefText({
+    board: snapshot.board.name,
+    ...briefDate,
+    signals: [...(heroSignal ? [heroSignal] : []), ...otherSignals],
+    quietLine: briefing.headline,
+    facts: briefFacts({
+      forecast,
+      throughputPerWeek: fullWindowThroughput,
+      typicalDays: metrics.medianCycleTime,
+      comparison: periodComparison,
+    }),
+    links: itemLinks,
+  })
+  // The Sprint tab's own message: what its card says, then its signals.
+  const sprintParts = sprintBriefing ? sprintBrief(sprintBriefing) : undefined
+  const sprintCopy = sprintParts
+    ? buildBriefText({
+        board: `${snapshot.board.name} · ${sprintParts.sprint}`,
+        ...briefDate,
+        signals: sprintParts.signals,
+        ...(sprintParts.lead ? { lead: sprintParts.lead } : {}),
+        ...(sprintParts.headline ? { headline: sprintParts.headline } : {}),
+        quietLine: sprintParts.quietLine,
+        ...(sprintParts.facts ? { facts: sprintParts.facts } : {}),
+        links: itemLinks,
+      })
+    : undefined
   const forecastStep = heroSignal ? 2 + Math.min(otherSignals.length, 3) : 0
   const metricsBase = forecastStep + 1
   const finishedCount = metrics.workItemCount
@@ -530,6 +572,7 @@ export function FlowAnalysis({
           <SprintView
             briefing={sprintBriefing}
             onAsk={requestAiDraft}
+            copy={sprintCopy && <CopyBrief brief={sprintCopy} />}
             code={
               sprintCode &&
               sprintCode.groups.every(
@@ -605,6 +648,7 @@ export function FlowAnalysis({
                   )}
                 </div>
                 <div className="report-hero__actions">
+                  <CopyBrief brief={brief} />
                   {/* Both open the chat with the question ready to send, so the
                   group says where they go. */}
                   <div

@@ -146,6 +146,14 @@ export class WorkspaceStore {
     this.save()
     return id
   }
+  /**
+   * Nobody here has a password or a Google sign-in to type: the workspace,
+   * if there is one yet, is the one `steerloom` opens. A sign-in form would
+   * have nothing to accept.
+   */
+  nothingToSignInWith(): boolean {
+    return this.data.users.every((user) => !user.passwordHash && !user.google)
+  }
   async login(username: string, password: string): Promise<string> {
     const user = this.data.users.find(
       (candidate) => candidate.username === username.trim().toLowerCase(),

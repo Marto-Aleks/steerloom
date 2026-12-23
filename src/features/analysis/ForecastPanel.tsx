@@ -1,6 +1,7 @@
 import { AskAiTag } from '../../components/AskAiTag'
 import type { CSSProperties } from 'react'
 import type { ThroughputForecastResult } from '../../lib/statistics/forecast'
+import { formatForecastDay as formatDay } from './format'
 import { stagger, useCountUpOncePerSession } from './motion'
 
 const LEVELS = [
@@ -166,13 +167,4 @@ export function ForecastPanel({
       </button>
     </section>
   )
-}
-
-function formatDay(date: string, weekday = true): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, {
-    ...(weekday ? { weekday: 'short' as const } : {}),
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  })
 }

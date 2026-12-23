@@ -259,6 +259,56 @@ it('opens the sprint in Jira from the menu', () => {
   open.mockRestore()
 })
 
+it('copies the sprint on screen for Teams: its forecast, what to raise, and nobody’s name', async () => {
+  const snapshot = scrumDemoSnapshot(NOW)
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  Object.assign(navigator, { clipboard: { writeText } })
+  render(
+    <FlowAnalysis
+      snapshot={snapshot}
+      filters={SCRUM_DEMO_FILTERS}
+      aiChat={false}
+    />,
+  )
+  const hero = screen.getByRole('article', { name: /sprint items likely/ })
+  // Beside the sprint's questions, as in the briefing's header.
+  fireEvent.click(within(hero).getByRole('button', { name: 'Copy for Teams' }))
+  expect(
+    await within(hero).findByRole('button', { name: 'Copied' }),
+  ).toBeInTheDocument()
+  Object.assign(navigator, { clipboard: undefined })
+
+  const [[plain]] = writeText.mock.calls as [[string]]
+  const lines = plain.split('\n')
+  expect(lines[0]).toMatch(
+    new RegExp(`^${snapshot.board.name} · Sprint \\d+: 3 to raise today · `),
+  )
+  // The first point is the card's headline, word for word.
+  const headline = hero
+    .querySelector('.hero-signal__title')!
+    .textContent!.replace(/\s+/g, ' ')
+    .trim()
+  expect(lines[2]).toMatch(/^1\. /)
+  expect(lines[2]).toContain(`${headline}.`)
+  expect(lines.at(-1)).toBe('From Steerloom')
+  for (const issue of snapshot.issues) {
+    if (issue.title) expect(plain).not.toContain(issue.title)
+    if (issue.assignee) expect(plain).not.toContain(issue.assignee)
+  }
+})
+
+it('leaves the copy button out where no page passes one', () => {
+  render(
+    <SprintView
+      briefing={buildSprintBriefing(scrumDemoSnapshot(NOW))!}
+      onAsk={vi.fn()}
+    />,
+  )
+  expect(
+    screen.queryByRole('button', { name: 'Copy for Teams' }),
+  ).not.toBeInTheDocument()
+})
+
 it('shows spread-out estimates as ranges on the points card', () => {
   const briefing = buildSprintBriefing(scrumDemoSnapshot(NOW))!
   render(

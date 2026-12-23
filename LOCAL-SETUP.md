@@ -51,14 +51,20 @@ You can close the command window after `steerloom`; it keeps running until
 `steerloom stop` or until you sign out of the computer. `steerloom start
 --no-open` starts it without opening the browser.
 
-**Signing in.** `steerloom` opens the app signed in: the first start creates
-your workspace on this computer, with no username or password to choose. It
-writes a one-time code into a small sign-in page in Steerloom's data folder,
-which only your computer account can read, and opens that page; the code never
-appears in a web address or a command line, and it expires after two minutes.
-Other programs and other people on the computer still see a sign-in page. On a
-computer shared under one login, create separate accounts from the sign-in
-page instead.
+**No sign-in.** `steerloom` opens the app ready to use: the first start
+creates your workspace on this computer, with no username or password to
+choose. It writes a one-time code into a small start page in Steerloom's data
+folder, which only your computer account can read, and opens that page; the
+code never appears in a web address or a command line, and it expires after
+two minutes. That opens an automatic session in your browser. It lasts while
+you use Steerloom and ends after 30 days without use. When no session is open,
+for example in another browser, Steerloom says to run `steerloom` again; it
+never shows you a sign-in form. Other programs and other people on the
+computer see that same page, and cannot open your workspace from it.
+
+On a computer shared under one login, each person can create an account with
+a username and password at `http://127.0.0.1:5173/?page=signup`. Those
+accounts sign in on a sign-in page, and their sessions last eight hours.
 
 **Updating.** When a new version is out, Steerloom shows **Update available**
 with what is new and this command:
@@ -144,8 +150,11 @@ another site with a token.
   reading, and keeps what it reads on this computer, in memory.
 - **Update checks:** a plain request for the latest release on GitHub, with
   nothing about you, your boards or this computer.
+- **Copy for Teams:** puts a short brief on your clipboard and sends nothing.
+  It goes only where you paste it.
 - **Steerloom AI, only if you set it up:** each question goes to the AI service
-  you configured, with a summary of the report (numbers and item keys). If you
+  you configured, with a summary of the report (numbers and item keys; with
+  GitHub connected, also pull request references, sizes and timings). If you
   allow it to read the board, the summaries, descriptions and comments of the
   items it reads go there too. That permission is remembered in this browser
   for every board; the chat panel says when it is on and lets you turn it off.

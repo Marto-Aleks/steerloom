@@ -44,6 +44,11 @@ export interface FocusSignal {
   /** How many items the signal names; ranks signals of the same kind. */
   itemCount?: number
   jiraFilter?: JiraFilterLink
+  /**
+   * The evidence and action with nobody named. Every signal that names a
+   * person carries it; text copied out of the app uses it.
+   */
+  unnamed?: { evidence: string; action: string }
 }
 
 export interface JiraFilterLink {
@@ -342,14 +347,19 @@ export function buildFocusNowSummary({
 
   const load = ownerConcentration(currentWork)
   if (load) {
+    const held = `${load.items.length} of ${currentWork.length} active items (${formatPercentage(load.items.length / currentWork.length)})`
     signals.push({
       id: 'owner-concentration',
       severity: 'warning',
       title: 'Work piles on one person',
-      evidence: `${load.owner} holds ${load.items.length} of ${currentWork.length} active items (${formatPercentage(load.items.length / currentWork.length)}). If ${load.owner} is out, no one else holds them.`,
+      evidence: `${load.owner} holds ${held}. If ${load.owner} is out, no one else holds them.`,
       meta: `${formatCount(load.items.length, 'item')} with ${load.owner}`,
       itemCount: load.items.length,
       action: `Spread the load: agree what ${load.owner} hands over this week.`,
+      unnamed: {
+        evidence: `One person holds ${held}. If that person is out, no one else holds them.`,
+        action: 'Spread the load: agree what is handed over this week.',
+      },
       jiraFilter: buildJiraFilter(
         load.items,
         `Open ${load.owner}’s items in Jira`,

@@ -7,8 +7,14 @@
  * when a change is worth installing, and say what is new in plain words.
  */
 export const RELEASE = {
-  version: '2026.12.9',
+  version: '2026.12.23',
   notes: [
+    'Copy for Teams, on the briefing and the Sprint tab: one click copies what needs a decision and the forecast as a short message with linked item keys. No AI key needed, nothing is sent, nobody is named',
+    'On your own computer Steerloom never asks you to sign in. The automatic session lasts while you use it and ends after 30 days without use; then it says to run steerloom again',
+    'Updating: Steerloom shows the update command and never installs anything itself. The “Update now” button and the code behind it are gone',
+    'Steerloom AI: looking up the pull requests already in the briefing asks no permission, since nothing is read from the board',
+    'Removing a dashboard asks first, and says what goes: its settings and team notes. The board is never changed',
+    'The Figma card is hidden, since the briefing does not show design work yet. A token saved earlier can still be removed',
     'The package carries the licence texts of the two fonts it bundles, Inter and Sora, as FONTS-LICENSE.txt. The app serves them at /fonts-license.txt',
     'Steerloom AI answers what-if questions from a forecast made again in code: the sprint without an item or with one finished, or the finish dates for a different number of items. It quotes those numbers and asks no permission, since nothing is read from the board',
     'Steerloom AI: under an answer in plain words, a line says when it names an item that was not in the briefing or in anything it read. The check is Steerloom’s own, so it holds for every AI model',
@@ -196,8 +202,6 @@ export const RELEASE = {
 export interface ReleaseInfo {
   version: string
   notes: string[]
-  /** The release's local package: where it is, and its size and SHA-256. */
-  package?: { url: string; sha256: string; bytes: number }
 }
 
 /** Compares YYYY.MM.DD[.n] versions; positive when a is newer. */
@@ -212,14 +216,13 @@ export function compareVersions(a: string, b: string): number {
   return 0
 }
 
-/** A release answer from steerloom.app, checked before it is shown. */
+/**
+ * A release's latest.json, checked before it is shown: its version and its
+ * notes. Anything else in it, such as where a package file is, is not read.
+ */
 export function readRelease(value: unknown): ReleaseInfo | null {
   if (!value || typeof value !== 'object') return null
-  const {
-    version,
-    notes,
-    package: archive,
-  } = value as { version?: unknown; notes?: unknown; package?: unknown }
+  const { version, notes } = value as { version?: unknown; notes?: unknown }
   if (
     typeof version !== 'string' ||
     !/^\d{4}\.\d{1,2}\.\d{1,2}(?:\.\d{1,3})?$/.test(version)
@@ -233,25 +236,5 @@ export function readRelease(value: unknown): ReleaseInfo | null {
           .map((note) => note.slice(0, 200))
           .slice(0, 6)
       : [],
-    ...readPackage(archive),
   }
-}
-
-function readPackage(value: unknown): Pick<ReleaseInfo, 'package'> {
-  if (!value || typeof value !== 'object') return {}
-  const { url, sha256, bytes } = value as {
-    url?: unknown
-    sha256?: unknown
-    bytes?: unknown
-  }
-  return typeof url === 'string' &&
-    /^https?:\/\/[^\s"'<>]+$/.test(url) &&
-    url.length < 300 &&
-    typeof sha256 === 'string' &&
-    /^[0-9a-f]{64}$/.test(sha256) &&
-    typeof bytes === 'number' &&
-    Number.isInteger(bytes) &&
-    bytes > 0
-    ? { package: { url, sha256, bytes } }
-    : {}
 }

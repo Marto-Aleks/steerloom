@@ -6,7 +6,6 @@ import {
   RELEASES_URL,
   updateCommands,
 } from '../../src/lib/workspace/install-commands'
-import type { PackageInfo } from './app-update'
 
 /*
  * Asks Steerloom's GitHub releases whether a newer version exists, by reading
@@ -16,6 +15,10 @@ import type { PackageInfo } from './app-update'
  * blocks GitHub, nothing is shown and nothing fails. The server asks every
  * hour; the app also asks on each page load, which is allowed through at
  * most once a minute.
+ *
+ * That version number and its notes are all Steerloom reads. It downloads no
+ * program files and installs nothing: the update notice shows a command, and
+ * the person runs it.
  */
 export interface UpdateCommand {
   command: string
@@ -97,21 +100,9 @@ export function updateChecker({
       }
     },
     /**
-     * The newer release with its package, checked again now, so "Update now"
-     * downloads the release that is current at this moment. Null when this
-     * copy is current, or when the release names a package anywhere but its
-     * own releases.
-     */
-    async latestPackage(): Promise<PackageInfo | null> {
-      await check()
-      if (!latest?.package || compareVersions(latest.version, current) <= 0)
-        return null
-      if (!latest.package.url.startsWith(`${releases}/download/`)) return null
-      return { version: latest.version, ...latest.package }
-    },
-    /**
-     * The command that updates this copy: for one installed with npm, the
-     * npm update; for an earlier install, the move to the npm package.
+     * The command that updates this copy, for the person to paste: for one
+     * installed with npm, the npm update; for an earlier install, the move
+     * to the npm package. Steerloom never runs it.
      */
     async command(packaged = false): Promise<UpdateCommand> {
       return packaged ? updateCommands() : installCommands()

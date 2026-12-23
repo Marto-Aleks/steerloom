@@ -24,18 +24,19 @@ icons. Compact connection rows keep board selection and disconnect actions
 together, with wrapping controls on small screens.
 
 Disconnecting a source removes its saved credentials and associated dashboards.
-Removing a dashboard deletes only its configuration. Neither action alters
-boards.
+Removing a dashboard deletes only its configuration and team notes. Both ask
+first, and neither alters boards.
 
 In the installed app, an **Update available** button appears in the top bar
 when the latest GitHub release of Steerloom is newer (its `latest.json`, from
 `RELEASE` in `server/http/release.ts`). It opens what is new and the update
 command to paste into Terminal or PowerShell:
 `steerloom stop; npm install -g --ignore-scripts steerloom@latest; steerloom`
-(nothing runs while it installs). Nothing updates by itself. Copies set up before the npm package keep **Update now**, which
-downloads the release's package, checks its size and SHA-256 and restarts with
-it (`server/local/self-update.ts`, `supervisor.ts`); installing with npm moves
-them over (`server/local/home.ts`). **Later** hides the button for three days. The app checks on start, hourly, on each page
+(nothing runs while it installs). Nothing updates by itself: Steerloom reads
+the release's version and notes, downloads no program files and replaces none,
+and the sheet has no button that installs. Copies set up before the npm
+package are shown the command that moves them to it (`server/local/home.ts`).
+**Later** hides the button for three days. The app checks on start, hourly, on each page
 load (at most once a minute) and when the computer comes back online, sending
 nothing but the request itself; offline or blocked, nothing is shown.
 `STEERLOOM_UPDATE_CHECK=off` in `.env.local` turns the check off, so Steerloom
@@ -182,6 +183,41 @@ selected reporting period). Each opens the chat with the question ready to
 send; nothing is sent automatically. Across the briefing, a blue link ending in an arrow (→) always asks
 Steerloom AI; links without the arrow open something in Steerloom itself.
 
+## Copy for Teams
+
+**Copy for Teams** in the briefing header puts a short message on the
+clipboard, ready to paste into Teams, Slack or an email: the board and the day
+it was read, then up to three signals in the order of **Needs a decision
+today**, each as the claim, the facts behind it and one thing to agree. It is
+shorter than the cards: a signal lists at most three item keys and counts the
+rest, and sentences that only explain a rule are left out.
+
+Under the signals come two lines from the briefing's own cards: **Forecast**
+(the 85% date for the active work) and **Flow** (throughput and typical time,
+each with its change against the previous period when that period's history
+is complete). A line with nothing to say is left out. When nothing needs
+raising, the message says so with the briefing's headline. The last line says
+"From Steerloom".
+
+Item keys stay links to the tracker. Where rich text is not accepted, the same
+text is pasted plain, with up to three links under each signal.
+
+It is built in the browser from what is on screen. It needs no AI key, asks no
+server, and nothing is saved: the clipboard is the only place it goes. Nobody
+is named (**Work piles on one person** says "one person"), item titles are
+left out, and its only links are to items in the tracker.
+
+On a Scrum board the **Sprint** tab has the same button on the sprint's card,
+beside its questions. Its message is about the sprint on screen: the board
+and the sprint, then up to three points. A sprint at risk comes first, in the
+card's own words, with the three items that most need a decision; a sprint
+past its end date asks to complete it in Jira. The tab's signals follow
+(blocked items, a changed scope, work carried over). Under them come
+**Pace** and **Since yesterday**, when the card shows them, and **Forecast**
+when the sprint is on track. Between sprints the message says how the last
+one ended: what finished, what was carried over or left out, and what was
+added. The sprint goal is left out, like item titles.
+
 ## Pull requests (GitHub)
 
 Boards often have one Review stage while the waiting inside it is invisible.
@@ -237,7 +273,10 @@ trail with **get_code**, shown in the panel like its Jira reads ("Read the code
 trail of MMA-1814"). It makes no new GitHub request: it looks the item up in
 what the briefing already loaded, up to 200 items, and that list is never
 written into the prompt; only the items it asks for are read, at most 30 per
-answer.
+answer. Like a what-if, it reads nothing from the board, so it asks no
+permission: what it returns is the same timing, counts and sizes the summary
+holds for other items, with no people and no comment text. Reading the board
+itself still asks first.
 
 Only timing is used. Steerloom compares authors and reviewers on the server, so
 an author's own reply is not counted as a review, but never keeps or shows
@@ -247,10 +286,12 @@ briefing shows why and works as before.
 
 ## Designs (Figma)
 
-In progress. On the local app, an owner or admin can connect Figma under
-**Workspace settings → Figma** (see [providers](providers.md#figma-design-files))
-and each dashboard can name its design files under **More options → Designs
-from**. The briefing does not use them yet.
+Not offered yet. The briefing shows nothing from Figma, so the app does not ask
+for a Figma token or for design files (`FIGMA_IN_BRIEFING` in
+`src/lib/workspace/model.ts`). A token saved with an earlier version shows as
+**Workspace settings → Figma → Token saved**, with **Remove token** as its only
+action. See [providers](providers.md#figma-design-files) for what the
+connection reads once it is offered.
 
 ## Today signals
 

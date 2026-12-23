@@ -14,7 +14,7 @@ import { createServer } from 'node:http'
 import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { timingSafeEqual } from 'node:crypto'
 import { userInfo } from 'node:os'
-import { basename, dirname, resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createWorkspaceServices } from '../workspace/vite-plugin'
 import { createJiraHandler } from '../jira/vite-plugin'
@@ -24,10 +24,8 @@ import { SECURITY_HEADERS, staticFiles } from './static'
 import { systemProxySettings } from './system-proxy'
 import { trustSystemCertificates } from './system-certificates'
 import { updateCheckEnabled, updateChecker } from './update-check'
-import { selfUpdateEnabled, selfUpdater } from './self-update'
-import { lastUpdate, UPDATE_EXIT_CODE } from './app-update'
 import { READY_MESSAGE, supervised } from './supervisor'
-import { EnvHttpProxyAgent, fetch } from 'undici'
+import { fetch } from 'undici'
 import { RELEASE } from '../http/release'
 import { keepServing } from '../http/keep-serving'
 import { openApp, showMessage, startPage } from './open-window'
@@ -72,10 +70,10 @@ type Handler = (
 
 /*
  * The start link: a code written where only this computer user can read it
- * (start-code.ts). Opening Steerloom from its icon writes a fresh code and
- * lands signed in, so one person on their own laptop never sees a sign-in
- * page. Other programs and other computer users cannot read the file, so they
- * still meet the sign-in page. A code works once, for two minutes.
+ * (start-code.ts). Starting Steerloom writes a fresh code and opens the
+ * automatic session with it, so the person never meets a sign-in page on
+ * their own computer. Other programs and other computer users cannot read the
+ * file, so they get no session. A code works once, for two minutes.
  */
 const dataDir =
   env.FLOWLENS_WORKSPACE_DIR || resolve(process.cwd(), '.flowlens')
@@ -83,9 +81,9 @@ const startFile = resolve(dataDir, 'start.key')
 const startPageFile = resolve(dataDir, 'start.html')
 const stopFile = resolve(dataDir, 'stop.key')
 /**
- * Opens Steerloom signed in: a fresh code in a sign-in page in the data
- * folder, which only this computer user can read. The browser is given the
- * page's file address, never the code.
+ * Opens Steerloom with its automatic session: a fresh code in a start page in
+ * the data folder, which only this computer user can read. The browser is
+ * given the page's file address, never the code.
  */
 const openSignedIn = () => {
   try {
@@ -95,7 +93,7 @@ const openSignedIn = () => {
     })
     if (openApp(pathToFileURL(startPageFile).href)) return
   } catch {
-    // No sign-in page: open the app's own sign-in.
+    // No start page: open the app, which says how to open it again.
   }
   openApp(url)
 }
@@ -121,6 +119,8 @@ const workspace = createWorkspaceServices(
     // A used code stops working, and its page goes.
     used: endStart,
     owner: { username: ownerName, workspaceName: 'My workspace' },
+    // What the app tells the person to do when no session is open.
+    opensWith: layout.packaged ? 'command' : 'icon',
   },
 )
 const handlers: Handler[] = [
@@ -150,33 +150,11 @@ const updates = updateChecker({
     : {}),
 })
 
-// "Update now" in the app: only a copy the installer installed updates
-// itself. The installer writes into the folder around the app, so a copy
-// unpacked by hand (say in Downloads) or run from source must not: its
-// launcher beside the app is how an installed copy is told apart.
-const installed =
-  basename(here) === 'steerloom-local' &&
-  ['start-steerloom', 'start-steerloom.cmd'].some((launcher) =>
-    existsSync(resolve(here, '..', launcher)),
-  )
-// It also needs the supervisor that started it (supervisor.ts), which puts
-// the new version in place: the launcher starts one since this version.
-// STEERLOOM_SELF_UPDATE=off: the app shows only the command to paste.
+// Steerloom never updates itself: it downloads no program files and replaces
+// none. The update notice shows the command the person runs (update-check.ts).
+// The supervisor's channel (supervisor.ts): stop when it goes away, so no
+// server is left running without it.
 const underSupervisor = supervised()
-const selfUpdateOn =
-  installed && underSupervisor && selfUpdateEnabled(env.STEERLOOM_SELF_UPDATE)
-const selfUpdate = selfUpdater({
-  appDir: here,
-  dataDir,
-  latest: () => updates.latestPackage(),
-  request: (address) =>
-    fetch(address, {
-      dispatcher: new EnvHttpProxyAgent(),
-      signal: AbortSignal.timeout(5 * 60_000),
-    }),
-})
-// The supervisor's channel: tell it once this server answers, and stop when
-// it goes away, so no server is left running without it.
 if (underSupervisor) process.on('disconnect', () => process.exit(0))
 
 /** A request from this app's own page: its address, and not another site. */
@@ -203,8 +181,8 @@ const server = createServer(
       response.end('{"configured":false}')
       return
     }
-    // Update routes answer only on this computer's own address, so another
-    // website cannot read them or spend the update allowance through them.
+    // These routes answer only this app's own page on this computer, so
+    // another website cannot read them or spend the update check through them.
     if (request.url?.startsWith('/api/local/') && !ownPage(request)) {
       response.statusCode = 403
       response.setHeader('Content-Type', 'application/json')
@@ -249,57 +227,6 @@ const server = createServer(
       })
       return
     }
-    if (request.method === 'POST' && request.url === '/api/local/update-now') {
-      response.setHeader('Content-Type', 'application/json')
-      response.setHeader('Cache-Control', 'no-store')
-      // Only this app's own page may start an update: another website open
-      // in the browser cannot set the header or pass as the same site.
-      if (request.headers['x-steerloom-update'] !== '1') {
-        response.statusCode = 403
-        response.end('{"error":"Not allowed."}')
-        return
-      }
-      if (!selfUpdateOn) {
-        response.statusCode = 409
-        response.end(
-          '{"error":"This copy does not update from the app. Paste the update command instead."}',
-        )
-        return
-      }
-      void selfUpdate.start().then((result) => {
-        if (result.started) {
-          response.statusCode = 202
-          response.end(
-            JSON.stringify({ started: true, version: result.version }),
-          )
-          // Stop with the update code once the answer is out: the
-          // supervisor puts the new version in place and starts it.
-          console.info(
-            `Steerloom: version ${result.version} is ready; restarting.`,
-          )
-          setTimeout(() => {
-            server.close()
-            process.exit(UPDATE_EXIT_CODE)
-          }, 300).unref()
-          return
-        }
-        response.statusCode = result.reason === 'current' ? 409 : 502
-        response.end(
-          JSON.stringify({
-            error:
-              result.message ??
-              (result.reason === 'current'
-                ? 'This copy is already up to date.'
-                : result.reason === 'backup'
-                  ? 'Your data could not be copied first, so nothing was changed.'
-                  : result.reason === 'address'
-                    ? 'The release names a download Steerloom does not trust.'
-                    : 'Could not reach GitHub for the update.'),
-          }),
-        )
-      })
-      return
-    }
     if (
       request.method === 'GET' &&
       /^\/api\/local\/update(?:\?|$)/.test(request.url ?? '')
@@ -309,16 +236,7 @@ const server = createServer(
         .then((state) => {
           response.setHeader('Content-Type', 'application/json')
           response.setHeader('Cache-Control', 'no-store')
-          // Whether "Update now" can run here (otherwise the app offers
-          // only the command to paste), and how the last update ended.
-          const last = lastUpdate(here)
-          response.end(
-            JSON.stringify({
-              ...state,
-              selfUpdate: selfUpdateOn,
-              ...(last ? { lastUpdate: last } : {}),
-            }),
-          )
+          response.end(JSON.stringify(state))
         })
       return
     }
@@ -396,6 +314,7 @@ server.listen(port, '127.0.0.1', () => {
   // No code from an earlier run stays usable.
   endStart()
   console.info(`Steerloom is running at ${url}`)
+  // For a copy set up before the npm package, whose supervisor waits for it.
   if (underSupervisor) process.send?.(READY_MESSAGE)
   if (shouldOpen) openSignedIn()
 })

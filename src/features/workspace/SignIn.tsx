@@ -7,8 +7,11 @@ import { EntryPage } from './entry/EntryPage'
 
 export function SignIn({
   onSession,
+  returning = false,
 }: {
   onSession: (session: WorkspaceSession) => void
+  /** A session ended on this page: they have a workspace, so sign in. */
+  returning?: boolean
 }) {
   const [hostedAvailable, setHostedAvailable] = useState(false)
   useEffect(() => {
@@ -25,8 +28,10 @@ export function SignIn({
       .catch(() => {})
     return () => controller.abort()
   }, [])
-  // ?page=signin opens on sign-in; anything else on creating a workspace.
+  // ?page=signin, or a session that just ended, opens on sign-in; anything
+  // else on creating a workspace.
   const [mode, setMode] = useState<'login' | 'register'>(() =>
+    returning ||
     new URLSearchParams(window.location.search).get('page') === 'signin'
       ? 'login'
       : 'register',
@@ -77,7 +82,7 @@ export function SignIn({
           : 'Your boards and connections are saved in this workspace.'}
       </p>
       <p className="metadata-copy entry-card__intro">
-        Opening Steerloom from its app icon signs you in automatically.
+        Starting Steerloom on your own computer opens it with no sign-in.
       </p>
       <GoogleSignIn showPasswordAlternative />
       <form

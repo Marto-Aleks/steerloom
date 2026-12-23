@@ -28,6 +28,7 @@ import { GithubSettings } from './GithubSettings'
 import { FigmaSettings } from './FigmaSettings'
 import {
   defaultMetrics,
+  FIGMA_IN_BRIEFING,
   type DashboardMetric,
   type SavedDashboard,
   type WorkspaceBoard,
@@ -454,6 +455,12 @@ export function WorkspaceHome({
     }
   }
   const removeDashboard = async (dashboard: SavedDashboard) => {
+    if (
+      !window.confirm(
+        `Remove ${dashboard.name}? Its settings and team notes will be removed. The board will not be changed.`,
+      )
+    )
+      return
     setBusy(true)
     setError('')
     try {
@@ -1481,11 +1488,16 @@ export function WorkspaceHome({
                 onSession={onSession}
                 disabled={working}
               />
-              <FigmaSettings
-                session={session}
-                onSession={onSession}
-                disabled={working}
-              />
+              {/* Offered once the briefing shows design work. Until then
+                  only a token saved earlier is shown, so it can be removed. */}
+              {(FIGMA_IN_BRIEFING || session.figma) && (
+                <FigmaSettings
+                  session={session}
+                  onSession={onSession}
+                  disabled={working}
+                  unused={!FIGMA_IN_BRIEFING}
+                />
+              )}
             </>
           )}
         </section>

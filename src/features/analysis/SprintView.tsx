@@ -11,10 +11,13 @@ import { AskAiTag } from '../../components/AskAiTag'
 import { StatusMessage } from '../../components/ui'
 import {
   rankSprintItems,
+  SPRINT_PACE_WORDS,
   SPRINT_QUESTION_LABELS,
   sprintDescopePrompt,
   sprintGoalPrompt,
   sprintHistoryPrompt,
+  sprintLeftOut,
+  sprintOutlook,
   sprintPlanningPrompt,
   sprintSinceLine,
   sprintTodayPrompt,
@@ -55,11 +58,6 @@ const stateLabel: Record<SprintItemState, string> = {
   risk: 'at risk',
   todo: 'not started',
 }
-const paceLabel = {
-  behind: 'Behind the usual pace',
-  usual: 'On the usual pace',
-  ahead: 'Ahead of the usual pace',
-} as const
 /** Groups on the card, the ones that need a decision first. */
 const GROUPS = ['risk', 'todo', 'open', 'track', 'done'] as const
 /**
@@ -77,11 +75,14 @@ export function SprintView({
   briefing,
   onAsk,
   code,
+  copy,
 }: {
   briefing: SprintBriefing
   onAsk: Ask
   /** The code behind the sprint, from GitHub, when connected. */
   code?: ReactNode
+  /** "Copy for Teams" for the sprint on screen, beside its questions. */
+  copy?: ReactNode
 }) {
   if (briefing.unavailable === 'permission')
     return (
@@ -116,12 +117,13 @@ export function SprintView({
       <div className="briefing-stage" data-hero="signal" data-layout="single">
         <div className="briefing-stage__side">
           {active ? (
-            <SprintHero active={active} unit={unit} onAsk={onAsk} />
+            <SprintHero active={active} unit={unit} onAsk={onAsk} copy={copy} />
           ) : lastSprint ? (
             <LastSprintHero
               view={lastSprint.view}
               endedDaysAgo={lastSprint.endedDaysAgo}
               unit={unit}
+              copy={copy}
             />
           ) : (
             <section className="work-stages sprint-none sl-rise">
@@ -205,10 +207,12 @@ function SprintHero({
   active,
   unit,
   onAsk,
+  copy,
 }: {
   active: ActiveSprintView
   unit: 'points' | 'items'
   onAsk: Ask
+  copy?: ReactNode
 }) {
   const { sprint, items, points } = active
   const count = (state: SprintItemState) =>
@@ -220,29 +224,13 @@ function SprintHero({
   const listId = useId()
   // Past its end date and still open in Jira: what is done, no forecast.
   const ended = active.endedDaysAgo
-  const forecast = active.sample > 0
-  const share = items.length ? active.likely / items.length : 1
-  const status = ended
-    ? 'aging'
-    : !forecast
-      ? 'info'
-      : share >= 0.85
-        ? 'ok'
-        : 'risk'
-  const end = sprint.endAt ? new Date(sprint.endAt) : undefined
-  // Days left, not a weekday: the same on every board and every day.
-  const left = active.days - active.day
-  const byWhen = !end
-    ? 'by the end'
-    : left <= 0
-      ? 'by today’s end'
-      : `in the ${left} ${left === 1 ? 'day' : 'days'} left`
+  const { status, forecast, left, text } = sprintOutlook(active)
   // The headline says how many days are left when it forecasts; the line
   // above it says so only when it does not.
   const when = ended
     ? `${ended} ${ended === 1 ? 'day' : 'days'} ago · still open in Jira`
     : `Day ${active.day} of ${active.days}${
-        !end || forecast
+        !sprint.endAt || forecast
           ? ''
           : left > 0
             ? ` · ${left} ${left === 1 ? 'day' : 'days'} left`
@@ -307,10 +295,7 @@ function SprintHero({
       </div>
       <h2 id="sprint-hero-title" className="hero-signal__title">
         <span className="hero-signal__number">{active.likely}</span>{' '}
-        <span className="hero-signal__unit">
-          of {items.length} sprint {items.length === 1 ? 'item' : 'items'}{' '}
-          {forecast ? `likely done ${byWhen}` : 'done'}
-        </span>
+        <span className="hero-signal__unit">{text}</span>
       </h2>
       {/* Under the number: how far to trust it, or why there is none. */}
       {ended || !active.sample ? (
@@ -327,8 +312,8 @@ function SprintHero({
       {active.since && <SinceYesterday since={active.since} />}
       {active.pace && (
         <p className="sprint-hero__pace">
-          <strong>{paceLabel[active.pace.verdict]}:</strong> {active.pace.done}%
-          done. The last {active.pace.sprints} sprints had{' '}
+          <strong>{SPRINT_PACE_WORDS[active.pace.verdict]}:</strong>{' '}
+          {active.pace.done}% done. The last {active.pace.sprints} sprints had{' '}
           {active.pace.low === active.pace.high
             ? `${active.pace.low}%`
             : `${active.pace.low}–${active.pace.high}%`}{' '}
@@ -392,6 +377,7 @@ function SprintHero({
       </ul>
       <ItemList id={listId} groups={groups} unit={unit} />
       <div className="hero-signal__actions">
+        {copy}
         {/* The sprint's questions, ready to send, as in the briefing's header.
         The chat shows the button's words; the prompt behind them is sent. */}
         <div
@@ -566,21 +552,16 @@ function LastSprintHero({
   view,
   endedDaysAgo,
   unit,
+  copy,
 }: {
   view: ClosedSprintView
   endedDaysAgo: number
   unit: 'points' | 'items'
+  copy?: ReactNode
 }) {
   const listId = useId()
   const [opened, setOpened] = useState<string>()
-  const finished = new Set(view.finished.map((ref) => ref.key))
-  const carried = new Set(view.carriedOver.map((ref) => ref.key))
-  const left = [...view.notFinished, ...view.removed].filter(
-    (ref, index, all) =>
-      !finished.has(ref.key) &&
-      !carried.has(ref.key) &&
-      all.findIndex((other) => other.key === ref.key) === index,
-  )
+  const left = sprintLeftOut(view)
   const item = (ref: SprintRef, group: string, detail: string): ListItem => ({
     ...ref,
     group,
@@ -707,6 +688,7 @@ function LastSprintHero({
         ))}
       </ul>
       <ItemList id={listId} groups={listed} unit={unit} />
+      {copy && <div className="hero-signal__actions">{copy}</div>}
     </article>
   )
 }

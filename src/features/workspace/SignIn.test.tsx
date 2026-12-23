@@ -22,3 +22,9 @@ it('opens on signing in when the address asks for it', () => {
   expect(screen.queryByLabelText(/Workspace name/)).toBeNull()
   expect(screen.getByLabelText(/Username/)).toBeInTheDocument()
 })
+
+it('opens on signing in after a session ended here, so nobody creates a second workspace by mistake', () => {
+  render(<SignIn returning onSession={() => undefined} />)
+  expect(screen.queryByLabelText(/Workspace name/)).toBeNull()
+  expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+})

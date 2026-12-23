@@ -2640,43 +2640,7 @@ button.ai-marks__mark:focus-visible {
   gap: var(--space-1);
 }
 
-.update-sheet__status {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin: 0;
-  color: var(--text-primary);
-  line-height: 1.5;
-}
-
-.update-sheet__spinner {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  border: 2px solid var(--accent-soft);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: update-spin 800ms linear infinite;
-}
-
-@keyframes update-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .update-sheet__spinner {
-    animation: none;
-  }
-}
-
-.update-sheet__done {
-  flex: none;
-  color: var(--status-success-text);
-}
-
-/* The pasted command: there for anyone who prefers it, closed by default. */
+/* The command to paste: the one way to update. */
 .update-sheet__manual {
   display: grid;
   gap: var(--space-2);

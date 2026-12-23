@@ -11,6 +11,7 @@ import {
   type AgentToolResult,
   codeTool,
   isCalculation,
+  readsTheBoard,
   runCodeTool,
   runWhatIfTool,
   whatIfTools,
@@ -290,11 +291,12 @@ export async function runAgent(
       }
       return answer(step.text)
     }
-    // Reading the board needs the person's yes; a calculation on the
-    // briefing's own facts does not.
+    // Reading the board needs the person's yes. A calculation on the
+    // briefing's own facts does not, and neither does an item's code trail,
+    // looked up in what the briefing already loaded.
     const reads = step.toolCalls
       .slice(0, CALLS_PER_TURN)
-      .filter((call) => !isCalculation(call.name))
+      .filter((call) => readsTheBoard(call.name))
     if (!run.boardAllowed && reads.length)
       return {
         confirmation: {

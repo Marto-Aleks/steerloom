@@ -208,8 +208,14 @@
 .report-hero__actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  /* From the top: each part is one touch target tall, so they share a middle
+     line and the copy button's hint hangs below it. */
+  align-items: flex-start;
   gap: var(--space-3);
+}
+
+.report-hero__actions > .report-hero__ask {
+  min-height: var(--touch-target);
 }
 
 /* Questions for Steerloom AI: labelled as such, so nobody expects a
@@ -225,6 +231,59 @@
   color: var(--text-secondary);
   font-size: var(--text-small);
   font-weight: var(--font-weight-semibold);
+}
+
+/* Copy for Teams: the button, and under it one line that says what it does,
+   then what happened. */
+.copy-brief {
+  display: grid;
+  grid-template-rows: minmax(var(--touch-target), auto) auto;
+  align-items: center;
+  justify-items: start;
+  gap: var(--space-1);
+}
+
+/* A neutral button with another product's glyph and a soft lift, like the
+   Google button on the entry page: easy to find, and not a second primary. */
+.copy-brief .copy-brief__button {
+  box-shadow: var(--shadow-inner), var(--shadow-level-1);
+}
+
+/* One cell for the glyph and the tick, one for the two labels, so the button
+   keeps its size when it says "Copied". */
+.copy-brief__icon,
+.copy-brief__label {
+  display: inline-grid;
+  flex: none;
+  align-items: center;
+  justify-items: start;
+}
+
+.copy-brief__icon > *,
+.copy-brief__label > * {
+  grid-area: 1 / 1;
+}
+
+.copy-brief__mark {
+  width: 20px;
+  height: 20px;
+}
+
+.copy-brief__icon > svg {
+  color: var(--status-success-text);
+}
+
+.copy-brief__button[data-copied] .copy-brief__mark,
+.copy-brief__label > [aria-hidden='true'] {
+  visibility: hidden;
+}
+
+/* It says whether the copy worked, so it keeps full text contrast on the
+   header's tinted background. */
+.copy-brief__hint {
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+  line-height: 1.5;
 }
 
 .report-hero__meta {
@@ -593,6 +652,17 @@
   align-items: center;
   gap: var(--space-1) var(--space-5);
   margin-top: auto;
+}
+
+/* With Copy for Teams in the row, as in the briefing's header: from the
+   top, each part one touch target tall, so the button and the questions
+   share a middle line and the button's hint hangs below it. */
+.hero-signal__actions:has(> .copy-brief) {
+  align-items: flex-start;
+}
+
+.hero-signal__actions:has(> .copy-brief) > .report-hero__ask {
+  min-height: var(--touch-target);
 }
 
 .signal-card__external {
