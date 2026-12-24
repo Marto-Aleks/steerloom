@@ -4,8 +4,9 @@ import tls from 'node:tls'
  * Company networks often inspect HTTPS with their own certificate, which the
  * computer trusts but Node.js does not, so requests to AI services or Jira
  * fail with a certificate error. The local app adds the computer's trusted
- * certificates to Node's own list, as a browser would. Needs Node 22.15+
- * (the installer ships a newer 22); older versions keep their own list.
+ * certificates to Node's own list, as a browser would. That needs both
+ * functions below: Node.js 22.19 or newer, or 24.5 or newer in the 24 line.
+ * An older one keeps its own list, and `steerloom` says so at start (cli.ts).
  */
 type CertificateApi = {
   getCACertificates?: (type: 'default' | 'system') => string[]

@@ -167,3 +167,14 @@ it('serves the bundled fonts’ licence texts', async () => {
   expect(text.headers.get('content-type')).toContain('text/plain')
   expect(await text.text()).toContain('SIL OPEN FONT LICENSE')
 })
+
+it('serves the bundled libraries’ licence texts', async () => {
+  writeFileSync(
+    join(dir, 'third-party-licenses.txt'),
+    'Third-party software in the Steerloom app',
+  )
+  const text = await get('/third-party-licenses.txt')
+  expect(text.status).toBe(200)
+  expect(text.headers.get('content-type')).toContain('text/plain')
+  expect(await text.text()).toContain('Third-party software')
+})

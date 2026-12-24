@@ -1,11 +1,25 @@
 // @vitest-environment node
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import type { ChildProcess } from 'node:child_process'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { detach, READY_MESSAGE, runSupervisor, supervised } from './supervisor'
+import {
+  detach,
+  LOG_LIMIT_BYTES,
+  READY_MESSAGE,
+  rotateLog,
+  runSupervisor,
+  supervised,
+} from './supervisor'
 
 let home = ''
 beforeEach(() => {
@@ -105,4 +119,71 @@ it('starts in the background, hidden, in the given folder, writing to the log', 
   })
   expect(calls[0]!.options).not.toHaveProperty('shell')
   expect(existsSync(logFile)).toBe(true)
+})
+
+const noStart = (() => ({ unref: () => {} })) as never
+
+it('keeps the log for this computer user only', () => {
+  if (process.platform === 'win32') return
+  const logFile = resolve(home, 'steerloom.log')
+  const start = () =>
+    detach({
+      execPath: 'node',
+      script: 'server.mjs',
+      args: [],
+      cwd: home,
+      logFile,
+      start: noStart,
+    })
+  start()
+  expect(statSync(logFile).mode & 0o777).toBe(0o600)
+  // A log an earlier version left readable by others is closed to them.
+  rmSync(logFile)
+  writeFileSync(logFile, 'earlier line\n', { mode: 0o644 })
+  start()
+  expect(statSync(logFile).mode & 0o777).toBe(0o600)
+  expect(readFileSync(logFile, 'utf8')).toBe('earlier line\n')
+})
+
+it('starts a new log past its size and keeps the one before, no older', () => {
+  const logFile = resolve(home, 'steerloom.log')
+  // No log yet, and a small one: nothing moves.
+  expect(rotateLog(logFile, 100)).toBe(false)
+  writeFileSync(logFile, 'a'.repeat(99))
+  expect(rotateLog(logFile, 100)).toBe(false)
+  expect(existsSync(`${logFile}.1`)).toBe(false)
+
+  writeFileSync(logFile, 'first '.repeat(20))
+  expect(rotateLog(logFile, 100)).toBe(true)
+  expect(existsSync(logFile)).toBe(false)
+  expect(readFileSync(`${logFile}.1`, 'utf8')).toBe('first '.repeat(20))
+
+  // The next time, the one kept before is replaced.
+  writeFileSync(logFile, 'second '.repeat(20))
+  expect(rotateLog(logFile, 100)).toBe(true)
+  expect(readFileSync(`${logFile}.1`, 'utf8')).toBe('second '.repeat(20))
+  expect(LOG_LIMIT_BYTES).toBe(5 * 1024 * 1024)
+})
+
+it('rotates the log at a start only when told no Steerloom is running', () => {
+  const logFile = resolve(home, 'steerloom.log')
+  const start = (rotate?: boolean) =>
+    detach({
+      execPath: 'node',
+      script: 'server.mjs',
+      args: [],
+      cwd: home,
+      logFile,
+      ...(rotate === undefined ? {} : { rotate }),
+      start: noStart,
+    })
+  writeFileSync(logFile, 'x'.repeat(LOG_LIMIT_BYTES + 1))
+  // A second `steerloom` while one runs, and the earlier start files.
+  start(false)
+  start()
+  expect(existsSync(`${logFile}.1`)).toBe(false)
+  expect(statSync(logFile).size).toBe(LOG_LIMIT_BYTES + 1)
+  start(true)
+  expect(statSync(`${logFile}.1`).size).toBe(LOG_LIMIT_BYTES + 1)
+  expect(statSync(logFile).size).toBe(0)
 })

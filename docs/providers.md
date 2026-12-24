@@ -1,7 +1,8 @@
 # Providers, proxies and AI
 
-How Steerloom connects to Jira Data Center, Jira Cloud and Trello, how network
-proxies apply, and how the optional AI endpoint is configured. Production
+How Steerloom connects to Jira Data Center, Jira Cloud, Trello, Azure DevOps,
+GitHub and Figma, how network proxies apply, and how the optional AI endpoint
+is configured. Production
 callback registration and hosting constraints are in [launch setup](launch.md).
 
 Every account or workspace connects its own boards from the workspace UI; Jira
@@ -51,7 +52,8 @@ not inherited from another account or returned in session responses. Google
 sign-in authenticates Steerloom; Jira authorization remains a separate explicit
 connection.
 
-Jira access is project-scoped, GET-only, field-allowlisted, and result-limited.
+Jira access is project-scoped, read-only, field-allowlisted, and
+result-limited. Data Center is read with GET requests only.
 
 On the hosted site, a pasted Data Center (or Azure DevOps Server) link is
 checked before credentials are asked for: the server resolves the address and,
@@ -74,7 +76,7 @@ Jira Cloud connects in one of two ways, chosen by the installation:
   OAuth app configured (hosted, or an operator-configured local server). This is
   then the only Cloud path; the server rejects Cloud tokens.
 - **Account email + API token** on local installs without an Atlassian app
-  (the downloaded package). No administrator setup is needed.
+  (the npm package). No administrator setup is needed.
 
 ### Email and API token (local installs)
 
@@ -89,7 +91,9 @@ read access by listing the project's boards.
 Requests go straight to the site (`https://<site>.atlassian.net/rest/...`, not
 `api.atlassian.com`) with `Authorization: Basic base64(email:token)`. They use
 the same Cloud v3 search/pagination, changelog and Atlassian Document Format
-handling as OAuth connections, and only GET requests. The email and token are
+handling as OAuth connections, and only read: GET requests, and one POST that
+Jira Cloud offers for reading many items' history at once
+(`/rest/api/3/changelog/bulkfetch`), which changes nothing. The email and token are
 encrypted with the user's connection in `.flowlens/` and never appear in the
 browser after submission, session responses, URLs or logs. The token has the
 Jira permissions of the account that created it; Steerloom only reads. A
@@ -146,8 +150,10 @@ encrypted within the user's existing connection store. Concurrent refreshes
 share one request; reconnecting the same site/project preserves its connection
 ID and saved dashboards. Revoked access asks the user to reconnect.
 
-OAuth Cloud requests use `api.atlassian.com/ex/jira/{cloudId}`. Only GET operations
-read Jira data; POST is used solely for OAuth token exchange and refresh.
+OAuth Cloud requests use `api.atlassian.com/ex/jira/{cloudId}`. Jira data is read
+with GET requests and the read-only bulk history request
+(`POST /rest/api/3/changelog/bulkfetch`); the only other POST is OAuth token
+exchange and refresh.
 Enhanced board/search endpoints use token pagination, and issue changelogs are
 loaded completely before calculating metrics. Requests allowlist fields and fail
 explicitly on repeated pagination, missing history pages, more than 5,000 board
@@ -239,9 +245,10 @@ which change nothing. Cloud organisations (`dev.azure.com`,
 company network needs the local version. API version 6.0 is used, supported by
 Azure DevOps Services and Server 2020 and later.
 
-Not yet included: AI item lookups (`#1234`, comments, links) and the team
-overview panel. Live verification against a real organisation is pending; the
-flow has been verified against a local stand-in of the API.
+Steerloom AI can look items up on Azure DevOps as on Jira and Trello (`#1234`,
+comments, links), once the person allows it. Live verification against a real
+organisation is pending; the flow has been verified against a local stand-in
+of the API.
 
 ## GitHub (pull requests)
 
@@ -320,7 +327,7 @@ link shows before saving. It only sends GET requests to `api.figma.com`.
 ## Loading boards
 
 Reads that a provider throttles or briefly fails (429, 502, 503, 504) are
-retried up to three times, honouring `Retry-After`. Board history is streamed
+tried up to three times in all, honouring `Retry-After`. Board history is streamed
 to the browser as newline-delimited JSON and gzip-compressed per line when the
 browser accepts it. The server keeps the last twenty loaded boards in memory
 for ten minutes (payloads only, never credentials): opening the same board
@@ -330,8 +337,10 @@ connection's boards.
 
 ## Network proxies
 
-Copy `.env.example` to `.env.local` if you do not already have one, and restart
-Vite after changing it. Proxy routing is installation-wide; account credential
+Settings live in `.env.local`: in `~/.steerloom` for the npm package (copy
+`.env.example` from the package), or in the repository folder when running
+from source. Restart after changing it (`steerloom stop; steerloom`, or the
+development server). Proxy routing is installation-wide; account credential
 isolation is unchanged. TLS verification stays enabled for every proxy.
 
 | Variable                    | Applies to                                                                                      |
@@ -343,10 +352,16 @@ isolation is unchanged. TLS verification stays enabled for every proxy.
 | `STEERLOOM_SUPABASE_PROXY`  | Supabase requests; overrides the `HTTPS_PROXY`/`HTTP_PROXY` fallback.                           |
 | `FLOWLENS_AI_PROXY`         | Requests to the AI provider only (local installs).                                              |
 | `NO_PROXY`                  | Addresses reached directly: Jira, Azure DevOps Server and AI endpoints, e.g. `*.example.com`.   |
+| `STEERLOOM_SYSTEM_PROXY`    | `off`: the local app does not read the computer's own proxy settings (see below).               |
 
-Started from its app icon, the local app uses the computer's own proxy and its
-exceptions, as the browser does, when no proxy is set here. A company Jira
-listed in those exceptions is reached directly. When the proxy answers for Jira
+When neither `HTTPS_PROXY` nor `HTTP_PROXY` is set, the local app reads the
+computer's own fixed proxy and its exceptions once at each start, as the
+browser does (`scutil --proxy` on macOS, `reg query` on Windows; nothing on
+Linux). `STEERLOOM_SYSTEM_PROXY=off`, or `systemProxyLookup` in the
+[policy file](software-request.md#the-policy-file), stops that. Automatic
+proxy files (PAC) are not followed, and a proxy that asks for a sign-in of
+its own is not supported. A company Jira listed in those exceptions is
+reached directly. When the proxy answers for Jira
 with a web page, the error says so: add the Jira address to `NO_PROXY`.
 When the computer has no proxy at all and the company network still answers
 with a web page, the company usually expects its own proxy tool on each
@@ -357,7 +372,7 @@ A Trello DNS error means the local server could not reach Trello before
 validating your token. Check your internet/VPN connection and DNS settings. If
 your network requires a proxy, set
 `FLOWLENS_TRELLO_PROXY=http://your-approved-proxy:port` and restart
-`npm run dev`. Use `direct` only when your network permits direct access.
+Steerloom. Use `direct` only when your network permits direct access.
 
 ## AI key
 
@@ -368,6 +383,8 @@ opens **AI assistant** on the workspace page and connects one of:
 | ---------------- | --------------------------------------------------------------------------------------------------- |
 | Anthropic        | API key from the Anthropic Console; model defaults to `claude-sonnet-5-5`.                          |
 | OpenAI           | API key from the OpenAI platform and a model name.                                                  |
+| Gemini           | API key from Google AI Studio and a model name. Stored as an endpoint with Google's own address.    |
+| Grok             | API key from the xAI console and a model name. Stored as an endpoint with xAI's own address.        |
 | Company endpoint | The gateway's base address (OpenAI- or Anthropic-style, Azure, OpenRouter) and key; model optional. |
 
 Steerloom sends one small test request before saving. For a company
@@ -404,8 +421,17 @@ value), fills the fields, and saves with those exact settings, no guessing.
 Examples in a style Steerloom does not speak (OpenAI Responses API, AWS
 Bedrock, Vertex AI) are named as such so the person can ask for another.
 
+**Tools.** Steerloom AI does most with a model that accepts tool definitions
+(function calling). One that refuses them still answers, in
+[Limited mode](using-steerloom.md#steerloom-ai): no board search, no
+pull-request lookup and no what-if forecast.
+
 The installed app also trusts the certificates the computer trusts, so company
-networks that inspect HTTPS do not break AI or Jira requests (Node 22.15+). The key is encrypted
+networks that inspect HTTPS do not break AI or Jira requests. That needs
+Node.js 22.19 or newer (24.5 or newer in the 24 line); on an older one
+`steerloom` says so at start. On a company computer an administrator can limit
+the AI service to named hosts, or switch it off, with the
+[policy file](software-request.md#the-policy-file). The key is encrypted
 on the server (local `.flowlens/` store or Supabase `steerloom_private`) and is
 never returned to the browser; members only see the provider and model. Usage
 is billed to the key's account. Consumer subscriptions such as ChatGPT Plus or

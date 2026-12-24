@@ -16,7 +16,8 @@ import {
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { AiClient } from '../ai/client'
 import { loadAiServerConfig, type AiServerConfig } from '../ai/config'
-import type { AiConfigResolver } from '../ai/vite-plugin'
+import { keptChats } from '../ai/kept-chat'
+import type { AiConfigResolver, ChatKeeping } from '../ai/vite-plugin'
 import {
   AiModelRequiredError,
   aiConfigFromKey,
@@ -49,7 +50,9 @@ import { JiraUpstreamError } from '../jira/jira-client'
 import { forgetBoards } from '../connections'
 import { AzureDevOpsError } from '../azure-devops/client'
 import { connectMiddleware } from '../http/middleware'
+import { refusal, START_ROUTE } from '../http/own-request'
 import { progressStream, wantsProgress } from '../http/progress'
+import { readRequestBody } from '../http/request-body'
 import {
   boardReader,
   jiraConnection,
@@ -58,7 +61,6 @@ import {
   type ConnectionRuntime,
 } from '../connections'
 
-const localHost = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i
 const sessionCookie = 'flowlens_session'
 type Next = () => void
 export interface WorkspaceServices {
@@ -75,6 +77,8 @@ export interface WorkspaceServices {
     scope: AiJiraScope,
   ) => Promise<BoardReader>
   aiConfig: AiConfigResolver
+  /** The open briefing's chat, kept in memory while this server runs. */
+  keptChat: ChatKeeping
 }
 
 export function createWorkspaceServices(
@@ -100,6 +104,8 @@ export function createWorkspaceServices(
   const getStore = () => (storeInstance ??= new WorkspaceStore(directory))
   const trelloProxyUrl = loadTrelloProxy(proxyUrl)
   const sessions = new LocalSessions(directory)
+  // The open briefing's chat, in memory only (ai/kept-chat.ts).
+  const chats = keptChats()
   const liveSession = (token?: string) => {
     const session = token ? sessions.get(token) : undefined
     return session && session.expires > Date.now() ? session.userId : undefined
@@ -167,8 +173,16 @@ export function createWorkspaceServices(
     oldToken?: string,
     automatic = false,
   ) => {
-    if (oldToken) sessions.delete(oldToken)
     const newToken = randomBytes(32).toString('hex')
+    if (oldToken) {
+      // The same person's session replaced by a new one (`steerloom` typed
+      // again): the kept chat goes with it. Anyone else's is forgotten.
+      const old = sessions.get(oldToken)
+      if (old && old.expires > Date.now() && old.userId === id)
+        chats.move(sessions.id(oldToken), sessions.id(newToken))
+      else chats.forget(sessions.id(oldToken))
+      sessions.delete(oldToken)
+    }
     const lifetime = automatic ? automaticLifetime : sessionLifetime
     sessions.set(newToken, {
       userId: id,
@@ -193,6 +207,7 @@ export function createWorkspaceServices(
     liveSession,
   )
   const requestUsers = new WeakMap<IncomingMessage, string>()
+  const requestSessions = new WeakMap<IncomingMessage, string>()
   const attempts = attemptLimiter()
   const runtime = (userId: string): ConnectionRuntime => ({
     proxyUrl,
@@ -260,23 +275,18 @@ export function createWorkspaceServices(
     response.setHeader('Cache-Control', 'no-store')
     response.setHeader('X-Content-Type-Options', 'nosniff')
     const host = request.headers.host ?? ''
-    // Opening Steerloom from its icon signs in through a page in the
+    // One check for every route (own-request.ts): this computer, this
+    // server's own page, and nothing another site sends.
+    if (refusal(request)) {
+      json(response, 403, { error: 'Local, same-origin requests only.' })
+      return
+    }
+    // Starting Steerloom opens the automatic session through a page in the
     // person's own data folder (a file: page, so its origin is "null"),
     // which posts the start code as a form. The code never travels in an
     // address, so it stays out of command lines and browser history.
-    if (
-      request.url === '/api/auth/start' &&
-      request.method === 'POST' &&
-      localHost.test(host)
-    ) {
+    if (request.url === START_ROUTE && request.method === 'POST') {
       await startWithCode(request, response, host)
-      return
-    }
-    if (
-      !localHost.test(host) ||
-      (request.headers.origin && request.headers.origin !== `http://${host}`)
-    ) {
-      json(response, 403, { error: 'Local, same-origin requests only.' })
       return
     }
     const url = new URL(request.url!, `http://${host}`)
@@ -285,7 +295,10 @@ export function createWorkspaceServices(
     const session = token ? sessions.get(token) : undefined
     const userId =
       session && session.expires > Date.now() ? session.userId : undefined
-    if (token && !userId) sessions.delete(token)
+    if (token && !userId) {
+      chats.forget(sessions.id(token))
+      sessions.delete(token)
+    }
     // Using Steerloom keeps the automatic session: its end moves on, at most
     // once an hour, and the cookie with it. The cookie keeps its value.
     if (token && session && userId && sessions.renew(token, session))
@@ -416,8 +429,12 @@ export function createWorkspaceServices(
         return
       }
       requestUsers.set(request, userId)
+      if (token) requestSessions.set(request, sessions.id(token))
       if (path === '/api/auth/logout' && request.method === 'POST') {
-        if (token) sessions.delete(token)
+        if (token) {
+          chats.forget(sessions.id(token))
+          sessions.delete(token)
+        }
         appendCookie(response, sessionCookie, '', {
           path: '/',
           sameSite: 'Strict',
@@ -678,6 +695,7 @@ export function createWorkspaceServices(
     jiraConnections,
     boardReader: boardReaderFor,
     aiConfig,
+    keptChat: { chats, session: (request) => requestSessions.get(request) },
     plugin: {
       name: 'flowlens-workspace',
       configureServer(server) {
@@ -720,29 +738,13 @@ async function readText(
   request: IncomingMessage,
   limit: number,
 ): Promise<string> {
-  const chunks: Buffer[] = []
-  let size = 0
-  for await (const chunk of request as AsyncIterable<Buffer | string>) {
-    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
-    size += bytes.length
-    if (size > limit) throw new Error('Request is too large.')
-    chunks.push(bytes)
-  }
-  return Buffer.concat(chunks).toString('utf8')
+  return (await readRequestBody(request, limit)).toString('utf8')
 }
 
 async function readBody(
   request: IncomingMessage,
 ): Promise<Record<string, unknown>> {
-  const chunks: Buffer[] = []
-  let size = 0
-  for await (const chunk of request as AsyncIterable<Buffer | string>) {
-    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
-    size += bytes.length
-    if (size > 32_768) throw new Error('Request is too large.')
-    chunks.push(bytes)
-  }
-  const value: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  const value: unknown = JSON.parse(await readText(request, 32_768))
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error('Invalid request.')
   return value as Record<string, unknown>

@@ -28,6 +28,7 @@ import {
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { packageManifest } from '../server/build/package-manifest'
 import { RELEASE } from '../server/http/release'
 import {
   NPM_PACKAGE,
@@ -64,25 +65,7 @@ try {
   await copyFile(join(root, 'LOCAL-SETUP.md'), join(pack, 'README.md'))
   await writeFile(
     join(pack, 'package.json'),
-    `${JSON.stringify(
-      {
-        name: NPM_PACKAGE,
-        version: npmVersion(RELEASE.version),
-        description:
-          'Steerloom on your own computer: delivery-flow briefings from your boards, read-only.',
-        license: 'MIT',
-        homepage: 'https://steerloom.app',
-        repository: {
-          type: 'git',
-          url: 'git+https://github.com/Marto-Aleks/steerloom.git',
-        },
-        type: 'module',
-        bin: { [NPM_PACKAGE]: 'server.mjs' },
-        engines: { node: '>=22' },
-      },
-      null,
-      2,
-    )}\n`,
+    `${JSON.stringify(packageManifest(RELEASE.version), null, 2)}\n`,
   )
   const packed = execFileSync(
     'npm',

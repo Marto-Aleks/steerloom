@@ -1,6 +1,6 @@
 /*
- * Steerloom on your own computer, without Vite: the same local workspace,
- * Jira and AI handlers the development server uses, plus the built app.
+ * Steerloom on your own computer, without Vite: the same local workspace
+ * and AI handlers the development server uses, plus the built app.
  * The launcher or `node server.mjs` inside the install folder starts its
  * supervisor (entry.ts), which runs this; workspace data stays in .flowlens/
  * beside it.
@@ -12,26 +12,29 @@
  */
 import { createServer } from 'node:http'
 import { existsSync, rmSync, writeFileSync } from 'node:fs'
-import { timingSafeEqual } from 'node:crypto'
 import { userInfo } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createWorkspaceServices } from '../workspace/vite-plugin'
-import { createJiraHandler } from '../jira/vite-plugin'
 import { createAiHandler } from '../ai/vite-plugin'
 import { localEnvironment } from '../http/local-env'
-import { SECURITY_HEADERS, staticFiles } from './static'
-import { systemProxySettings } from './system-proxy'
+import { localApp, type Handler } from './app'
+import { stampLines } from './log'
+import { pagePolicy, policyLines, policyRule, readPolicy } from './policy'
+import { staticFiles } from './static'
+import { systemProxyLookupEnabled, systemProxySettings } from './system-proxy'
 import { trustSystemCertificates } from './system-certificates'
-import { updateCheckEnabled, updateChecker } from './update-check'
+import { testReleases, updateCheckEnabled, updateChecker } from './update-check'
 import { READY_MESSAGE, supervised } from './supervisor'
-import { fetch } from 'undici'
+import { outbound, setOutboundRule } from '../http/outbound'
 import { RELEASE } from '../http/release'
 import { keepServing } from '../http/keep-serving'
 import { openApp, showMessage, startPage } from './open-window'
 import { currentCode, issueCode, useCode } from './start-code'
 import { appLayout } from './home'
 
+// Every line in the log starts with the time (log.ts).
+stampLines()
 const here = dirname(fileURLToPath(import.meta.url))
 // Installed with npm, settings and data live in the person's home folder
 // and npm updates the program (home.ts); entry.ts has moved there already.
@@ -45,6 +48,20 @@ if (!Number.isInteger(port) || port < 1 || port > 65535)
 const url = `http://127.0.0.1:${port}/`
 const shouldOpen = process.argv.includes('--open')
 
+// The policy file, if an administrator placed one (policy.ts). Read first and
+// once: it limits every request that leaves, and can stop the proxy lookup
+// below. Without a file nothing here changes anything.
+const policy = readPolicy()
+setOutboundRule(policyRule(policy))
+if (policy.state !== 'none') {
+  console.info(`Policy file in force: ${policy.file}`)
+  if (policy.problem)
+    console.warn(
+      `The policy file could not be used. ${policy.problem} Until it is corrected, Steerloom AI and the update check stay off.`,
+    )
+  for (const line of policyLines(policy)) console.info(`  ${line}`)
+}
+
 // Started from the app icon there is no terminal environment: use the
 // computer's own proxy settings when neither the environment nor .env.local
 // names one, so sites outside the company network stay reachable. Its
@@ -52,7 +69,20 @@ const shouldOpen = process.argv.includes('--open')
 // does. A NO_PROXY in .env.local counts like one from the terminal.
 if (env.NO_PROXY && !process.env.NO_PROXY) process.env.NO_PROXY = env.NO_PROXY
 if (!env.HTTPS_PROXY && !env.HTTP_PROXY) {
-  const { proxy, bypass } = systemProxySettings()
+  // STEERLOOM_SYSTEM_PROXY=off, or the policy file: no program is started
+  // to read them.
+  const lookup =
+    policy.systemProxyLookup &&
+    systemProxyLookupEnabled(env.STEERLOOM_SYSTEM_PROXY)
+  if (!lookup)
+    console.info(
+      policy.systemProxyLookup
+        ? 'Not reading the computer’s proxy settings (STEERLOOM_SYSTEM_PROXY=off).'
+        : 'Not reading the computer’s proxy settings (policy file).',
+    )
+  const { proxy, bypass } = systemProxySettings(process.platform, {
+    enabled: lookup,
+  })
   if (proxy) {
     process.env.HTTPS_PROXY = proxy
     process.env.HTTP_PROXY = proxy
@@ -61,12 +91,6 @@ if (!env.HTTPS_PROXY && !env.HTTP_PROXY) {
     console.info(`Using the system proxy ${proxy}`)
   }
 }
-
-type Handler = (
-  request: import('node:http').IncomingMessage,
-  response: import('node:http').ServerResponse,
-  next: () => void,
-) => Promise<void>
 
 /*
  * The start link: a code written where only this computer user can read it
@@ -112,7 +136,9 @@ const ownerName = (() => {
 const workspace = createWorkspaceServices(
   undefined,
   undefined,
-  undefined,
+  // Sign-in with Google, where the settings file sets it up and the policy
+  // file leaves it on.
+  policy.googleSignIn.enabled ? undefined : null,
   undefined,
   {
     secret: () => currentCode(startFile),
@@ -125,12 +151,13 @@ const workspace = createWorkspaceServices(
 )
 const handlers: Handler[] = [
   workspace.handle,
-  createJiraHandler(workspace.jiraConnections),
   createAiHandler(
     workspace.jiraConnections,
     workspace.boardReader,
     undefined,
     workspace.aiConfig,
+    // The open briefing's chat, kept in memory while Steerloom runs.
+    workspace.keptChat,
   ),
 ]
 const dist = [resolve(here, 'dist'), resolve(here, '../dist')].find((path) =>
@@ -140,14 +167,14 @@ if (!dist) throw new Error('The built app (dist/index.html) is missing.')
 const files = staticFiles(dist)
 
 // Whether a newer release exists on GitHub (see update-check.ts).
+const testRelease = testReleases(env.STEERLOOM_RELEASES_URL)
 const updates = updateChecker({
   current: RELEASE.version,
-  // STEERLOOM_UPDATE_CHECK=off: no request of Steerloom's own at all.
-  enabled: updateCheckEnabled(env.STEERLOOM_UPDATE_CHECK),
+  // STEERLOOM_UPDATE_CHECK=off, or the policy file: no request of
+  // Steerloom's own at all.
+  enabled: policy.updateCheck && updateCheckEnabled(env.STEERLOOM_UPDATE_CHECK),
   // A test release site on this computer, for trying updates.
-  ...(env.STEERLOOM_RELEASES_URL
-    ? { releases: env.STEERLOOM_RELEASES_URL.replace(/\/+$/, '') }
-    : {}),
+  ...(testRelease ? { releases: testRelease } : {}),
 })
 
 // Steerloom never updates itself: it downloads no program files and replaces
@@ -157,128 +184,32 @@ const updates = updateChecker({
 const underSupervisor = supervised()
 if (underSupervisor) process.on('disconnect', () => process.exit(0))
 
-/** A request from this app's own page: its address, and not another site. */
-function ownPage(request: import('node:http').IncomingMessage): boolean {
-  const site = request.headers['sec-fetch-site']
-  const host = request.headers.host
-  return (
-    (site === undefined || site === 'same-origin' || site === 'none') &&
-    (host === `127.0.0.1:${port}` || host === `localhost:${port}`)
-  )
-}
-
 const server = createServer(
   { requestTimeout: 0, headersTimeout: 15000, maxHeaderSize: 16384 },
-  (request, response) => {
-    for (const [name, value] of Object.entries(SECURITY_HEADERS))
-      response.setHeader(name, value)
-    // The sign-in page asks whether a hosted account can be linked here.
-    // The packaged app has none; answer plainly instead of a 401, which the
-    // app would read as an expired session.
-    if (request.url === '/api/hosted/config' && request.method === 'GET') {
-      response.setHeader('Content-Type', 'application/json')
-      response.setHeader('Cache-Control', 'no-store')
-      response.end('{"configured":false}')
-      return
-    }
-    // These routes answer only this app's own page on this computer, so
-    // another website cannot read them or spend the update check through them.
-    if (request.url?.startsWith('/api/local/') && !ownPage(request)) {
-      response.statusCode = 403
-      response.setHeader('Content-Type', 'application/json')
-      response.end('{"error":"Not allowed."}')
-      return
-    }
-    // `server.mjs --stop` (the Windows stop shortcut) asks Steerloom to stop
-    // with a code only this computer user can read; it stops its supervisor
-    // too. No process has to be found and killed.
-    if (request.method === 'POST' && request.url === '/api/local/stop') {
-      const given = Buffer.from(
-        String(request.headers['x-steerloom-stop'] ?? ''),
-      )
-      const expected = Buffer.from(currentCode(stopFile))
-      response.setHeader('Content-Type', 'application/json')
-      if (
-        expected.length < 32 ||
-        given.length !== expected.length ||
-        !timingSafeEqual(given, expected)
-      ) {
-        response.statusCode = 403
-        response.end('{"error":"Not allowed."}')
-        return
-      }
+  // Every request passes the entrance check before any route (app.ts).
+  localApp({
+    port,
+    version: RELEASE.version,
+    handlers,
+    files,
+    updates,
+    policy: pagePolicy(policy),
+    packaged: layout.packaged,
+    stopCode: () => currentCode(stopFile),
+    stop: () => {
       useCode(stopFile)
-      response.end('{"stopping":true}')
       console.info('Steerloom: stopping, as asked.')
       setTimeout(() => {
         server.close()
         process.exit(0)
       }, 200).unref()
-      return
-    }
-    if (
-      request.method === 'GET' &&
-      request.url?.startsWith('/api/local/update-command')
-    ) {
-      void updates.command(layout.packaged).then((command) => {
-        response.setHeader('Content-Type', 'application/json')
-        response.setHeader('Cache-Control', 'no-store')
-        response.end(JSON.stringify(command))
-      })
-      return
-    }
-    if (
-      request.method === 'GET' &&
-      /^\/api\/local\/update(?:\?|$)/.test(request.url ?? '')
-    ) {
-      void updates
-        .state((request.url ?? '').includes('refresh=1'))
-        .then((state) => {
-          response.setHeader('Content-Type', 'application/json')
-          response.setHeader('Cache-Control', 'no-store')
-          response.end(JSON.stringify(state))
-        })
-      return
-    }
-    if (request.url === '/healthz') {
-      response.setHeader('Content-Type', 'application/json')
-      response.end(
-        JSON.stringify({
-          ok: true,
-          app: 'steerloom-local',
-          version: RELEASE.version,
-        }),
-      )
-      return
-    }
-    let index = 0
-    const next = () => {
-      const handler = handlers[index++]
-      if (!handler) {
-        if ((request.url ?? '').startsWith('/api/')) {
-          response.statusCode = 404
-          response.setHeader('Content-Type', 'application/json')
-          response.end('{"error":"Not found."}')
-          return
-        }
-        void files(request, response)
-        return
-      }
-      handler(request, response, next).catch(() => {
-        if (!response.headersSent) {
-          response.statusCode = 500
-          response.setHeader('Content-Type', 'application/json')
-          response.end('{"error":"Request failed."}')
-        } else response.destroy()
-      })
-    }
-    next()
-  },
+    },
+  }),
 )
 
 async function alreadyRunning(): Promise<boolean> {
   try {
-    const response = await fetch(`${url}healthz`, {
+    const response = await outbound('own', `${url}healthz`, {
       signal: AbortSignal.timeout(1500),
     })
     const body = (await response.json()) as { app?: string }

@@ -4,7 +4,8 @@ import {
   cappedText,
   ResponseTooLargeError,
 } from '../http/capped-body'
-import { fetch, ProxyAgent, type Dispatcher } from 'undici'
+import { ProxyAgent, type Dispatcher } from 'undici'
+import { outbound, refusedMessage } from '../http/outbound'
 import { fetchWithRetry } from '../http/fetch-retry'
 import { bypassesProxy } from '../http/no-proxy'
 import type {
@@ -568,7 +569,7 @@ export class AzureDevOpsClient {
     try {
       response = await fetchWithRetry(
         () =>
-          fetch(url, {
+          outbound('board', url, {
             // Reads only. WIQL queries are sent with POST but change nothing.
             method: body === undefined ? 'GET' : 'POST',
             redirect: 'manual',
@@ -586,6 +587,8 @@ export class AzureDevOpsClient {
       )
     } catch (error) {
       if (signal?.aborted) throw error
+      const refused = refusedMessage(error)
+      if (refused) throw new AzureDevOpsError(refused)
       throw azureNetworkError(error, this.config)
     }
     const text = await cappedText(response, BOARD_RESPONSE_BYTES).catch(

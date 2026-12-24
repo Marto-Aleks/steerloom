@@ -3,11 +3,14 @@
 ## Product
 
 - Steerloom is a delivery-flow workspace for team leads. Users connect Jira
-  Cloud, Jira Data Center or Trello, select boards, choose metrics, and use
-  saved dashboards with a read-only analysis agent.
+  Cloud, Jira Data Center, Trello or Azure DevOps (and, on their own computer,
+  GitHub pull requests), select boards, choose metrics, and use saved
+  dashboards with a read-only analysis agent.
 - Two ways to run it, sharing the same browser app and analytics:
-  - **Local**: Vite dev server on loopback (`server/workspace`, `server/jira`,
-    `server/ai`); accounts and encrypted credentials in `.flowlens/`.
+  - **Local**: the npm package `steerloom` (`server/local`: a Node server on
+    loopback, built by `vite.local.config.ts`), and the Vite dev server for
+    development. Both use `server/workspace`, `server/connections` and
+    `server/ai`; accounts and encrypted credentials live in `.flowlens/`.
   - **Hosted**: production Node server (`server/hosted`) with Supabase
     accounts/workspaces, deployed on Render behind Cloudflare at
     `https://steerloom.app`.
@@ -25,7 +28,10 @@
 - Tokens, API keys, OAuth secrets and session secrets stay server-side: never in
   browser code, URLs, logs, JSON responses or `VITE_`-prefixed variables.
 - All flow calculations run in the browser. Never persist or log imported board
-  rows, provider responses or chat conversations.
+  rows, provider responses or chat conversations. One exception, in memory
+  only: the own-computer server holds the open dashboard's chat while it runs
+  (`server/ai/kept-chat.ts`: one per session, at most eight hours, never in a
+  file, the log or browser storage). The hosted server keeps no chat.
 - The hosted server must keep membership checks on every workspace read,
   mutation, provider callback and token refresh. It runs as exactly one
   instance (disk-backed sessions).
@@ -33,6 +39,32 @@
   services without explicit user approval.
 - Never use real company data in tests, fixtures, examples or screenshots; use
   fictional values and `*.example.invalid` hosts.
+
+### The package people install
+
+`server/local/safety-rules.test.ts` reads the code the npm package is built
+from and fails when it steps outside what `server/local/reviewed.ts` lists.
+The package:
+
+1. starts no program beyond the reviewed few, and never a shell;
+2. runs only the code it ships: no `eval`, no downloaded code, no install
+   scripts, no dependencies in the published manifest;
+3. leaves nothing that runs later: no scheduler, service or login item;
+4. listens on `127.0.0.1` only, behind the entrance check
+   (`server/http/own-request.ts`);
+5. sends every request to another computer through `outbound()` in
+   `server/http/outbound.ts`, to hosts on the reviewed list or named by the
+   person; the policy file (`server/local/policy.ts`) is enforced there;
+6. sends only when the person acts; the one timer that sends is the update
+   check;
+7. stores no board content: the stored fields, the files written and the
+   files that write log lines are all listed.
+
+A change that needs a new host, program, timer, stored field, file or log
+line fails until it is reviewed and added to `reviewed.ts`; a new host also
+goes on `docs/software-request.md`. A log line is one text of times, counts
+and kinds: never pass an error or an object to `console`; use `errorSummary`
+(`server/http/error-summary.ts`).
 
 ## Code conventions
 
@@ -57,6 +89,10 @@ npm run format:check
 npm test
 npm run build:hosted
 ```
+
+CI also audits the shipped dependencies (`npm audit --omit=dev`) and, on
+Windows, macOS and Linux, installs the packed file, starts it and stops it
+(`scripts/smoke-package.mjs`).
 
 Add or update domain-level tests for statistics, provider normalisation and
 server authorization changes. Avoid tests that only assert that a component

@@ -13,11 +13,15 @@ import { AiChatPanel, AiMessageContent } from './AiChatPanel'
 const aiMocks = vi.hoisted(() => ({
   getAiConfiguration: vi.fn(),
   sendAiChat: vi.fn(),
+  getKeptChat: vi.fn(),
+  keepChat: vi.fn(),
 }))
 
 vi.mock('../../lib/ai/ai-http', () => ({
   getAiConfiguration: aiMocks.getAiConfiguration,
   sendAiChat: aiMocks.sendAiChat,
+  getKeptChat: aiMocks.getKeptChat,
+  keepChat: aiMocks.keepChat,
 }))
 
 const context: AiReportContext = {
@@ -721,6 +725,266 @@ describe('Steerloom AI contextual drafts', () => {
     await waitFor(() => expect(aiMocks.sendAiChat).toHaveBeenCalledTimes(4))
     expect(aiMocks.sendAiChat.mock.calls[3]?.[4]).toBe(true)
     expect(aiMocks.sendAiChat.mock.calls[3]?.[7]).toBe(false)
+  })
+})
+
+describe('Steerloom AI on a person’s own computer', () => {
+  const question = { role: 'user', content: 'Why is WEB-12 late?' }
+  const answer = {
+    role: 'assistant',
+    content: 'It waits on a fictional review.',
+    followUps: ['Who reviews it?'],
+  }
+  const open = async () =>
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Open Steerloom AI chat' }),
+    )
+
+  beforeEach(() => {
+    for (const mock of Object.values(aiMocks)) mock.mockReset()
+    aiMocks.getAiConfiguration.mockResolvedValue({
+      configured: true,
+      missing: [],
+      invalid: [],
+      source: 'anthropic',
+      keepsChat: true,
+    })
+    aiMocks.getKeptChat.mockResolvedValue([])
+    aiMocks.keepChat.mockResolvedValue(undefined)
+    aiMocks.sendAiChat.mockResolvedValue({
+      message: 'Fictional review ready.',
+      checkedJiraKeys: [],
+      unavailableJiraKeys: [],
+      omittedJiraKeys: 0,
+    })
+  })
+
+  afterEach(() => {
+    cleanup()
+    localStorage.clear()
+  })
+
+  it('shows the chat Steerloom kept, after a reload', async () => {
+    aiMocks.getKeptChat.mockResolvedValue([question, answer])
+    render(<AiChatPanel context={context} chatKey="board-1" />)
+    await open()
+    expect(
+      await screen.findByText('It waits on a fictional review.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Why is WEB-12 late?')).toBeInTheDocument()
+    // Its follow-up is offered again, and the opening questions are not.
+    expect(
+      screen.getByRole('button', { name: 'Who reviews it?' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText('What would you like to know?'),
+    ).not.toBeInTheDocument()
+    expect(aiMocks.getKeptChat).toHaveBeenCalledWith(
+      'board-1',
+      expect.any(AbortSignal),
+    )
+    // Nothing changed, so nothing is handed back.
+    expect(aiMocks.keepChat).not.toHaveBeenCalled()
+  })
+
+  it('hands each answer to Steerloom to keep, and a cleared chat', async () => {
+    render(
+      <AiChatPanel
+        context={context}
+        chatKey="board-1"
+        draftRequest={{ id: 1, prompt: 'Why is WEB-12 late?', autoSend: true }}
+      />,
+    )
+    await screen.findByText('Fictional review ready.')
+    await waitFor(() => expect(aiMocks.keepChat).toHaveBeenCalledTimes(1))
+    expect(aiMocks.keepChat).toHaveBeenLastCalledWith('board-1', [
+      question,
+      { role: 'assistant', content: 'Fictional review ready.' },
+    ])
+    fireEvent.click(screen.getByRole('button', { name: 'Clear chat' }))
+    await waitFor(() => expect(aiMocks.keepChat).toHaveBeenCalledTimes(2))
+    expect(aiMocks.keepChat).toHaveBeenLastCalledWith('board-1', [])
+  })
+
+  it('keeps no question that is still waiting for its answer', async () => {
+    aiMocks.sendAiChat.mockResolvedValue({
+      message: '',
+      confirmation: {
+        skill: { id: 'item-investigation', name: 'Item investigation' },
+        requests: ['Read WEB-12 in detail'],
+      },
+      checkedJiraKeys: [],
+      unavailableJiraKeys: [],
+      omittedJiraKeys: 0,
+    })
+    render(
+      <AiChatPanel
+        context={context}
+        chatKey="board-1"
+        jiraScope={{ connectionId: 'c1', projectKey: 'WEB' }}
+        draftRequest={{ id: 1, prompt: 'Why is WEB-12 late?', autoSend: true }}
+      />,
+    )
+    await screen.findByRole('button', { name: 'Allow Jira' })
+    expect(aiMocks.keepChat).not.toHaveBeenCalled()
+  })
+
+  it('keeps the chat when the period changes; the hosted site starts over', async () => {
+    const later = { ...context, generatedAt: '2026-09-30T09:00:00Z' }
+    const kept = render(
+      <AiChatPanel
+        context={context}
+        chatKey="board-1"
+        draftRequest={{ id: 1, prompt: 'Why is WEB-12 late?', autoSend: true }}
+      />,
+    )
+    await screen.findByText('Fictional review ready.')
+    kept.rerender(<AiChatPanel context={later} chatKey="board-1" />)
+    expect(screen.getByText('Fictional review ready.')).toBeInTheDocument()
+    cleanup()
+
+    // The hosted site: no chat is asked for, none is handed over.
+    for (const mock of [aiMocks.getKeptChat, aiMocks.keepChat]) mock.mockClear()
+    aiMocks.getAiConfiguration.mockResolvedValue({
+      configured: true,
+      missing: [],
+      invalid: [],
+      source: 'anthropic',
+    })
+    const hosted = render(
+      <AiChatPanel
+        context={context}
+        chatKey="board-1"
+        draftRequest={{ id: 2, prompt: 'Why is WEB-12 late?', autoSend: true }}
+      />,
+    )
+    await screen.findByText('Fictional review ready.')
+    hosted.rerender(<AiChatPanel context={later} chatKey="board-1" />)
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Fictional review ready.'),
+      ).not.toBeInTheDocument(),
+    )
+    expect(aiMocks.getKeptChat).not.toHaveBeenCalled()
+    expect(aiMocks.keepChat).not.toHaveBeenCalled()
+  })
+
+  it('still answers when the kept chat cannot be read', async () => {
+    aiMocks.getKeptChat.mockRejectedValue(new Error('Not found.'))
+    render(
+      <AiChatPanel
+        context={context}
+        chatKey="board-1"
+        draftRequest={{ id: 1, prompt: 'Why is WEB-12 late?', autoSend: true }}
+      />,
+    )
+    expect(
+      await screen.findByText('Fictional review ready.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await waitFor(() => expect(aiMocks.keepChat).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe('Steerloom AI with a service that takes no tools', () => {
+  const LIMITED =
+    /Limited mode\..*takes no\s+tools: no board search, pull-request lookups or what-if\s+forecasts\./
+
+  beforeEach(() => {
+    for (const mock of Object.values(aiMocks)) mock.mockReset()
+    aiMocks.getAiConfiguration.mockResolvedValue({
+      configured: true,
+      missing: [],
+      invalid: [],
+      source: 'custom',
+    })
+    aiMocks.sendAiChat.mockResolvedValue({
+      message: 'Fictional review ready.',
+      checkedJiraKeys: [],
+      unavailableJiraKeys: [],
+      omittedJiraKeys: 0,
+    })
+  })
+
+  afterEach(() => {
+    cleanup()
+    localStorage.clear()
+  })
+
+  const note = () =>
+    screen.queryByText(
+      (_, element) =>
+        element?.tagName === 'P' && LIMITED.test(element.textContent ?? ''),
+    )
+
+  it('says nothing of it for a service that takes them', async () => {
+    render(
+      <AiChatPanel
+        context={context}
+        draftRequest={{ id: 1, prompt: 'Why is WEB-12 late?', autoSend: true }}
+      />,
+    )
+    await screen.findByText('Fictional review ready.')
+    expect(note()).not.toBeInTheDocument()
+  })
+
+  it('says “Limited mode” once an answer came the narrower way', async () => {
+    aiMocks.sendAiChat.mockResolvedValue({
+      message: 'Fictional review ready.',
+      checkedJiraKeys: [],
+      unavailableJiraKeys: [],
+      omittedJiraKeys: 0,
+      limited: true,
+    })
+    render(
+      <AiChatPanel
+        context={context}
+        draftRequest={{ id: 1, prompt: 'Why is WEB-12 late?', autoSend: true }}
+      />,
+    )
+    await screen.findByText('Fictional review ready.')
+    expect(note()).toBeInTheDocument()
+  })
+
+  it('says it on opening when Steerloom already knows, and not after another key', async () => {
+    aiMocks.getAiConfiguration.mockResolvedValueOnce({
+      configured: true,
+      missing: [],
+      invalid: [],
+      source: 'custom',
+      limited: true,
+    })
+    const { rerender } = render(
+      <AiChatPanel context={context} configurationKey="company" />,
+    )
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Open Steerloom AI chat' }),
+    )
+    await waitFor(() => expect(note()).toBeInTheDocument())
+    rerender(<AiChatPanel context={context} configurationKey="anthropic" />)
+    await waitFor(() => expect(note()).not.toBeInTheDocument())
+  })
+
+  it('keeps the line out of the log, where answers would scroll it away', async () => {
+    aiMocks.sendAiChat.mockResolvedValue({
+      message: 'Fictional review ready.',
+      checkedJiraKeys: [],
+      unavailableJiraKeys: [],
+      omittedJiraKeys: 0,
+      limited: true,
+    })
+    render(
+      <AiChatPanel
+        context={context}
+        draftRequest={{ id: 1, prompt: 'Why is WEB-12 late?', autoSend: true }}
+      />,
+    )
+    await screen.findByText('Fictional review ready.')
+    const line = note()
+    expect(line).toBeInTheDocument()
+    expect(screen.getByRole('log')).not.toContainElement(line)
+    // A region that is there before the line is, so the line is read out.
+    expect(line?.parentElement).toHaveAttribute('role', 'status')
   })
 })
 

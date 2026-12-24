@@ -564,6 +564,7 @@ export default function App() {
                       )
                     }
                     aiConfigurationKey={JSON.stringify(session.ai ?? null)}
+                    chatKey={dashboard.id}
                     onAdjust={
                       session.workspaceRole === 'member'
                         ? undefined

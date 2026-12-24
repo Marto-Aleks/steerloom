@@ -19,6 +19,7 @@ import {
 import { appendCookie, readSecretCookie } from '../http/cookies'
 import { attemptLimiter } from '../http/rate-limit'
 import { publicMessage } from '../http/public-error'
+import { readRequestBody } from '../http/request-body'
 import { RELEASE } from '../http/release'
 import { installCommands } from '../../src/lib/workspace/install-commands'
 import {
@@ -95,17 +96,10 @@ const LIMITER_KEYS = 50_000
 async function body(
   request: IncomingMessage,
 ): Promise<Record<string, unknown>> {
-  const parts: Buffer[] = []
-  let size = 0
-  for await (const part of request as AsyncIterable<Buffer | string>) {
-    const bytes = Buffer.isBuffer(part) ? part : Buffer.from(part)
-    if ((size += bytes.length) > BODY_LIMIT)
-      throw new Error('Request is too large.')
-    parts.push(bytes)
-  }
+  const text = (await readRequestBody(request, BODY_LIMIT)).toString('utf8')
   let value: unknown
   try {
-    value = JSON.parse(Buffer.concat(parts).toString('utf8'))
+    value = JSON.parse(text)
   } catch {
     throw new Error('Send a valid request.')
   }

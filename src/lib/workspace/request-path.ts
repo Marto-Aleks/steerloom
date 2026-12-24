@@ -19,7 +19,7 @@ export function workspaceRequestPath(
   if (path === '/api/auth/atlassian/start') return `${prefix}/atlassian/start`
   if (path.startsWith('/api/workspace/'))
     return `${prefix}${path.slice('/api/workspace'.length)}`
-  if (path.startsWith('/api/jira/') || path.startsWith('/api/ai/'))
+  if (path.startsWith('/api/ai/'))
     return `${prefix}${path.slice('/api'.length)}`
   if (path.startsWith('/api/')) return `${prefix}/unsupported`
   return path

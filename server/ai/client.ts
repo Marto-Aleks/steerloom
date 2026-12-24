@@ -1,4 +1,5 @@
-import { Agent, fetch, ProxyAgent, type Dispatcher } from 'undici'
+import { Agent, ProxyAgent, type Dispatcher } from 'undici'
+import { outbound, refusedMessage } from '../http/outbound'
 import { requireSecureAddress } from '../http/secure-url'
 import { bypassesProxy } from '../http/no-proxy'
 import { AI_RESPONSE_BYTES, cappedJson } from '../http/capped-body'
@@ -638,9 +639,10 @@ export class AiClient {
     const authorization = this.config.apiKeyPrefix
       ? `${this.config.apiKeyPrefix} ${this.config.apiKey}`
       : this.config.apiKey
-    let response: Awaited<ReturnType<typeof fetch>>
+    let response: Awaited<ReturnType<typeof outbound>>
     try {
-      response = await fetch(
+      response = await outbound(
+        'ai',
         this.config.format === 'anthropic' ? `${url}?limit=100` : url,
         {
           method: 'GET',
@@ -654,7 +656,9 @@ export class AiClient {
           signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         },
       )
-    } catch {
+    } catch (caught) {
+      const refused = refusedMessage(caught)
+      if (refused) throw new AiUpstreamError(403, refused)
       throw new AiUpstreamError(
         502,
         'Steerloom could not reach the AI provider.',
@@ -895,9 +899,10 @@ export class AiClient {
             this.config.source === 'openai',
           )
         : build()
-      let response: Awaited<ReturnType<typeof fetch>>
+      let response: Awaited<ReturnType<typeof outbound>>
       try {
-        response = await fetch(
+        response = await outbound(
+          'ai',
           streaming
             ? streamingUrl(this.requestUrl(), this.config.format)
             : this.requestUrl(),
@@ -916,6 +921,9 @@ export class AiClient {
           },
         )
       } catch (caught) {
+        // Refused by the organisation's rules: nothing was sent, so no retry.
+        const refused = refusedMessage(caught)
+        if (refused) throw new AiUpstreamError(403, refused)
         if (isCertificateError(caught)) {
           throw new AiUpstreamError(
             502,

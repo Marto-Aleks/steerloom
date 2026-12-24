@@ -20,7 +20,11 @@ import type {
 import {
   AI_CONVERSATION_MESSAGE_LIMIT,
   buildAiConversationSummary,
+  type AiConversationMessage,
 } from './conversation'
+import { keptMessages } from './kept-chat'
+
+export type { AiConversationMessage }
 
 export interface AiConfigurationInfo {
   configured: boolean
@@ -28,33 +32,13 @@ export interface AiConfigurationInfo {
   source: 'anthropic' | 'openai' | 'custom' | 'environment' | null
   missing: string[]
   invalid: string[]
-}
-
-export interface AiConversationMessage {
-  role: 'user' | 'assistant'
-  content: string
   /**
-   * What the chat shows for a question a button asked, when the question
-   * sent carries more than the person needs to read. Never sent.
+   * This AI service refused Steerloom's tools: no board search, no
+   * pull-request lookups, no what-if forecasts.
    */
-  display?: string
-  checkedJiraKeys?: string[]
-  unavailableJiraKeys?: string[]
-  jiraLookupMode?: AiJiraLookupMode
-  jiraLookupSource?: AiJiraLookupSource
-  omittedJiraKeys?: number
-  skill?: AiAgentSkillTrace
-  /** Titles of the items the assistant read, by key, for hover text. */
-  itemTitles?: Record<string, string>
-  /** A why or what-to-do answer, checked by Steerloom; content is its text. */
-  card?: AnswerCard
-  /** What the AI suggests asking next, shown as buttons. Never sent. */
-  followUps?: string[]
-  /**
-   * Items a plain answer names that were in nothing the AI was given, so
-   * nobody checked what it says about them. Never sent.
-   */
-  unchecked?: string[]
+  limited?: boolean
+  /** Steerloom on a person's own computer keeps the chat while it runs. */
+  keepsChat?: boolean
 }
 
 interface AiChatResponse {
@@ -64,6 +48,7 @@ interface AiChatResponse {
   unchecked?: string[]
   confirmation?: AiAgentConfirmation
   skill?: AiAgentSkillTrace
+  limited?: boolean
   jira?: {
     requestedKeys: string[]
     checkedKeys: string[]
@@ -88,6 +73,8 @@ export interface AiChatResult {
   jiraLookupSource?: AiJiraLookupSource
   omittedJiraKeys: number
   itemTitles?: Record<string, string>
+  /** The AI service refused Steerloom's tools for this answer. */
+  limited?: boolean
 }
 
 export async function getAiConfiguration(
@@ -157,7 +144,35 @@ export async function sendAiChat(
     jiraLookupSource: response.jira?.source,
     omittedJiraKeys: response.jira?.omittedCount ?? 0,
     itemTitles: response.jira?.titles ?? {},
+    ...(response.limited === true ? { limited: true } : {}),
   }
+}
+
+/**
+ * The chat Steerloom kept for this dashboard while it runs on the person's
+ * own computer (server/ai/kept-chat.ts): memory only, never a file and never
+ * the browser's storage.
+ */
+export async function getKeptChat(
+  dashboard: string,
+  signal?: AbortSignal,
+): Promise<AiConversationMessage[]> {
+  const kept = await requestJson<{ messages?: unknown }>(
+    `/api/ai/conversation?dashboard=${encodeURIComponent(dashboard)}`,
+    { signal },
+  )
+  return keptMessages(kept.messages)
+}
+
+/** Hands the chat as it is now to Steerloom; an empty one is forgotten. */
+export async function keepChat(
+  dashboard: string,
+  messages: AiConversationMessage[],
+): Promise<void> {
+  await requestJson('/api/ai/conversation', {
+    method: 'PUT',
+    body: JSON.stringify({ dashboard, messages }),
+  })
 }
 
 async function requestJson<T>(

@@ -1,4 +1,5 @@
-import { fetch, ProxyAgent, type Dispatcher } from 'undici'
+import { ProxyAgent, type Dispatcher } from 'undici'
+import { outbound, refusedMessage } from '../http/outbound'
 import { fetchWithRetry } from '../http/fetch-retry'
 import type {
   TrelloAction,
@@ -258,7 +259,7 @@ export class TrelloClient {
     try {
       response = await fetchWithRetry(
         () =>
-          fetch(url, {
+          outbound('board', url, {
             method: 'GET',
             redirect: 'error',
             dispatcher: this.dispatcher,
@@ -272,6 +273,8 @@ export class TrelloClient {
       )
     } catch (error) {
       if (signal?.aborted) throw error
+      const refused = refusedMessage(error)
+      if (refused) throw new Error(refused)
       throw new Error(trelloNetworkError(error, Boolean(this.dispatcher)))
     }
     if (!response.ok)

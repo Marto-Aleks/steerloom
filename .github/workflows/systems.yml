@@ -1,0 +1,63 @@
+name: Windows, macOS and Linux
+
+# The checks that need a real computer of each kind: the tests on Windows,
+# and the packed file started for real on every system. That last one installs
+# the package the way a person does (one file, install scripts off), asks it
+# for its version, starts it, asks its pages and the requests it must refuse,
+# and stops it (scripts/smoke-package.mjs).
+#
+# Called by CI on every push and pull request, and by the release, which
+# publishes nothing unless all of this passes.
+
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        description: The artifact that holds steerloom.tgz
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  tests-windows:
+    name: Tests on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      # Keep the files' line endings as the repository has them.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  start:
+    name: Start on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS runs in the public repository only.
+        os: ${{ fromJSON(github.repository == 'Marto-Aleks/steerloom' && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/smoke-package.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.artifact }}
+          path: package
+      # As a person installs it: one file, install scripts off.
+      - run: npm install --global --ignore-scripts ./package/steerloom.tgz
+      - run: steerloom version
+      - run: node scripts/smoke-package.mjs "$(npm root --global)/steerloom"

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { expect, it } from 'vitest'
 import { compareVersions, readRelease } from '../http/release'
-import { updateCheckEnabled, updateChecker } from './update-check'
+import { testReleases, updateCheckEnabled, updateChecker } from './update-check'
 
 it('orders date versions, including several releases a day', () => {
   expect(compareVersions('2026.10.28', '2026.10.27')).toBeGreaterThan(0)
@@ -163,4 +163,24 @@ it('asks nothing at all when the check is turned off', async () => {
     true,
     true,
   ])
+})
+
+it('takes a test release site only on this computer', () => {
+  expect(testReleases('http://127.0.0.1:8099/releases/')).toBe(
+    'http://127.0.0.1:8099/releases',
+  )
+  expect(testReleases(' http://localhost:8099 ')).toBe('http://localhost:8099')
+  expect(testReleases('http://[::1]:8099')).toBe('http://[::1]:8099')
+  // Anywhere else, the setting is ignored and the check asks GitHub.
+  for (const elsewhere of [
+    'https://releases.example.invalid/steerloom',
+    'http://releases.example.invalid',
+    'http://127.0.0.1.example.invalid',
+    'https://127.0.0.1:8099',
+    'file:///tmp/releases',
+    'not an address',
+    '',
+    undefined,
+  ])
+    expect(testReleases(elsewhere)).toBeUndefined()
 })

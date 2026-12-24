@@ -67,12 +67,14 @@ by these instructions.
 ## 4. Create the Render service
 
 `npm run build:hosted` also creates `dist/downloads/steerloom-local.tar.gz`, the
-package linked from the post-sign-in local setup choice. Set
+local package, which the server offers at `/api/hosted/download/local`; the
+install page itself points to npm and to the GitHub releases. Set
 `STEERLOOM_PACKAGE_DENYLIST` to a comma-separated list of terms (internal hosts,
 instances, tool names) that must never be published; the package build fails if
-any file contains one. Render and CI builds require it, so add it both as a
-Render environment variable and as a GitHub Actions repository secret. See
-[local setup](../LOCAL-SETUP.md).
+any file contains one. The Render build and the release workflow require it,
+so add it both as a Render environment variable and as a GitHub Actions
+repository secret; ordinary CI skips the check where the secret is absent, as
+on a fork. See [local setup](../LOCAL-SETUP.md).
 
 `npm run build:hosted` builds both the browser app and `dist-server/main.js`;
 `npm start` runs the production server. It requires the explicit HTTPS
@@ -112,9 +114,9 @@ Do not copy corporate proxy settings by default. The server binds to Render's
 
 Supabase stores accounts, workspace membership, dashboards and encrypted board
 credentials. Production sessions use Secure, HttpOnly cookies. The disk stores
-only hashed session-cookie IDs plus encrypted Supabase tokens, with an
-eight-hour absolute expiry; it contains no imported board rows or
-conversations. Logout and refreshed tokens are persisted atomically. Do not run
+hashed session-cookie IDs plus encrypted Supabase tokens, with an eight-hour
+absolute expiry, and the anonymous step counts in `usage.json`; it contains no
+imported board rows or conversations. Logout and refreshed tokens are persisted atomically. Do not run
 a cluster or multiple Node workers against this file: shared durable sessions
 and distributed refresh locking are required before horizontal scaling. Session
 corruption/key mismatch fails startup rather than silently restoring
@@ -143,7 +145,7 @@ Google Cloud's OAuth callback remains the Supabase project callback displayed
 in Supabase's Google provider settings. Confirm the Google app's audience is
 external and its publishing settings allow the intended users. Enable new-user
 signup and email confirmation in Supabase, and configure production SMTP for
-email signup. Password recovery is not implemented in Steerloom yet.
+email signup and password recovery.
 
 ## 6. Verify before sharing
 

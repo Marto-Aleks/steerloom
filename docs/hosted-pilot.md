@@ -5,8 +5,9 @@ Status: Supabase account testing is implemented locally at
 registration and confirmation, sign-out, workspace creation/listing and accepting
 existing invitations. The local app and its accounts remain separate.
 The production HTTP server and encrypted persistent sessions are implemented and
-deployed at `https://steerloom.app`; see [launch setup](launch.md). Invitation
-sending, admin screens, password recovery and migration tooling remain pending.
+deployed at `https://steerloom.app`; see [launch setup](launch.md). Password
+recovery by email works. Invitation sending, admin screens and migration
+tooling remain pending.
 Do not publish Vite as the hosted service.
 
 Supabase + Render foundation code is in `server/hosted/`, with a tested Supabase
@@ -25,7 +26,9 @@ read). Restart `npm run dev` after changing them. The default account-test origi
 In Supabase Authentication → URL Configuration → Redirect URLs, allow exactly:
 `http://127.0.0.1:5173/api/hosted/auth/callback`. This app callback is different
 from the Supabase `/auth/v1/callback` registered in Google Cloud. Both are needed.
-Apply all three migrations below to enable open registration. No email allowlist is required.
+Apply every migration in `supabase/migrations/` in order (five today: hosted
+workspaces, connections, open registration, the workspace AI key and Azure
+DevOps connections). No email allowlist is required.
 
 Open `http://127.0.0.1:5173/?hosted=1` (or the hosted-account link on local sign-in),
 then sign in with Google or register with email/password. Confirm email links in
@@ -119,9 +122,9 @@ Configure Authentication:
    allows registration without an invitation. Enable new-user signups in Supabase
    and test both Google and password registration.
 4. Set the production Site URL and explicitly allow the app's auth callback URL
-   (see [production URLs](launch.md#5-register-the-production-urls)), plus the
-   recovery callback once password recovery is implemented. Avoid wildcard
-   production redirects. Add separate exact development callbacks as needed.
+   (see [production URLs](launch.md#5-register-the-production-urls)); password
+   recovery returns through the same callback. Avoid wildcard production
+   redirects. Add separate exact development callbacks as needed.
 5. Configure a production SMTP service for verification, invitations and recovery.
 6. Review identity linking. Supabase automatically links verified identities
    with matching email addresses, unlike our current explicit local linking.
@@ -173,7 +176,7 @@ Render blueprint uses exactly one instance with a persistent disk. Workspaces,
 provider credentials and dashboards remain in Supabase. See [launch setup](launch.md).
 
 Remaining work before broad rollout: validate real Google/Jira/Trello grants on
-the production URL, configure email delivery and implement password recovery.
+the production URL and configure email delivery.
 Invitation delivery/admin UI and migration from local accounts are separate
 follow-ups. Do not use Vite as the production server or scale this session store
 to multiple processes. CSV parsing and calculations remain in the browser;
@@ -201,8 +204,10 @@ workspaces or connections.
 Follow [launch setup](launch.md) to create the Render service from `render.yaml`.
 Build with `npm ci --include=dev && npm run build:hosted`, start with `npm start`,
 and use `/healthz`. Set the explicit HTTPS origin and exact provider callbacks.
-The persistent disk stores encrypted sessions only, not workspace data or the
-local `.flowlens` account store. Keep the encryption key stable and backed up.
+The persistent disk stores the encrypted sessions and the anonymous step
+counts (`usage.json`), not workspace data or the local `.flowlens` account
+store. A session file that could not be read is kept beside it as
+`sessions.enc.unreadable`. Keep the encryption key stable and backed up.
 
 The production connector accepts only public HTTPS Jira endpoints on port 443
 and blocks private address ranges at connection time. Private company Jira needs
@@ -211,7 +216,9 @@ and Trello use server-side OAuth, with encrypted tokens stored in Supabase.
 
 ## Release checks
 
-Run `npm run lint`, `npm test`, `npm run build`. The database test suite executes the
+Run what CI runs: `npm run lint`, `npm run format:check`, `npm test` and
+`npm run build:hosted` (CI also runs `npm audit --omit=dev` and starts the
+packed local package on each system). The database test suite executes the
 migration in an in-memory PostgreSQL (PGlite) with mock Supabase auth roles and
 fictional data; it does not contact Supabase or upload local data. Also test against
 the real Supabase project before release: signup hook activation, Google/email

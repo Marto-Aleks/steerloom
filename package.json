@@ -29,7 +29,6 @@
     "@fontsource-variable/sora": "5.3.0",
     "lucide-react": "1.61.0",
     "openid-client": "^6.8.8",
-    "papaparse": "5.5.3",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "recharts": "3.7.0",
@@ -42,7 +41,6 @@
     "@testing-library/jest-dom": "6.9.1",
     "@testing-library/react": "16.3.2",
     "@types/node": "22.19.19",
-    "@types/papaparse": "5.5.2",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "5.1.1",
@@ -53,15 +51,17 @@
     "jsdom": "29.0.0",
     "prettier": "3.8.1",
     "tailwindcss": "4.2.1",
+    "tsx": "4.23.15",
     "typescript": "5.9.3",
     "typescript-eslint": "8.56.1",
-    "vite": "7.3.7",
+    "vite": "7.3.8",
     "vitest": "4.1.12"
   },
   "overrides": {
     "zod": "4.6.7",
+    "es-toolkit": "1.53.1",
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.1"
+      "minimatch": "11.0.10"
     }
   }
 }

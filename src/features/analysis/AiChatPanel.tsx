@@ -21,10 +21,13 @@ import { TeamNotes } from './TeamNotes'
 import type { ProgressEvent } from '../../lib/progress'
 import {
   getAiConfiguration,
+  getKeptChat,
+  keepChat,
   sendAiChat,
   type AiConfigurationInfo,
   type AiConversationMessage,
 } from '../../lib/ai/ai-http'
+import { keptMessages } from '../../lib/ai/kept-chat'
 import { shouldSendAiChatMessage } from '../../lib/ai/chat-input'
 import type { AiAgentApproval, AiAgentConfirmation } from '../../lib/ai/agent'
 import {
@@ -98,6 +101,11 @@ interface AiChatPanelProps {
   onTeamNotesChange?: (notes: string) => void
   /** The open demo: recorded answers replayed, no account or key needed. */
   replay?: AiReplay
+  /**
+   * The dashboard this chat belongs to. With it, Steerloom on the person's
+   * own computer keeps the chat while it runs, so a reload does not lose it.
+   */
+  chatKey?: string
 }
 
 export interface AiReplay {
@@ -145,6 +153,7 @@ export function AiChatPanel({
   teamNotes,
   onTeamNotesChange,
   replay,
+  chatKey,
 }: AiChatPanelProps) {
   const readingKey = boardReadingKey(jiraScope)
   const [readingRemembered, setReadingRemembered] = useState(() =>
@@ -189,6 +198,14 @@ export function AiChatPanel({
     setProgress(event)
   }
   const [copied, setCopied] = useState<number | null>(null)
+  /** The AI service refused Steerloom's tools for an answer in this chat. */
+  const [limitedSeen, setLimitedSeen] = useState(false)
+  /** Steerloom on the person's own computer keeps this dashboard's chat. */
+  const keeps = !replay && Boolean(chatKey) && configuration?.keepsChat === true
+  /** What Steerloom was last handed of this chat, as JSON. */
+  const kept = useRef('')
+  /** It has said what it kept, so the page's chat may replace that. */
+  const [keptKnown, setKeptKnown] = useState(false)
   const activeRequest = useRef<AbortController | null>(null)
   /** The person pressed Stop on the request that is ending. */
   const stopped = useRef(false)
@@ -224,7 +241,11 @@ export function AiChatPanel({
     if (replay) return
     const controller = new AbortController()
     getAiConfiguration(controller.signal)
-      .then(setConfiguration)
+      .then((found) => {
+        setConfiguration(found)
+        // Another key may be another AI service.
+        setLimitedSeen(false)
+      })
       .catch((caught: unknown) => {
         if (!controller.signal.aborted) setError(errorMessage(caught))
       })
@@ -234,9 +255,11 @@ export function AiChatPanel({
     return () => controller.abort()
   }, [configurationKey, replay])
 
-  useEffect(() => {
+  const startOver = useEffectEvent(() => {
     activeRequest.current?.abort()
-    setMessages([])
+    // A chat Steerloom keeps belongs to the dashboard: another period of the
+    // same board does not clear it.
+    if (!keeps) setMessages([])
     setDraft('')
     setSending(false)
     setError('')
@@ -244,8 +267,45 @@ export function AiChatPanel({
     const remembered = boardReadingRemembered(readingKey)
     setReadingRemembered(remembered)
     setJiraAllowedForChat(remembered)
+  })
+  useEffect(() => {
+    startOver()
     return () => activeRequest.current?.abort()
   }, [reportIdentity, readingKey])
+
+  // After a reload: the chat Steerloom kept for this dashboard. It is in the
+  // server's memory only, never in a file and never in this browser's storage.
+  useEffect(() => {
+    if (!keeps || !chatKey) return
+    const controller = new AbortController()
+    getKeptChat(chatKey, controller.signal)
+      .then((found) => {
+        kept.current = JSON.stringify(found)
+        // A question already asked on this page comes first.
+        setMessages((current) => (current.length ? current : found))
+        setKeptKnown(true)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setKeptKnown(true)
+      })
+    return () => {
+      controller.abort()
+      setKeptKnown(false)
+    }
+  }, [keeps, chatKey])
+
+  // Each answer, and clearing the chat, is handed to Steerloom to keep.
+  useEffect(() => {
+    if (!keeps || !chatKey || !keptKnown || sending) return
+    const settled = keptMessages(messages)
+    const json = JSON.stringify(settled)
+    if (json === kept.current) return
+    kept.current = json
+    keepChat(chatKey, settled).catch(() => {
+      // Not kept this time; it goes again with the next answer.
+      kept.current = ''
+    })
+  }, [keeps, chatKey, keptKnown, messages, sending])
 
   useEffect(() => {
     if (!draftRequest) return
@@ -267,6 +327,9 @@ export function AiChatPanel({
   }, [open])
 
   const configured = Boolean(replay) || configuration?.configured === true
+  /** The AI service takes no tools, so the older, narrower path answers. */
+  const limited =
+    !replay && configured && (configuration?.limited === true || limitedSeen)
   /** The latest answer, when nothing was asked after it: its follow-ups show. */
   const lastAnswer =
     messages.at(-1)?.role === 'assistant' ? messages.at(-1) : undefined
@@ -287,7 +350,11 @@ export function AiChatPanel({
   useEffect(() => {
     if (!open) return
     const conversation = conversationRef.current
-    if (conversation) conversation.scrollTop = conversation.scrollHeight
+    if (!conversation) return
+    // The welcome is read from its top; a chat from its newest line.
+    const welcome =
+      messages.length === 0 && !sending && !pendingConfirmation && !replayInvite
+    conversation.scrollTop = welcome ? 0 : conversation.scrollHeight
   }, [error, messages, open, pendingConfirmation, sending, replayInvite])
 
   // Titles the assistant read in this chat, then the board's own.
@@ -350,6 +417,7 @@ export function AiChatPanel({
         board.decline ?? false,
         (text) => setStreamed((current) => current + text),
       )
+      if (answer.limited) setLimitedSeen(true)
       if (answer.confirmation) {
         setPendingConfirmation(answer.confirmation)
         return true
@@ -654,6 +722,18 @@ export function AiChatPanel({
               <UiIcon icon={Minus} />
             </GlassButton>
           </div>
+        </div>
+
+        {/* Under the header, not in the log: it qualifies every answer, so
+            it must not scroll away. The wrapper is always there so that
+            the line is read out when it appears. */}
+        <div role="status">
+          {limited && (
+            <p className="ai-chat__board-access ai-chat__limited">
+              <strong>Limited mode.</strong> This AI service takes no tools: no
+              board search, pull-request lookups or what-if forecasts.
+            </p>
+          )}
         </div>
 
         {draftRequest?.fallback && ((!checking && !configured) || error) && (

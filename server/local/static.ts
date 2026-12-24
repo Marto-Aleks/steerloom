@@ -23,7 +23,7 @@ const types: Record<string, string> = {
 }
 
 const ALLOWED =
-  /^\/(?:index\.html|privacy\.html|terms\.html|fonts-license\.txt|manifest\.webmanifest|assets\/[\w.-]+|brands\/[\w.-]+|icons\/[\w.-]+)$/
+  /^\/(?:index\.html|privacy\.html|terms\.html|fonts-license\.txt|third-party-licenses\.txt|manifest\.webmanifest|assets\/[\w.-]+|brands\/[\w.-]+|icons\/[\w.-]+)$/
 
 export const SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',

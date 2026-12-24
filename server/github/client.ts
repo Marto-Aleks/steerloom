@@ -1,4 +1,5 @@
-import { fetch, ProxyAgent, type Dispatcher } from 'undici'
+import { ProxyAgent, type Dispatcher } from 'undici'
+import { outbound, refusedMessage } from '../http/outbound'
 import { fetchWithRetry, isDropped } from '../http/fetch-retry'
 import { bypassesProxy } from '../http/no-proxy'
 import {
@@ -362,12 +363,12 @@ export class GithubClient {
     // Read-only by construction: nothing but the fixed read queries leaves.
     if (!READ_QUERIES.has(document) || !/^\s*query\b/.test(document))
       throw new GithubError('Steerloom only sends read queries to GitHub.')
-    let response: Awaited<ReturnType<typeof fetch>>
+    let response: Awaited<ReturnType<typeof outbound>>
     try {
       // Read-only, so a dropped or silent attempt is safe to try again.
       response = await fetchWithRetry(
         (attemptSignal) =>
-          fetch(this.endpoint, {
+          outbound('code', this.endpoint, {
             method: 'POST',
             headers: {
               Accept: 'application/json',
@@ -383,6 +384,8 @@ export class GithubClient {
         { signal, retryDropped: true, attemptTimeoutMs: GITHUB_ATTEMPT_MS },
       )
     } catch (caught) {
+      const refused = refusedMessage(caught)
+      if (refused) throw new GithubError(refused)
       if (signal?.aborted || !isDropped(caught)) throw caught
       throw new GithubError(
         (caught as { name?: string }).name === 'TimeoutError'

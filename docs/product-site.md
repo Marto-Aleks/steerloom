@@ -9,7 +9,7 @@ Signed-out visitors to the hosted site (`/?hosted=1`) see a short product page
 (`src/features/workspace/landing/LandingPage.tsx`) in the same light glass
 style as the signed-in app: the headline revealed word by word, a pain-led
 subhead and audience line, then the film card
-(`VideoShowcase.tsx`, see below), then one showcase
+(`HeroFilm.tsx`, see below), then one showcase
 (`src/features/workspace/landing/CapabilityShowcase.tsx`) that cycles through
 three animated stories: work piling up in a stage, noise collapsing into three
 findings, and a forecast settling on its date. Below it, the page alternates
@@ -34,11 +34,10 @@ light, dark and saturated sections:
 
 **The film** (`HeroFilm.tsx`, `FilmPlayer.tsx`): the hero carries a small
 tilted film card: a product window showing a poster frame from the film
-(`public/video/loomy-poster-3.jpg`), a play button, and two labels overlapping
+(`public/video/loomy-poster-7.jpg`), a play button, and two labels overlapping
 its edges. A soft thread ribbon draws in once behind the card. Clicking the
 card opens the film in a modal player with sound and captions, closed by
-Escape, the close button or a click outside; focus returns to the card. The
-hero's layout (two-column or centred) is selectable via `?hero=a|b`.
+Escape, the close button or a click outside; focus returns to the card.
 
 The film itself ("Loomy", about 81 seconds) follows a delivery lead, drawn as
 a small blue dot character called Loomy, through a week in a team working with
@@ -47,7 +46,7 @@ work piling up in review, hours of digging, then the real Steerloom screens
 (recorded from the local demo with Playwright) and a genuine Steerloom AI
 answer. It is produced outside this repository, in the
 claude-code-video-toolkit project `projects/steerloom-film` (branch
-`steerloom`), which renders `public/video/loomy-film-3.mp4`, the `.vtt`
+`steerloom`), which renders `public/video/loomy-film-7.mp4`, the `.vtt`
 captions and the poster. The voiceover never speaks numbers; the only figures
 on screen are the demo board's, under a "Demo data" note.
 
@@ -138,7 +137,9 @@ The local app is the npm package `steerloom`: the built local server and
 browser UI with a `package.json`, no dependencies and no install scripts. It
 runs on macOS, Linux or Windows with Node.js 22+. `scripts/release-assets.mts`
 makes it (`steerloom.tgz`) from `steerloom-local.tar.gz`, the same files as an
-archive, which copies set up before the npm package still update from.
+archive. A copy that still runs a version from before the npm package fetches
+that archive to update itself; from then on it has no such code, and updates
+only by the npm command its notice shows.
 
 It is built by `npm run package:local` (also part of `npm run build:hosted`)
 from an explicit allowlist; local environment files, saved accounts, and
@@ -146,10 +147,11 @@ credentials are excluded. The build also fails on terms listed in
 `STEERLOOM_PACKAGE_DENYLIST`; see
 [launch setup](launch.md#4-create-the-render-service).
 
-The package includes [local setup instructions](../LOCAL-SETUP.md). Users
-extract it, run `npm ci --include=dev` on their own machine, and start it with
-`npm run dev` on `http://127.0.0.1:5173/`. Local accounts and credentials stay
-separate from hosted accounts. The optional AI endpoint is configured on the
+The package includes [local setup instructions](../LOCAL-SETUP.md) and
+[facts for a software request](software-request.md). People install it with
+`npm install -g steerloom` and start it with `steerloom`, which opens
+`http://127.0.0.1:5173/`; nothing is built on their machine. Local accounts
+and credentials stay separate from hosted accounts. The optional AI endpoint is configured on the
 local machine only when approved by the user's organization.
 
 ## Design preview

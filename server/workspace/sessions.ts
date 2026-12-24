@@ -89,6 +89,14 @@ export class LocalSessions {
     delete sessions[digest]
     this.write(sessions)
   }
+  /**
+   * A name for a session that is not its cookie: the same hash the file
+   * holds. For what is kept in memory per session, so no cookie value sits
+   * there.
+   */
+  id(token: string): string {
+    return this.digest(token)
+  }
   private digest(token: string) {
     return createHash('sha256').update(token).digest('hex')
   }

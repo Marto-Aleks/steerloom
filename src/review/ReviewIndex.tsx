@@ -71,47 +71,11 @@ export function ReviewIndex() {
         <h2 id="review-design">Design system</h2>
         <ul className="review-index__grid">
           <li>
-            <a href="/?review=code-trail">
-              <strong>GitHub as one code trail</strong>
-              <span>
-                Branch, commits, pull request and merge as one code state per
-                item, compared with the board.
-              </span>
-            </a>
-          </li>
-          <li>
-            <a href="/?review=github">
-              <strong>GitHub in the briefing</strong>
-              <span>
-                Pull requests show what happens inside Review, without a new
-                Jira status.
-              </span>
-            </a>
-          </li>
-          <li>
             <a href="/?review=sprint">
               <strong>Sprints, in their own tab</strong>
               <span>
                 Will the sprint land: a forecast, the code behind it, scope
                 change and carry-over.
-              </span>
-            </a>
-          </li>
-          <li>
-            <a href="/?review=reasoning">
-              <strong>Answers that steer a decision</strong>
-              <span>
-                A short verdict and next step; the reasoning, ruled-out causes
-                and options open on demand.
-              </span>
-            </a>
-          </li>
-          <li>
-            <a href="/?review=cards">
-              <strong>Answer cards</strong>
-              <span>
-                The assistant answers in a fixed shape: claim, evidence, one
-                move.
               </span>
             </a>
           </li>

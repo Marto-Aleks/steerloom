@@ -38,7 +38,7 @@ it('falls back to Chrome, then to the default browser through Explorer, on Windo
     exists: () => false,
   })
   expect(none).toHaveLength(1)
-  expect(none[0]?.file.replace(/\\/g, '/')).toBe('C:/Windows/explorer.exe')
+  expect(none[0]?.file).toBe('C:\\Windows\\explorer.exe')
   expect(none[0]?.args).toEqual(['http://127.0.0.1:5173/'])
   expect([...withChrome, ...none].every(({ file }) => !SHELLS.test(file))).toBe(
     true,
@@ -52,13 +52,14 @@ it('uses the system opener on macOS and Linux, never a script host', () => {
   })
   expect(mac).toEqual([
     {
-      file: 'open',
+      // By its full path: no file of the same name on the PATH starts.
+      file: '/usr/bin/open',
       args: ['-na', 'Google Chrome', '--args', '--app=http://127.0.0.1:5173/'],
     },
   ])
   expect(
     windowLaunches('x', { platform: 'darwin', exists: () => false }),
-  ).toEqual([{ file: 'open', args: ['x'] }])
+  ).toEqual([{ file: '/usr/bin/open', args: ['x'] }])
   expect(windowLaunches('x', { platform: 'linux' })).toEqual([
     { file: 'xdg-open', args: ['x'] },
   ])

@@ -1,10 +1,18 @@
 import { defineConfig } from 'vite'
+import { thirdPartyLicensesPlugin } from './server/build/third-party-licenses'
 
 // The packaged local server: self-contained files that run on plain Node 22
 // with no node_modules. Every dependency is bundled in. server.mjs is the
 // small supervisor the launcher starts (entry.ts); it loads the server, in
 // app.mjs, only in the process it starts for it.
 export default defineConfig({
+  plugins: [
+    // The bundled libraries' licence texts, from what the build put in.
+    thirdPartyLicensesPlugin({
+      where: 'the Steerloom server on your computer',
+      root: process.cwd(),
+    }),
+  ],
   publicDir: false,
   ssr: { noExternal: true, target: 'node' },
   build: {

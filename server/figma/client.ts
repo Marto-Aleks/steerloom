@@ -1,4 +1,5 @@
-import { fetch, ProxyAgent, type Dispatcher } from 'undici'
+import { ProxyAgent, type Dispatcher } from 'undici'
+import { outbound } from '../http/outbound'
 import { fetchWithRetry } from '../http/fetch-retry'
 import { bypassesProxy } from '../http/no-proxy'
 
@@ -62,7 +63,7 @@ export class FigmaClient {
   ): Promise<T> {
     const response = await fetchWithRetry(
       () =>
-        fetch(`${API}${path}`, {
+        outbound('design', `${API}${path}`, {
           headers: {
             Accept: 'application/json',
             'X-Figma-Token': this.config.token,

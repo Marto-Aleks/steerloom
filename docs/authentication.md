@@ -54,9 +54,11 @@ not grant membership of another user's workspace.
    URI. Hosting is not needed for local development. Do not mix localhost and
    127.0.0.1.
 3. Add `STEERLOOM_GOOGLE_CLIENT_ID`, `STEERLOOM_GOOGLE_CLIENT_SECRET`, and
-   `STEERLOOM_GOOGLE_REDIRECT_URI` to `.env.local` (see `.env.example`). Keep
-   the secret out of chat, Git, browser variables, and screenshots. Restart
-   Vite.
+   `STEERLOOM_GOOGLE_REDIRECT_URI` to `.env.local` (see `.env.example`): in the
+   repository folder when running from source, in `~/.steerloom` for the npm
+   package. Keep the secret out of chat, Git, browser variables, and
+   screenshots. Restart Steerloom (the development server, or
+   `steerloom stop; steerloom`).
 4. Open `http://127.0.0.1:5173/` and select **Sign in with Google**. First-time
    Google users name a new isolated workspace. Returning users retain their
    dashboards and connections. The development port is fixed; if occupied, stop
@@ -80,9 +82,11 @@ publicly. The hosted service uses Supabase's Google provider with its own
 callback instead; see [hosted pilot](hosted-pilot.md#1-create-the-supabase-project).
 Google sign-in itself requires Google network access. If the local Node process
 needs an approved network proxy, set `STEERLOOM_GOOGLE_PROXY=http://localhost:3128`
-(or your approved proxy URL) and restart Vite. This proxy applies only to Google
-token/signing-key requests; TLS verification stays enabled. The demo and
-password login remain available without Google network access.
+(or your approved proxy URL) and restart Steerloom. This proxy applies only to
+Google token/signing-key requests; TLS verification stays enabled. The demo and
+password login remain available without Google network access. On a company
+computer an administrator can switch sign-in with Google off with the
+[policy file](software-request.md#the-policy-file).
 
 Google setup reference:
 https://developers.google.com/identity/protocols/oauth2/web-server
@@ -136,5 +140,6 @@ checks workspace membership. Roles, invitations, configuration and migrations
 are described in [hosted pilot](hosted-pilot.md). Production session storage is
 described in [launch setup](launch.md#4-create-the-render-service).
 
-Password recovery, invitation sending/admin screens, and local-account migration
-remain unfinished.
+Password recovery works by email on the hosted site. Sending invitations
+from the app, admin screens, and moving a local account to the hosted site
+are not built.

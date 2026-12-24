@@ -29,7 +29,7 @@ it('pastes the command whole, as the guide asks, and answers after Enter', () =>
   // Enter pressed, then the answer.
   expect(enterPressed(20)).toBe(true)
   expect(enterPressed(12)).toBe(false)
-  expect(text(0, SCENE_TICKS - 1)).toEqual(['node --version', 'v22.12.0', ''])
+  expect(text(0, SCENE_TICKS - 1)).toEqual(['node --version', 'v22.19.0', ''])
 })
 
 it('turns npm’s spinner while it installs', () => {
@@ -51,7 +51,7 @@ it('ends on the sample briefing, its headline number counting up', () => {
 })
 
 it('keeps earlier commands on screen and never shows later ones', () => {
-  expect(text(1, 0)).toEqual(['node --version', 'v22.12.0', ''])
+  expect(text(1, 0)).toEqual(['node --version', 'v22.19.0', ''])
   const last = text(2, SCENE_TICKS - 1)
   expect(last).toContain('added 1 package in 2s')
   expect(last.slice(-4)).toEqual([

@@ -8,19 +8,30 @@ it('logs an unexpected error and keeps the process serving', () => {
   const log = vi.fn()
   const exit = vi.fn()
   keepServing({ target, log, exit })
-  const failure = new Error('fictional failure')
+  const failure = Object.assign(
+    new Error('connect ECONNRESET jira.example.invalid'),
+    { code: 'ECONNRESET' },
+  )
   target.emit('unhandledRejection', failure)
   target.emit('uncaughtException', failure)
-  expect(log).toHaveBeenCalledWith(
-    UNEXPECTED_ERROR,
-    'unhandled rejection',
-    failure,
+  target.emit('unhandledRejection', 'a fictional thrown text')
+  const lines = log.mock.calls.map((call) => String(call[0]))
+  expect(lines).toHaveLength(3)
+  expect(lines[0]).toMatch(
+    /^\[unexpected error\] unhandled rejection: Error ECONNRESET at [\w.-]+:\d+:\d+/,
   )
-  expect(log).toHaveBeenCalledWith(
-    UNEXPECTED_ERROR,
-    'uncaught exception',
-    failure,
+  expect(lines[1]).toMatch(
+    /^\[unexpected error\] uncaught exception: Error ECONNRESET at /,
   )
+  expect(lines[2]).toBe(
+    `${UNEXPECTED_ERROR} unhandled rejection: not an error (string)`,
+  )
+  // The kind and the place in the code: never the error's text.
+  for (const line of lines) {
+    expect(line).not.toContain('jira.example.invalid')
+    expect(line).not.toContain('fictional thrown text')
+    expect(line).not.toContain('\n')
+  }
   expect(exit).not.toHaveBeenCalled()
 })
 

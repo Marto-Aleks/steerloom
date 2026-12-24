@@ -37,6 +37,7 @@ import {
   type AiChatDraftRequest,
   type AiReplay,
 } from './AiChatPanel'
+import { useLocalPolicy } from '../../lib/workspace/local-policy'
 import {
   periodSummaryPrompt,
   raiseTodayPrompt,
@@ -84,6 +85,11 @@ interface FlowAnalysisProps {
   aiChat?: boolean
   /** The open demo: Steerloom AI replays recorded answers. */
   aiReplay?: AiReplay
+  /**
+   * The saved dashboard's id. With it, Steerloom on the person's own computer
+   * keeps the AI chat while it runs.
+   */
+  chatKey?: string
   /** Pull requests from the dashboard's GitHub repositories, when connected. */
   pullRequests?: PullRequestRecord[]
   /** Branches that name the board's items, with their last commit. */
@@ -109,6 +115,7 @@ export function FlowAnalysis({
   refreshing = false,
   aiChat = true,
   aiReplay,
+  chatKey,
   pullRequests,
   branches,
   pullRequestError,
@@ -122,6 +129,10 @@ export function FlowAnalysis({
   // Data appears at once: managers read numbers, they do not watch them grow.
   const animate = false
   const [aiInvite, setAiInvite] = useState(false)
+  // Steerloom AI switched off by the organisation's policy file: no chat,
+  // and a question says so.
+  const aiOff = useLocalPolicy()?.aiOff === true
+  const [aiOffNotice, setAiOffNotice] = useState(false)
   /**
    * Hands a question to the chat. With a label, the chat shows the label as
    * what the person asked and sends the prompt, which may carry guidance for
@@ -132,6 +143,10 @@ export function FlowAnalysis({
     fallback?: string,
     label?: string,
   ) => {
+    if (aiOff) {
+      setAiOffNotice(true)
+      return
+    }
     if (!aiChat) {
       setAiInvite(true)
       return
@@ -926,7 +941,24 @@ export function FlowAnalysis({
           </div>
         </GlassModal>
       )}
-      {aiChat && (
+      {aiOff && (
+        <GlassModal
+          open={aiOffNotice}
+          onClose={() => setAiOffNotice(false)}
+          title="Steerloom AI is off"
+          description="Your organisation has switched Steerloom AI off on this computer."
+        >
+          <div className="feedback-form__actions">
+            <GlassButton
+              variant="primary"
+              onClick={() => setAiOffNotice(false)}
+            >
+              OK
+            </GlassButton>
+          </div>
+        </GlassModal>
+      )}
+      {aiChat && !aiOff && (
         <AiChatPanel
           context={aiReportContext}
           jiraScope={aiJiraScope}
@@ -939,6 +971,7 @@ export function FlowAnalysis({
           teamNotes={teamNotes}
           onTeamNotesChange={onTeamNotesChange}
           replay={aiReplay}
+          chatKey={chatKey}
         />
       )}
 

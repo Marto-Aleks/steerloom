@@ -35,7 +35,8 @@ command to paste into Terminal or PowerShell:
 (nothing runs while it installs). Nothing updates by itself: Steerloom reads
 the release's version and notes, downloads no program files and replaces none,
 and the sheet has no button that installs. Copies set up before the npm
-package are shown the command that moves them to it (`server/local/home.ts`).
+package are shown the command that moves them to it
+(`server/local/update-check.ts`).
 **Later** hides the button for three days. The app checks on start, hourly, on each page
 load (at most once a minute) and when the computer comes back online, sending
 nothing but the request itself; offline or blocked, nothing is shown.
@@ -157,8 +158,10 @@ outliers, the evidence tables and AI answers) is a link to the item in its
 source, opening in a new tab. Hovering or focusing a key shows the item's
 title (Jira summary, Trello card name, Azure DevOps title), which is also
 searchable in the active-work review. Titles are loaded with the board and
-shown in the browser. The report the AI receives carries keys and metrics
-only; when it reads items from the board it sees their titles too (see
+shown in the browser. The report the AI receives carries no item titles: it
+has the figures, the project key and item keys, the names of the board, its
+stages, its item types and its sprint with the sprint goal, and your team
+notes. When it reads items from the board it sees their titles too (see
 [Steerloom AI](#steerloom-ai)). Keys the AI
 mentions that are not on the board get a link built from the board's own
 link shape (Jira `…/browse/KEY`, Azure `…/_workitems/edit/ID`); Trello card
@@ -564,15 +567,28 @@ that are not in the briefing.
 Company AI gateways that do not accept tool definitions are detected on the
 first question and answered with the earlier planner instead: it proposes one
 bounded check (named keys, delayed work, outliers, re-entered items or a
-stage), which the person allows the same way.
+stage), which the person allows the same way. The panel then says **Limited
+mode**: on that AI service there is no board search, no pull-request lookup
+and no what-if forecast. A model or service that accepts tool definitions
+(function calling) ends it.
 
 Neither the agent nor the planner writes its own JQL or WIQL, sees
-credentials, or writes to the board. Transient enterprise gateway 502/503/504
-errors receive one retry.
+credentials, or writes to the board. A busy or overloaded AI service (408,
+429, 500, 502, 503, 504, 529) is asked again after 2 and then 6 seconds,
+honouring `Retry-After`; a key with no quota left is not. A dropped
+connection gets one more try.
 
-Conversation history exists only in browser memory. Steerloom sends the latest
-16 messages plus a bounded recap of older turns and clears everything on reload
-or report change. AI receives a minimized report snapshot and bounded,
+The conversation is held in the page. Steerloom sends the latest 16 messages
+plus a bounded recap of older turns. On the hosted site the conversation is
+cleared on reload or report change.
+
+On your own computer Steerloom also keeps the chat of the dashboard you have
+open, in its own memory, while it runs: a reload, a refresh or another period
+does not lose it. It is forgotten eight hours after its first question, when
+you open another dashboard, clear the chat or sign out, and when Steerloom
+stops. It is never written to a file, to the log or to the browser's storage.
+
+AI receives a minimized report snapshot and bounded,
 authorized provider evidence; credentials, emails, attachments, worklogs, and
 arbitrary custom fields are excluded. The forecast's daily counts of finished
 items travel with the snapshot for what-if questions and are not written into

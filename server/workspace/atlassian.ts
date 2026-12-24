@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { localEnvironment } from '../http/local-env'
-import { fetch, ProxyAgent } from 'undici'
+import { ProxyAgent } from 'undici'
+import { outbound } from '../http/outbound'
 import { parseJiraConnectionUrl } from '../../src/lib/workspace/jira-url'
 import type { WorkspaceStore } from './store'
 import { readSecretCookie } from '../http/cookies'
@@ -106,21 +107,25 @@ export function loadAtlassianProvider(
     }
   }
   async function tokenRequest(body: Record<string, string>) {
-    const response = await fetch('https://auth.atlassian.com/oauth/token', {
-      method: 'POST',
-      redirect: 'error',
-      dispatcher,
-      signal: AbortSignal.timeout(15000),
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
+    const response = await outbound(
+      'board',
+      'https://auth.atlassian.com/oauth/token',
+      {
+        method: 'POST',
+        redirect: 'error',
+        dispatcher,
+        signal: AbortSignal.timeout(15000),
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          ...body,
+          client_id: clientId,
+          client_secret: secret,
+        }),
       },
-      body: JSON.stringify({
-        ...body,
-        client_id: clientId,
-        client_secret: secret,
-      }),
-    })
+    )
     if (!response.ok) {
       await response.body?.cancel()
       throw new Error(
@@ -153,7 +158,8 @@ export function loadAtlassianProvider(
     refresh: (refresh_token) =>
       tokenRequest({ grant_type: 'refresh_token', refresh_token }),
     async resources(token) {
-      const response = await fetch(
+      const response = await outbound(
+        'board',
         'https://api.atlassian.com/oauth/token/accessible-resources',
         {
           method: 'GET',

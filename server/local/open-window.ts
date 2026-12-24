@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 /*
@@ -34,6 +34,13 @@ function windowsBrowsers(env: NodeJS.ProcessEnv): string[] {
   ]
 }
 
+/**
+ * The system's own opener on macOS, by its full path: a bare name would be
+ * looked up along the PATH. Linux has no one place for xdg-open, so there it
+ * is found by name.
+ */
+const MAC_OPEN = '/usr/bin/open'
+
 /** What to try, in order, to open `target` in an app window or the browser. */
 export function windowLaunches(
   target: string,
@@ -51,9 +58,9 @@ export function windowLaunches(
     for (const app of ['Google Chrome', 'Microsoft Edge'])
       if (exists(`/Applications/${app}.app`))
         return [
-          { file: 'open', args: ['-na', app, '--args', `--app=${target}`] },
+          { file: MAC_OPEN, args: ['-na', app, '--args', `--app=${target}`] },
         ]
-    return [{ file: 'open', args: [target] }]
+    return [{ file: MAC_OPEN, args: [target] }]
   }
   if (platform === 'win32') {
     const browser = windowsBrowsers(env).find((path) => exists(path))
@@ -61,7 +68,10 @@ export function windowLaunches(
       ...(browser ? [{ file: browser, args: [`--app=${target}`] }] : []),
       // The default browser, through the Windows shell's own program.
       {
-        file: join(env.SystemRoot ?? 'C:\\Windows', 'explorer.exe'),
+        file: win32.join(
+          env.SystemRoot?.trim() || 'C:\\Windows',
+          'explorer.exe',
+        ),
         args: [target],
       },
     ]

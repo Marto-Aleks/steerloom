@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdirSync, openSync } from 'node:fs'
+import { fchmodSync, mkdirSync, openSync, renameSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 /*
@@ -79,6 +79,26 @@ export function runSupervisor({
   }
 }
 
+/** Past this size the log starts a new file. */
+export const LOG_LIMIT_BYTES = 5 * 1024 * 1024
+
+/**
+ * Starts a new log file once the current one has passed its size. The one
+ * before is kept beside it as steerloom.log.1, and nothing older. It is done
+ * here, by renaming, before the log is opened: no other program and nothing
+ * scheduled tidies the log.
+ */
+export function rotateLog(logFile: string, limit = LOG_LIMIT_BYTES): boolean {
+  try {
+    if (statSync(logFile).size < limit) return false
+    renameSync(logFile, `${logFile}.1`)
+    return true
+  } catch {
+    // No log yet, or it cannot be renamed just now: lines are added to it.
+    return false
+  }
+}
+
 /**
  * Starts Steerloom in the background, hidden, and returns at once: what
  * `steerloom` does, and the earlier start files' --detach. No script host or
@@ -91,6 +111,7 @@ export function detach({
   args,
   cwd,
   logFile,
+  rotate = false,
   start = spawn,
 }: {
   execPath: string
@@ -99,10 +120,22 @@ export function detach({
   args: string[]
   cwd: string
   logFile: string
+  /**
+   * The log may start a new file. Only when no Steerloom is running: a
+   * running one keeps writing to the file it opened.
+   */
+  rotate?: boolean
   start?: typeof spawn
 }): void {
   mkdirSync(dirname(logFile), { recursive: true })
-  const log = openSync(logFile, 'a')
+  if (rotate) rotateLog(logFile)
+  // The log is for this computer user only.
+  const log = openSync(logFile, 'a', 0o600)
+  try {
+    fchmodSync(log, 0o600)
+  } catch {
+    // A file system without such rights: the folder's own apply.
+  }
   start(execPath, [script, ...args], {
     cwd,
     detached: true,

@@ -37,7 +37,9 @@ Details: [LOCAL-SETUP.md](LOCAL-SETUP.md).
 
 The version on your own computer is the one to use with a company board: the
 board data and your tokens stay on that machine. It is also where GitHub
-connects.
+connects. For whoever approves software at your company:
+[facts for a software request](docs/software-request.md), with every host it
+can contact and the policy file that limits it.
 
 ## What it shows
 
@@ -63,7 +65,9 @@ about people.
 
 - **Read-only.** No write operations and no write scopes on any provider.
 - **Calculated in the browser.** Board items, provider responses and chats are
-  not stored or logged, locally or on the hosted site.
+  never written to disk or to a log, locally or on the hosted site. On your
+  own computer the chat of the open dashboard is held in memory while
+  Steerloom runs, for at most eight hours, so a reload does not lose it.
 - **Tokens stay server-side.** Provider and AI credentials are encrypted
   (AES-256-GCM) and never returned to the browser. In the local version the
   "server" is your own computer.
@@ -129,7 +133,7 @@ Where things are:
 | Folder      | What is in it                                                       |
 | ----------- | ------------------------------------------------------------------- |
 | `src/`      | The browser app (React, TypeScript): briefing, metrics, setup pages |
-| `server/`   | Local and hosted servers: providers, AI, accounts, the installer    |
+| `server/`   | Local and hosted servers: providers, AI, accounts, the npm package  |
 | `supabase/` | Database migrations for the hosted version                          |
 | `docs/`     | User and operator guides                                            |
 
@@ -149,30 +153,34 @@ Found a security problem? Please report it privately:
 
 ## Troubleshooting
 
-| Problem                   | Check                                                          |
-| ------------------------- | -------------------------------------------------------------- |
-| Connection refused        | Run `npm run dev` and keep the terminal open.                  |
-| Jira connection fails     | Check the Jira link, the token and the project.                |
-| Jira unreachable          | Check VPN or network access to your Jira, and `HTTPS_PROXY`.   |
-| No boards                 | Confirm the project key and your Jira browse permission.       |
-| No completed observations | Measure stages before the last one, or choose a longer period. |
-| AI setup needed           | Add an AI key on the workspace page.                           |
-| AI certificate error      | Set `FLOWLENS_AI_CA_FILE` to your organisation's CA file.      |
-| Session expired           | Password sessions last eight hours: sign in again.             |
+| Problem                           | Check                                                                                                                                |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Connection refused                | Installed: `steerloom status`, then `steerloom`. From source: run `npm run dev` and keep it open.                                    |
+| "Run steerloom to open Steerloom" | The automatic session ended, or this is another browser: run `steerloom` again.                                                      |
+| Jira connection fails             | Check the Jira link, the token and the project.                                                                                      |
+| Jira unreachable                  | Check VPN or network access to your Jira, and `HTTPS_PROXY`.                                                                         |
+| Certificate error at work         | Use Node.js 22.19 or newer (24.5 in the 24 line), which reads the computer's own certificates.                                       |
+| No boards                         | Confirm the project key and your Jira browse permission.                                                                             |
+| No completed observations         | Measure stages before the last one, or choose a longer period.                                                                       |
+| AI setup needed                   | Add an AI key on the workspace page.                                                                                                 |
+| AI certificate error              | Set `FLOWLENS_AI_CA_FILE` to your organisation's CA file.                                                                            |
+| "Managed by your organisation"    | A policy file limits this copy: the workspace page lists each rule. See [the policy file](docs/software-request.md#the-policy-file). |
+| Session expired                   | Accounts with a password stay signed in for eight hours: sign in again.                                                              |
 
 More in [Providers, proxies and AI](docs/providers.md).
 
 ## Documentation
 
-| Document                                       | For          | Covers                                                      |
-| ---------------------------------------------- | ------------ | ----------------------------------------------------------- |
-| [Using Steerloom](docs/using-steerloom.md)     | Users        | Briefings, reviews, late work, AI, metric definitions       |
-| [Providers, proxies and AI](docs/providers.md) | Users, ops   | Jira, Trello, Azure DevOps, GitHub, proxies, AI endpoints   |
-| [Local setup](LOCAL-SETUP.md)                  | Users        | Installing and running the local version                    |
-| [Authentication](docs/authentication.md)       | Users, ops   | Local accounts, Google sign-in, sessions                    |
-| [Product pages](docs/product-site.md)          | Contributors | Landing and setup pages, the local package, visual identity |
-| [Hosted pilot](docs/hosted-pilot.md)           | Operators    | Supabase project, migrations, roles                         |
-| [Launch](docs/launch.md)                       | Operators    | Provider apps, the server, production addresses             |
+| Document                                       | For          | Covers                                                       |
+| ---------------------------------------------- | ------------ | ------------------------------------------------------------ |
+| [Using Steerloom](docs/using-steerloom.md)     | Users        | Briefings, reviews, late work, AI, metric definitions        |
+| [Providers, proxies and AI](docs/providers.md) | Users, ops   | Jira, Trello, Azure DevOps, GitHub, proxies, AI endpoints    |
+| [Local setup](LOCAL-SETUP.md)                  | Users        | Installing and running the local version                     |
+| [Software request](docs/software-request.md)   | IT, security | What it installs, runs, contacts and stores; the policy file |
+| [Authentication](docs/authentication.md)       | Users, ops   | Local accounts, Google sign-in, sessions                     |
+| [Product pages](docs/product-site.md)          | Contributors | Landing and setup pages, the local package, visual identity  |
+| [Hosted pilot](docs/hosted-pilot.md)           | Operators    | Supabase project, migrations, roles                          |
+| [Launch](docs/launch.md)                       | Operators    | Provider apps, the server, production addresses              |
 
 ## Licence
 
@@ -190,3 +198,10 @@ A few things in this repository are not covered by that licence:
   License 1.1. Their licence texts ship with every build: `FONTS-LICENSE.txt`
   in the npm package and the download, and
   [steerloom.app/fonts-license.txt](https://steerloom.app/fonts-license.txt).
+- **Bundled libraries.** The built app carries React, Recharts and the other
+  libraries it uses, each under its own licence (MIT or ISC). Their licence
+  texts ship with every build: `THIRD-PARTY-LICENSES.txt` in the npm package
+  and the download, and
+  [steerloom.app/third-party-licenses.txt](https://steerloom.app/third-party-licenses.txt).
+  The build stops if a bundled library has a licence that is not on the
+  reviewed list in `server/build/third-party-licenses.ts`.

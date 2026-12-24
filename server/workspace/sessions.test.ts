@@ -36,7 +36,12 @@ describe('remembered local sign-in', () => {
     expect(restored.get(token)).toEqual(entry)
     const disk = readFileSync(join(directory, 'sessions.json'), 'utf8')
     expect(disk).not.toContain(token)
-    expect(statSync(join(directory, 'sessions.json')).mode & 0o777).toBe(0o600)
+    // Windows has no such file modes; there the person's own profile folder
+    // keeps other users out.
+    if (process.platform !== 'win32')
+      expect(statSync(join(directory, 'sessions.json')).mode & 0o777).toBe(
+        0o600,
+      )
     vi.spyOn(Date, 'now').mockReturnValue(entry.expires)
     expect(restored.get(token)).toBeUndefined()
   })

@@ -237,6 +237,9 @@ it('asks the person before the first board read, then reads and answers', async 
 
   const second = await ask({ allowJiraForConversation: true })
   expect(second.message).toBe('DEMO-36 waits for a design decision.')
+  // A service that takes the tools is never called limited.
+  expect(first.limited).toBeUndefined()
+  expect(second.limited).toBeUndefined()
   expect(second.jira).toMatchObject({
     checkedKeys: ['DEMO-36'],
     mode: 'detail',
@@ -327,6 +330,7 @@ it('falls back to the planner when the gateway refuses tools', async () => {
         },
       },
       openAiText('Answer without tools.'),
+      openAiText('A second answer without tools.'),
     ],
   )
   const ask = await serve('openai', agent, board.reader)
@@ -336,6 +340,16 @@ it('falls back to the planner when the gateway refuses tools', async () => {
   })
   expect(answer.message).toBe('Answer without tools.')
   expect(bodies.slice(1).every((body) => body.tools === undefined)).toBe(true)
+  // The panel is told, with this answer and every later one.
+  expect(answer.limited).toBe(true)
+  bodies.length = 0
+  const later = await ask({
+    allowJiraForConversation: true,
+    messages: [{ role: 'user', content: 'What should the team discuss?' }],
+  })
+  expect(later.message).toBe('A second answer without tools.')
+  expect(later.limited).toBe(true)
+  expect(bodies.every((body) => body.tools === undefined)).toBe(true)
 })
 
 it('speaks Anthropic tool use: tool_result travels in the next user turn', async () => {

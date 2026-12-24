@@ -23,6 +23,8 @@ import {
 } from '../../components/ui'
 import { getBoards, workspaceRequest } from '../../lib/workspace/api'
 import { AiKeySettings } from './AiKeySettings'
+import { PolicyNote } from './PolicyNote'
+import { useLocalPolicy } from '../../lib/workspace/local-policy'
 import { GithubLocalCard } from './GithubLocalNote'
 import { GithubSettings } from './GithubSettings'
 import { FigmaSettings } from './FigmaSettings'
@@ -513,6 +515,8 @@ export function WorkspaceHome({
       true,
     )
   const hasDashboards = session.dashboards.length > 0
+  // What the organisation's policy file allows here, if one is in force.
+  const policy = useLocalPolicy()
   // First run: no board connected yet. Show one clear path instead of the
   // full workspace toolbox.
   const firstRun = !hasDashboards && session.connections.length === 0
@@ -1464,6 +1468,8 @@ export function WorkspaceHome({
           )}
         </GlassPanel>
       )}
+      {/* Before a first board too: the rules say which boards may be added. */}
+      {!hasDashboards && <PolicyNote policy={policy} />}
       {hasDashboards && (
         <section
           className="home-settings"
@@ -1472,11 +1478,16 @@ export function WorkspaceHome({
           <h2 id="workspace-settings-title" className="home-quiet__title">
             Workspace settings
           </h2>
-          <AiKeySettings
-            session={session}
-            onSession={onSession}
-            disabled={working}
-          />
+          <PolicyNote policy={policy} />
+          {/* Switched off by the organisation: only a key saved earlier is
+              shown, so it can be removed. */}
+          {(!policy?.aiOff || session.ai) && (
+            <AiKeySettings
+              session={session}
+              onSession={onSession}
+              disabled={working}
+            />
+          )}
           {/* Local app only for now: company GitHub is usually internal. The
               hosted site says so and points to the local version. */}
           {session.workspaceId ? (

@@ -107,7 +107,10 @@ export interface AiReportContext {
    * written into the prompt: only what the assistant asks for is read.
    */
   codeLookup?: AiItemPullRequests[]
-  /** Scrum boards: the Sprint tab's facts. Keys and numbers only, no titles. */
+  /**
+   * Scrum boards: the Sprint tab's facts. Keys, numbers, and the sprint's
+   * name and goal; no item titles.
+   */
   sprint?: AiSprintContext
 }
 

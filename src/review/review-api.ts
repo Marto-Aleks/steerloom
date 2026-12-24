@@ -124,7 +124,7 @@ const REVIEW_GITHUB = {
   ],
 }
 
-const SAMPLE_ANSWER = `Four items need you before stand-up.
+const SAMPLE_ANSWER = `Four items need you today.
 
 - DEMO-36 has been in progress for 20 days, 2.9× the usual 7. Ask what is blocking it.
 - DEMO-35 and DEMO-34 are past the usual limit too, both in In progress.
@@ -312,6 +312,11 @@ export function installReviewApi(scenario: ReviewScenario) {
         source: session.ai ? 'anthropic' : null,
         missing: session.ai ? [] : ['API key'],
         invalid: [],
+        // &ai=limited: an AI service that takes no tools.
+        ...(session.ai &&
+        new URLSearchParams(window.location.search).get('ai') === 'limited'
+          ? { limited: true }
+          : {}),
       })
     if (path === '/api/ai/chat') {
       const messages = Array.isArray(body.messages)

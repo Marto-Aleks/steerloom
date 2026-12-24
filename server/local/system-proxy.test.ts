@@ -1,10 +1,13 @@
 // @vitest-environment node
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import {
   parseScutilBypass,
   parseScutilProxy,
   parseWindowsBypass,
   parseWindowsProxy,
+  systemProxyLookupEnabled,
+  systemProxySettings,
+  regProgram,
 } from './system-proxy'
 
 it('reads the macOS HTTPS proxy, then HTTP, and ignores disabled ones', () => {
@@ -59,4 +62,55 @@ it('reads the addresses the computer reaches without its proxy', () => {
       '    ProxyOverride    REG_SZ    *.example.invalid;10.*;<local>\n',
     ),
   ).toBe('*.example.invalid,10.*')
+})
+
+it('reads the settings with one fixed program, never through a shell', () => {
+  const run = vi.fn(() => '')
+  systemProxySettings('darwin', { run })
+  expect(run).toHaveBeenCalledWith('/usr/sbin/scutil', ['--proxy'], {
+    encoding: 'utf8',
+    timeout: 3000,
+  })
+  run.mockClear()
+  systemProxySettings('win32', { run })
+  expect(run).toHaveBeenCalledTimes(1)
+  const [file, args, options] = run.mock.calls[0] as unknown as [
+    string,
+    string[],
+    Record<string, unknown>,
+  ]
+  // By its full path in the system folder: a file named reg.exe in the
+  // folder Steerloom runs in is never the one that starts.
+  expect(file).toBe(regProgram())
+  expect(regProgram({ SystemRoot: 'D:\\Windows' })).toBe(
+    'D:\\Windows\\System32\\reg.exe',
+  )
+  expect(regProgram({})).toBe('C:\\Windows\\System32\\reg.exe')
+  expect(args[0]).toBe('query')
+  expect(options).not.toHaveProperty('shell')
+  // Elsewhere there is nothing to read, and nothing is started.
+  run.mockClear()
+  expect(systemProxySettings('linux', { run })).toEqual({
+    proxy: '',
+    bypass: '',
+  })
+  expect(run).not.toHaveBeenCalled()
+})
+
+it('starts no program when the lookup is switched off', () => {
+  for (const off of ['off', 'OFF', ' off ', '0', 'false', 'no'])
+    expect(systemProxyLookupEnabled(off)).toBe(false)
+  for (const on of [undefined, '', 'on', 'yes', '1'])
+    expect(systemProxyLookupEnabled(on)).toBe(true)
+  const run = vi.fn(() => {
+    throw new Error('A program was started with the lookup off.')
+  })
+  for (const platform of ['darwin', 'win32', 'linux'] as const)
+    expect(
+      systemProxySettings(platform, {
+        enabled: systemProxyLookupEnabled('off'),
+        run,
+      }),
+    ).toEqual({ proxy: '', bypass: '' })
+  expect(run).not.toHaveBeenCalled()
 })

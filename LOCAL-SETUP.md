@@ -18,7 +18,7 @@ steerloom
 ```
 
 The first line installs it; the second starts it and opens it in your
-browser, signed in. npm installs one ready-built package: it has no
+browser, ready to use. npm installs one ready-built package: it has no
 dependencies and runs no install scripts, and nothing is downloaded and run
 as a script.
 
@@ -89,6 +89,10 @@ every hour, sending nothing; to turn that off, add
   `%USERPROFILE%\.steerloom`): `.flowlens/` with your accounts, dashboards and
   encrypted connections, `.env.local` with your settings, and `steerloom.log`.
   Set `STEERLOOM_HOME` to use another folder.
+- **The log:** `steerloom.log` says what Steerloom did and when, in times and
+  counts: each start, each board read, each AI answer, and the kind of any
+  error. It never holds item keys, titles, names or the text of a question or
+  an answer. Past 5 MB it is kept as `steerloom.log.1` and a new one begins.
 - **Settings:** copy `.env.example` from the package to `~/.steerloom/.env.local`
   and fill in what you need. Port 5173 is used by default; set
   `STEERLOOM_PORT` to change it (Google and Atlassian sign-in expect 5173).
@@ -120,10 +124,12 @@ your company for it. If the gateway turns Steerloom away, Steerloom says so and
 opens the **API gateway key** field for you.
 
 Steerloom uses your computer's own proxy settings (macOS network settings or
-Windows Internet Settings) when `HTTPS_PROXY` is not set, so it reaches sites
-outside your company network the same way your browser does. Company Jira only
-needs the VPN or office network. Automatic proxy files (PAC) are not followed:
-if your company uses only a PAC file, set `HTTPS_PROXY` in `.env.local`. npm
+Windows Internet Settings) when neither `HTTPS_PROXY` nor `HTTP_PROXY` is set,
+so it reaches sites outside your company network the same way your browser
+does. It reads them once at each start; `STEERLOOM_SYSTEM_PROXY=off` in
+`.env.local` stops that. Company Jira only needs the VPN or office network.
+Automatic proxy files (PAC) are not followed: if your company uses only a PAC
+file, set `HTTPS_PROXY` in `.env.local`. npm
 does not follow those settings: when `npm install -g steerloom` stops with
 “ENOTFOUND” or another network error, [install from a file](#install-from-a-file)
 instead, or ask IT for the company's npm registry or proxy.
@@ -153,47 +159,36 @@ another site with a token.
 - **Copy for Teams:** puts a short brief on your clipboard and sends nothing.
   It goes only where you paste it.
 - **Steerloom AI, only if you set it up:** each question goes to the AI service
-  you configured, with a summary of the report (numbers and item keys; with
-  GitHub connected, also pull request references, sizes and timings). If you
-  allow it to read the board, the summaries, descriptions and comments of the
-  items it reads go there too. That permission is remembered in this browser
-  for every board; the chat panel says when it is on and lets you turn it off.
-  Leave AI unconfigured, or use your organization's approved AI endpoint, if
-  your work content must not reach another service.
+  you configured, with a reduced copy of the report: figures, the project
+  key, item keys, and the names of the board, its stages, its item types and
+  its sprint, with the sprint goal and your team notes (with GitHub
+  connected, also pull request references, sizes and timings). If you allow
+  it to read the board, the titles, descriptions, comments, assignees and
+  comment authors of the items it reads go there too. That permission is
+  remembered in this browser for every board; the chat panel says when it is
+  on and lets you turn it off. Leave AI unconfigured, or use your
+  organization's approved AI endpoint, if your work content must not reach
+  another service.
+
+Every host Steerloom can contact, and what turns each one off, is listed in
+[facts for a software request](https://github.com/Marto-Aleks/steerloom/blob/main/docs/software-request.md#what-it-can-contact).
 
 ## For IT: approving one release
 
+[Facts for a software request](https://github.com/Marto-Aleks/steerloom/blob/main/docs/software-request.md)
+is the page for whoever approves software on company computers. It is also in
+the package, as `SOFTWARE-REQUEST.md`. It covers:
+
+- what the package installs and what runs, with the few programs it starts;
+- every host it can contact and what turns each one off;
+- what is stored where, and what the log holds;
+- the policy file, with which an administrator limits the AI service, the
+  boards and the code hosts to named hosts, or switches features off;
+- how to check one exact release (SHA-256, GitHub's build attestation, npm's
+  provenance record), and how to update and remove it.
+
 To roll Steerloom out on managed computers, approve and distribute one exact
-release rather than the latest:
-
-1. Pick a release on <https://github.com/Marto-Aleks/steerloom/releases> and
-   download its `steerloom.tgz`. It is the npm package: the built app and a
-   `package.json`, with no dependencies and no install scripts.
-2. Check its SHA-256 against the table on the release page.
-3. Check that GitHub's build made it, from this repository's release
-   workflow, with the [GitHub CLI](https://cli.github.com/):
-
-   ```sh
-   gh attestation verify steerloom.tgz --repo Marto-Aleks/steerloom
-   ```
-
-   The copy on the npm registry carries npm's own provenance record
-   (`npm audit signatures`).
-
-4. Distribute that file yourselves, or mirror it in your own registry. It
-   installs with `npm install -g ./steerloom.tgz` and the Node.js you provide.
-
-What it does on the computer:
-
-- **Files:** the package in npm's global folder, and `~/.steerloom` for data.
-  No icon, no service, nothing that starts by itself at sign-in.
-- **Processes:** `node` (a small supervisor) and `node` (the server), started
-  by the person with `steerloom`. It starts no command shell or script host.
-  It listens on `127.0.0.1` only. At start it reads the computer's proxy
-  settings (`scutil --proxy` on macOS, `reg query` on Windows) and asks the
-  browser to open.
-- **Network:** the board systems the person connects, GitHub for the update
-  check (a plain request for `latest.json`), and the AI endpoint if one is
-  configured.
-- **Updates:** never by itself. The person runs the npm update command, or
-  you distribute the next approved file.
+release rather than the latest: download `steerloom.tgz` from
+<https://github.com/Marto-Aleks/steerloom/releases>, check it as that page
+says, and install it with `npm install -g ./steerloom.tgz` and the Node.js you
+provide.

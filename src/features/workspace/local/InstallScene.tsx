@@ -140,7 +140,7 @@ export function InstallScene({
 }
 
 /**
- * The end of the walkthrough: Steerloom opens signed in, the pointer picks
+ * The end of the walkthrough: Steerloom opens ready to use, the pointer picks
  * the sample report, and its briefing comes up: the headline number counts
  * up, the weeks rise, and the one thing worth a look shows in orange.
  */

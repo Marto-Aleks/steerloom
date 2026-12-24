@@ -29,4 +29,15 @@ it('hides programming, parse and network errors behind the fallback', () => {
   ])
     expect(publicMessage(caught, 'Failed.')).toBe('Failed.')
   expect(log).toHaveBeenCalledTimes(4)
+  // The log gets the kind and the place in the code, never the text.
+  const lines = log.mock.calls.map((call) => String(call[0]))
+  for (const call of log.mock.calls) expect(call).toHaveLength(1)
+  expect(lines[0]).toMatch(/^\[hidden error\] TypeError at [\w.-]+:\d+:\d+/)
+  expect(lines[2]).toMatch(/^\[hidden error\] Error ECONNREFUSED/)
+  for (const line of lines) {
+    expect(line).not.toContain('10.0.0.4')
+    expect(line).not.toContain('reading')
+    expect(line).not.toContain('Unexpected token')
+    expect(line).not.toContain('\n')
+  }
 })

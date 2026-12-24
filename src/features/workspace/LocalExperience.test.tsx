@@ -75,7 +75,9 @@ it('plays the demonstration by itself, starts over at the end and can be paused'
   })
   expect(screen.getByText('Step 4 of 4 · Start Steerloom')).toBeInTheDocument()
   expect(
-    screen.getByRole('img', { name: /the browser opens Steerloom, signed in/ }),
+    screen.getByRole('img', {
+      name: /the browser opens Steerloom, ready to use/,
+    }),
   ).toBeInTheDocument()
   // Past the end it starts over, without running anything.
   act(() => {
@@ -104,7 +106,7 @@ it('plays the chosen step and rests on what the command window should show', () 
     name: /npm install -g steerloom answers added 1 package/,
   })
   expect(window).toHaveTextContent('node --version')
-  expect(window).toHaveTextContent('v22.12.0')
+  expect(window).toHaveTextContent('v22.19.0')
   expect(window).toHaveTextContent('added 1 package in 2s')
   expect(window).not.toHaveTextContent('Steerloom is starting')
   expect(screen.getByText(/“added 1 package”, after/)).toBeInTheDocument()
@@ -160,8 +162,8 @@ it('shows still scenes and never plays for people who asked for less motion', ()
     screen.getByRole('button', { name: 'Copy the check command' }),
   )
   expect(
-    screen.getByRole('img', { name: /node --version answers v22.12.0/ }),
-  ).toHaveTextContent('v22.12.0')
+    screen.getByRole('img', { name: /node --version answers v22.19.0/ }),
+  ).toHaveTextContent('v22.19.0')
 })
 
 it('copies the commands, the same on every system, with one guide for Mac and Windows', async () => {

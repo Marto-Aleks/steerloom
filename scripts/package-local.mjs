@@ -105,6 +105,11 @@ try {
   }
   for (const file of ['LICENSE', 'LOCAL-SETUP.md', '.env.example'])
     await cp(join(root, file), join(packageRoot, file))
+  // What an approver needs to know about the package, inside the package.
+  await cp(
+    join(root, 'docs', 'software-request.md'),
+    join(packageRoot, 'SOFTWARE-REQUEST.md'),
+  )
   // The bundled fonts' licence texts, written by the web build. Both the
   // download and the npm package carry them at their root.
   await cp(
@@ -115,6 +120,27 @@ try {
       'Missing dist/fonts-license.txt: the fonts must ship with their licence texts. Run "npm run build" first.',
     )
   })
+  // The bundled libraries' licence texts, written by the two builds: the
+  // app's part and the server's, as one file at the package's root. The local
+  // app serves the same text, so it covers everything in the package.
+  const notices = []
+  for (const file of [
+    join(app, 'third-party-licenses.txt'),
+    join(root, 'dist-local', 'third-party-licenses.txt'),
+  ])
+    notices.push(
+      await readFile(file, 'utf8').catch(() => {
+        throw new Error(
+          `Missing ${file}: the bundled libraries must ship with their licence texts. Run "npm run build" and "npm run build:local" first.`,
+        )
+      }),
+    )
+  const thirdParty = notices.join(`\n${'#'.repeat(72)}\n\n`)
+  await writeFile(join(packageRoot, 'THIRD-PARTY-LICENSES.txt'), thirdParty)
+  await writeFile(
+    join(packageRoot, 'dist', 'third-party-licenses.txt'),
+    thirdParty,
+  )
   const version = new Date().toISOString().slice(0, 16).replace('T', ' ')
   await writeFile(join(packageRoot, 'VERSION'), `${version} UTC\n`)
   await assertPublishable(packageRoot, forbidden)

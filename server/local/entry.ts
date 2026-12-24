@@ -11,9 +11,16 @@
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import tls from 'node:tls'
 import { fileURLToPath } from 'node:url'
 import { RELEASE } from '../http/release'
-import { HELP, oldNodeWarning, parseCommand, SUPERVISE } from './cli'
+import {
+  HELP,
+  oldNodeWarning,
+  parseCommand,
+  readsSystemCertificates,
+  SUPERVISE,
+} from './cli'
 import {
   appLayout,
   carryOver,
@@ -65,7 +72,10 @@ async function main() {
   const command = parseCommand(process.argv.slice(2))
   switch (command.run) {
     case 'start': {
-      const warning = oldNodeWarning(process.version)
+      const warning = oldNodeWarning(
+        process.version,
+        readsSystemCertificates(tls),
+      )
       if (warning) say(warning)
       if (!(await moveFromEarlierInstall())) {
         process.exitCode = 1
@@ -79,6 +89,8 @@ async function main() {
         args: [SUPERVISE, ...(command.open ? ['--open'] : [])],
         cwd: layout.home,
         logFile: layout.logFile,
+        // A Steerloom that is running keeps its log file.
+        rotate: !running,
       })
       say(
         running
@@ -134,7 +146,12 @@ async function main() {
       })
       for (const path of removed) say(`Removed ${path}`)
       if (command.data) {
-        for (const name of ['.flowlens', '.env.local', 'steerloom.log'])
+        for (const name of [
+          '.flowlens',
+          '.env.local',
+          'steerloom.log',
+          'steerloom.log.1',
+        ])
           rmSync(join(layout.home, name), { recursive: true, force: true })
         // The folder itself goes only when it was Steerloom's own and is empty.
         if (layout.packaged && !readdirSync(layout.home).length) {

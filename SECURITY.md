@@ -11,7 +11,7 @@ vulnerability**. Only the maintainer can read it.
 
 Include:
 
-- what you found and where (the hosted site, the local app, or the installer)
+- what you found and where (the hosted site, the local app, or the npm package)
 - the steps to reproduce it, or a short proof of concept
 - what an attacker could read or do with it
 

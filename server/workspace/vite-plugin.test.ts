@@ -129,7 +129,6 @@ describe('workspace HTTP boundary', () => {
   })
   it('requires login for connector, agent, and workspace APIs', async () => {
     for (const path of [
-      '/api/jira/connection',
       '/api/ai/config',
       '/api/workspace/connections/unknown/boards',
     ]) {

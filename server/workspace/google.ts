@@ -1,4 +1,5 @@
-import { ProxyAgent, fetch as proxyFetch } from 'undici'
+import { ProxyAgent } from 'undici'
+import { outbound } from '../http/outbound'
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { localEnvironment } from '../http/local-env'
@@ -80,21 +81,29 @@ export function loadGoogleProvider(
   oidc.enableNonRepudiationChecks(configuration)
   configuration.timeout = 15
   if (transport) configuration[oidc.customFetch] = transport
-  else if (env.STEERLOOM_GOOGLE_PROXY?.trim()) {
-    try {
-      const proxy = new URL(env.STEERLOOM_GOOGLE_PROXY.trim())
-      if (!['http:', 'https:'].includes(proxy.protocol)) return null
-      const dispatcher = new ProxyAgent(proxy.href)
-      configuration[oidc.customFetch] = async (input, init) => {
-        const response = await proxyFetch(input, { ...init, dispatcher })
-        return new Response(await response.arrayBuffer(), {
-          status: response.status,
-          statusText: response.statusText,
-          headers: Object.fromEntries(response.headers),
-        })
+  else {
+    let dispatcher: ProxyAgent | undefined
+    if (env.STEERLOOM_GOOGLE_PROXY?.trim()) {
+      try {
+        const proxy = new URL(env.STEERLOOM_GOOGLE_PROXY.trim())
+        if (!['http:', 'https:'].includes(proxy.protocol)) return null
+        dispatcher = new ProxyAgent(proxy.href)
+      } catch {
+        return null
       }
-    } catch {
-      return null
+    }
+    // Through the one way out (http/outbound.ts), with or without a proxy.
+    configuration[oidc.customFetch] = async (input, init) => {
+      const response = await outbound('account', input, {
+        ...init,
+        ...(dispatcher ? { dispatcher } : {}),
+      })
+      const body = await response.arrayBuffer()
+      return new Response(body.byteLength ? body : null, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: Object.fromEntries(response.headers),
+      })
     }
   }
   return {

@@ -158,7 +158,7 @@ const STEPS: GuideStep[] = [
     title: 'Start Steerloom',
     command: { text: START_COMMAND, name: 'start' },
     expect:
-      'Your browser opens Steerloom, signed in. Connect a board or open the sample report.',
+      'Your browser opens Steerloom, ready to use. Connect a board or open the sample report.',
     otherwise: [
       <>
         No browser window: run <code>{START_COMMAND}</code> again.

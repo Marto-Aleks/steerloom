@@ -47,7 +47,7 @@ export interface TerminalBlock {
 
 /** The three commands, in order, with what each one answers. */
 export const TERMINAL: TerminalBlock[] = [
-  { command: NODE_CHECK_COMMAND, output: ['v22.12.0'], wait: 4 },
+  { command: NODE_CHECK_COMMAND, output: ['v22.19.0'], wait: 4 },
   {
     command: INSTALL_COMMAND,
     output: ['', 'added 1 package in 2s'],
@@ -129,7 +129,7 @@ export function terminalFrame(
 }
 
 /*
- * The browser at the end: Steerloom opens signed in, the sample report is
+ * The browser at the end: Steerloom opens ready to use, the sample report is
  * chosen, and the briefing comes up with its headline number.
  */
 const POINT_AT = 14
@@ -164,5 +164,5 @@ export function sceneLabel(scene: number, platform: GuidePlatform): string {
     return `Demonstration: in ${shell}, the command ${block.command} answers ${block.output
       .filter(Boolean)
       .join('. ')}`
-  return 'Demonstration: the browser opens Steerloom, signed in, and the sample report shows its briefing.'
+  return 'Demonstration: the browser opens Steerloom, ready to use, and the sample report shows its briefing.'
 }

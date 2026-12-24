@@ -182,6 +182,11 @@ span.ai-chat__ticket.item-key {
   outline-offset: 2px;
 }
 
+/* Limited mode reads as the last line of the header and stays in view. */
+.ai-chat__limited {
+  padding: 0 var(--ai-chat-pad) var(--space-4);
+}
+
 .ai-chat__jira-result {
   font-size: var(--text-caption);
 }

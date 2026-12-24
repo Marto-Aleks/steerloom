@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { win32 } from 'node:path'
 
 /*
  * The proxy the computer's own network settings use. Browsers follow these
@@ -65,13 +66,50 @@ export function parseWindowsBypass(output: string): string {
     .join(',')
 }
 
-export function systemProxySettings(platform = process.platform): {
+/**
+ * STEERLOOM_SYSTEM_PROXY=off in .env.local turns the lookup off: Steerloom
+ * then starts no program to read the computer's proxy settings, and uses a
+ * proxy only when HTTPS_PROXY names one. On by default.
+ */
+export function systemProxyLookupEnabled(value: string | undefined): boolean {
+  return !/^\s*(?:off|0|false|no)\s*$/i.test(value ?? '')
+}
+
+/**
+ * The two programs by their full paths in the system's own folders. A bare
+ * name would be looked up in the folder Steerloom runs in first (Windows) or
+ * along the PATH, where a file of the same name could be started in its
+ * place.
+ */
+export const SCUTIL = '/usr/sbin/scutil'
+export const regProgram = (env: NodeJS.ProcessEnv = process.env): string =>
+  win32.join(env.SystemRoot?.trim() || 'C:\\Windows', 'System32', 'reg.exe')
+
+/** Runs one fixed program with fixed arguments, never through a shell. */
+type RunProgram = (
+  file: string,
+  args: string[],
+  options: { encoding: 'utf8'; timeout: number },
+) => string
+
+export function systemProxySettings(
+  platform = process.platform,
+  {
+    enabled = true,
+    run = execFileSync,
+  }: {
+    /** False: reads nothing and starts no program. */
+    enabled?: boolean
+    run?: RunProgram
+  } = {},
+): {
   proxy: string
   bypass: string
 } {
+  if (!enabled) return { proxy: '', bypass: '' }
   try {
     if (platform === 'darwin') {
-      const output = execFileSync('scutil', ['--proxy'], {
+      const output = run(SCUTIL, ['--proxy'], {
         encoding: 'utf8',
         timeout: 3000,
       })
@@ -81,8 +119,8 @@ export function systemProxySettings(platform = process.platform): {
       }
     }
     if (platform === 'win32') {
-      const output = execFileSync(
-        'reg',
+      const output = run(
+        regProgram(),
         [
           'query',
           'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings',

@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 import { aiApiPlugin } from './server/ai/vite-plugin'
 import { FONT_LICENSE_FILE, fontLicenses } from './server/build/font-licenses'
-import { jiraApiPlugin } from './server/jira/vite-plugin'
+import { thirdPartyLicensesPlugin } from './server/build/third-party-licenses'
 import { createWorkspaceServices } from './server/workspace/vite-plugin'
 
 import { fetch, ProxyAgent } from 'undici'
@@ -87,13 +87,20 @@ export default defineConfig({
         })
       },
     },
+    // The bundled libraries' licence texts, from what the build put in.
+    thirdPartyLicensesPlugin({
+      where: 'the Steerloom app',
+      root: process.cwd(),
+      // Its base stylesheet is part of the built styles.
+      also: ['tailwindcss'],
+    }),
     hosted.plugin,
     workspace.plugin,
-    jiraApiPlugin(workspace.jiraConnections),
     aiApiPlugin(
       workspace.jiraConnections,
       workspace.boardReader,
       workspace.aiConfig,
+      workspace.keptChat,
     ),
     react(),
     tailwindcss(),

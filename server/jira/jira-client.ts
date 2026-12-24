@@ -1,4 +1,5 @@
-import { fetch, ProxyAgent, type Dispatcher } from 'undici'
+import { ProxyAgent, type Dispatcher } from 'undici'
+import { outbound, refusedMessage } from '../http/outbound'
 import { fetchWithRetry } from '../http/fetch-retry'
 import { bypassesProxy } from '../http/no-proxy'
 import type {
@@ -1176,7 +1177,7 @@ export class JiraClient {
     // one (VPNs drop some) is tried again. The overall limit covers them all.
     const timeout = AbortSignal.timeout(JIRA_REQUEST_MS)
     const combinedSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
-    let response: Awaited<ReturnType<typeof fetch>>
+    let response: Awaited<ReturnType<typeof outbound>>
     const headers = this.config.accessToken
       ? {
           ...this.headers,
@@ -1188,7 +1189,7 @@ export class JiraClient {
       // Jira throttles or briefly fails.
       response = await fetchWithRetry(
         (attemptSignal) =>
-          fetch(`${this.root}${path}`, {
+          outbound('board', `${this.root}${path}`, {
             method: body === undefined ? 'GET' : 'POST',
             redirect: 'manual',
             headers:
@@ -1208,6 +1209,9 @@ export class JiraClient {
     } catch (caught) {
       // The caller gave up: that is not a Jira failure.
       if (signal?.aborted) throw caught
+      // Refused by the organisation's rules: nothing was sent.
+      const refused = refusedMessage(caught)
+      if (refused) throw new JiraUpstreamError(403, refused)
       const error =
         caught && typeof caught === 'object'
           ? (caught as { name?: string; cause?: { code?: string } })

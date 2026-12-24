@@ -2591,14 +2591,16 @@ button.ai-marks__mark:focus-visible {
   gap: var(--space-3);
 }
 
-.update-sheet__notes {
+.update-sheet__notes,
+.policy-note__rules {
   margin: 0;
   padding-left: var(--space-5);
   color: var(--text-secondary);
   list-style: disc;
 }
 
-.update-sheet__notes li + li {
+.update-sheet__notes li + li,
+.policy-note__rules li + li {
   margin-top: var(--space-1);
 }
 

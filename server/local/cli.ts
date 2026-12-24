@@ -50,15 +50,43 @@ export function parseCommand(argv: string[]): Command {
 export const NODE_MAJOR = 22
 
 /**
+ * The first Node.js versions that can add the computer's trusted
+ * certificates to their own (system-certificates.ts), for the warning's
+ * words. Whether this Node.js can is asked of Node.js itself, below.
+ */
+export const NODE_WITH_CERTIFICATES = '22.19 (or 24.5 in the 24 line)'
+
+/** Whether a Node.js has what reading the computer's certificates needs. */
+export function readsSystemCertificates(tls: {
+  getCACertificates?: unknown
+  setDefaultCACertificates?: unknown
+}): boolean {
+  return (
+    typeof tls.getCACertificates === 'function' &&
+    typeof tls.setDefaultCACertificates === 'function'
+  )
+}
+
+/**
  * A word for whoever starts Steerloom on an older Node.js. It warns and
  * does not refuse: Steerloom may still run, and refusing would stop a copy
  * that works. What fails first is HTTPS through a company network, which
- * needs the computer's certificates and an up-to-date Node.js to read them.
+ * needs the computer's certificates and a Node.js that can read them. A
+ * Node.js 22 from before that gets the second warning: it starts, and then
+ * meets certificate errors with nothing to say why.
  */
-export function oldNodeWarning(version: string): string | undefined {
+export function oldNodeWarning(
+  version: string,
+  systemCertificates = true,
+): string | undefined {
   const major = Number(/^v?(\d+)\./.exec(version)?.[1])
-  if (!Number.isFinite(major) || major >= NODE_MAJOR) return undefined
-  return `This computer has Node.js ${version.replace(/^v/, '')}. Steerloom needs ${NODE_MAJOR} or newer: with an older one, connections through a company network can fail. Get Node.js ${NODE_MAJOR} from your company’s software catalogue or nodejs.org.`
+  if (!Number.isFinite(major)) return undefined
+  const has = version.replace(/^v/, '')
+  if (major < NODE_MAJOR)
+    return `This computer has Node.js ${has}. Steerloom needs ${NODE_MAJOR} or newer: with an older one, connections through a company network can fail. Get Node.js ${NODE_MAJOR} from your company’s software catalogue or nodejs.org.`
+  if (!systemCertificates)
+    return `This computer has Node.js ${has}, which cannot read the computer’s own certificates. On a company network that inspects HTTPS, connections to your boards and your AI service can then fail with a certificate error. Node.js ${NODE_WITH_CERTIFICATES} or newer reads them: get it from your company’s software catalogue or nodejs.org.`
+  return undefined
 }
 
 export const HELP = `Steerloom on this computer.

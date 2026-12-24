@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
 import { connectMiddleware } from '../http/middleware'
+import { ownRequest } from '../http/own-request'
 import type { AiAgentPlan } from '../../src/lib/ai/agent'
 import type { AiReportContext } from '../../src/lib/ai/report-context'
 import {
@@ -37,8 +38,11 @@ import {
 } from './agent-loop'
 import { AiClient, AiUpstreamError, type AiUsage } from './client'
 import { loadAiServerConfig, type AiServerConfig } from './config'
+import type { KeptChats } from './kept-chat'
 import { parseAiChatRequest } from './request'
+import { keptMessages } from '../../src/lib/ai/kept-chat'
 import { publicMessage } from '../http/public-error'
+import { readRequestBody, RequestTooLargeError } from '../http/request-body'
 import { getAiSkill } from './skills/registry'
 import {
   itemKeysIn,
@@ -52,8 +56,6 @@ import {
   type ProgressReporter,
 } from '../http/progress'
 
-const localHostPattern = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i
-
 /** The assistant's read-only view of the board a report came from. */
 export type BoardResolver = (
   request: IncomingMessage,
@@ -64,12 +66,14 @@ export function aiApiPlugin(
   resolveConnections: (request: IncomingMessage) => JiraServerConnection[],
   resolveBoard?: BoardResolver,
   resolveConfig?: AiConfigResolver,
+  keep?: ChatKeeping,
 ): Plugin {
   const handle = createAiHandler(
     resolveConnections,
     resolveBoard,
     undefined,
     resolveConfig,
+    keep,
   )
   return {
     name: 'flowlens-on-prem-ai-api',
@@ -87,11 +91,29 @@ export type AiConfigResolver = (
   request: IncomingMessage,
 ) => AiServerConfig | null | Promise<AiServerConfig | null>
 
+/**
+ * Steerloom on a person's own computer keeps the open briefing's chat while
+ * it runs, in memory only (kept-chat.ts). The hosted site passes none of
+ * this, and keeps no chat.
+ */
+export interface ChatKeeping {
+  chats: KeptChats
+  /** The session a request belongs to; nothing is kept without one. */
+  session: (request: IncomingMessage) => string | undefined
+}
+
+/** A dashboard's id as the app names it: a saved one, or a sample board. */
+const dashboardId = (value: unknown) =>
+  typeof value === 'string' && /^[\w:.-]{1,150}$/.test(value)
+    ? value
+    : undefined
+
 export function createAiHandler(
   resolveConnections: (request: IncomingMessage) => JiraServerConnection[],
   resolveBoard?: BoardResolver,
-  authorizeRequest: (request: IncomingMessage) => boolean = isLocalRequest,
+  authorizeRequest: (request: IncomingMessage) => boolean = ownRequest,
   resolveConfig?: AiConfigResolver,
+  keep?: ChatKeeping,
 ) {
   const environment = resolveConfig ? null : loadAiServerConfig()
   const configFor = async (request: IncomingMessage) =>
@@ -140,7 +162,55 @@ export function createAiHandler(
         source: config?.source ?? null,
         missing: config?.source === 'environment' ? config.missing : [],
         invalid: config?.source === 'environment' ? config.invalid : [],
+        // This AI service refused Steerloom's tools earlier: the panel says
+        // what that leaves out.
+        ...(config && configured && toollessEndpoints.has(endpointKey(config))
+          ? { limited: true }
+          : {}),
+        ...(keep?.session(request) ? { keepsChat: true } : {}),
       })
+      return
+    }
+
+    // The open briefing's chat, kept in memory while Steerloom runs.
+    const chatSession = keep?.session(request)
+    if (url.pathname === '/api/ai/conversation' && keep && chatSession) {
+      if (request.method === 'GET') {
+        const dashboard = dashboardId(url.searchParams.get('dashboard'))
+        if (!dashboard) {
+          sendJson(response, 400, { error: 'Choose a dashboard.' })
+          return
+        }
+        sendJson(response, 200, {
+          messages: keep.chats.get(chatSession, dashboard),
+        })
+        return
+      }
+      if (request.method !== 'PUT') {
+        methodNotAllowed(response, 'GET, PUT')
+        return
+      }
+      let kept: unknown
+      try {
+        kept = await readJsonBody(request)
+      } catch (caught) {
+        sendJson(response, caught instanceof RequestTooLargeError ? 413 : 400, {
+          error: 'This chat could not be kept.',
+        })
+        return
+      }
+      const given =
+        typeof kept === 'object' && kept !== null
+          ? (kept as { dashboard?: unknown; messages?: unknown })
+          : {}
+      const dashboard = dashboardId(given.dashboard)
+      if (!dashboard) {
+        sendJson(response, 400, { error: 'Choose a dashboard.' })
+        return
+      }
+      const messages = keptMessages(given.messages)
+      keep.chats.set(chatSession, dashboard, messages)
+      sendJson(response, 200, { kept: messages.length })
       return
     }
 
@@ -223,9 +293,14 @@ export function createAiHandler(
       console.info(statsLine(config, stats, status))
       return stats
     }
-    const reply = (status: number, payload: Record<string, unknown>) => {
+    const reply = (status: number, answer: Record<string, unknown>) => {
       if (flushTimer) clearTimeout(flushTimer)
       flushText()
+      // An AI service that refused Steerloom's tools: said with every answer.
+      const payload =
+        status < 400 && toollessEndpoints.has(endpointKey(config))
+          ? { ...answer, limited: true }
+          : answer
       if (!stream) sendJson(response, status, payload)
       else if (status >= 400)
         stream.fail(
@@ -601,30 +676,9 @@ async function evidenceFrom(
   }
 }
 
-class RequestTooLargeError extends Error {}
-
 async function readJsonBody(request: IncomingMessage): Promise<unknown> {
-  const chunks: Buffer[] = []
-  let size = 0
-  for await (const chunk of request as AsyncIterable<Buffer | string>) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
-    size += buffer.length
-    if (size > AI_CHAT_REQUEST_BYTE_LIMIT) throw new RequestTooLargeError()
-    chunks.push(buffer)
-  }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
-}
-
-function isLocalRequest(request: IncomingMessage): boolean {
-  const host = request.headers.host ?? ''
-  if (!localHostPattern.test(host)) return false
-  const origin = request.headers.origin
-  if (!origin) return true
-  try {
-    return localHostPattern.test(new URL(origin).host)
-  } catch {
-    return false
-  }
+  const body = await readRequestBody(request, AI_CHAT_REQUEST_BYTE_LIMIT)
+  return JSON.parse(body.toString('utf8')) as unknown
 }
 
 function setApiHeaders(response: ServerResponse) {

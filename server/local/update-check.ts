@@ -1,4 +1,5 @@
-import { EnvHttpProxyAgent, fetch } from 'undici'
+import { EnvHttpProxyAgent } from 'undici'
+import { outbound } from '../http/outbound'
 import { compareVersions, readRelease, type ReleaseInfo } from '../http/release'
 import {
   installCommands,
@@ -46,12 +47,31 @@ export function updateCheckEnabled(value: string | undefined): boolean {
   return !/^\s*(?:off|0|false|no)\s*$/i.test(value ?? '')
 }
 
+/**
+ * STEERLOOM_RELEASES_URL names a test release site on this computer, for
+ * trying the update notice. An address anywhere else is ignored: no setting
+ * can point the hourly check at another host.
+ */
+export function testReleases(value: string | undefined): string | undefined {
+  const address = value?.trim().replace(/\/+$/, '')
+  if (!address) return undefined
+  try {
+    const { protocol, hostname } = new URL(address)
+    return protocol === 'http:' &&
+      ['127.0.0.1', 'localhost', '[::1]'].includes(hostname)
+      ? address
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export function updateChecker({
   current,
   enabled = true,
   releases = RELEASES_URL,
   request = (url: string) =>
-    fetch(url, {
+    outbound('update', url, {
       dispatcher: new EnvHttpProxyAgent(),
       signal: AbortSignal.timeout(10_000),
       headers: { Accept: 'application/json' },

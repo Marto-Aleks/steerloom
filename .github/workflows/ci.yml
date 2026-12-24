@@ -23,6 +23,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # No known security advisory in the libraries the app ships with.
+      # (Advisories in the build and test tools arrive as repository alerts.)
+      - run: npm audit --omit=dev
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
@@ -32,3 +35,18 @@ jobs:
       - run: npm run build:hosted
         env:
           STEERLOOM_PACKAGE_DENYLIST: ${{ secrets.STEERLOOM_PACKAGE_DENYLIST }}
+      # The npm package as a release would publish it, for the checks below.
+      - run: npx --no-install tsx scripts/release-assets.mts
+      - uses: actions/upload-artifact@v7
+        with:
+          name: steerloom-package
+          path: dist/release/steerloom.tgz
+          if-no-files-found: error
+          retention-days: 3
+
+  # The tests on Windows, and the packed file started for real on each system.
+  systems:
+    needs: verify
+    uses: ./.github/workflows/systems.yml
+    with:
+      artifact: steerloom-package

@@ -7,6 +7,7 @@ import {
   scrumDemoSnapshot,
   SCRUM_DEMO_FILTERS,
 } from '../lib/workspace/demo-scrum'
+import { installReviewApi } from './review-api'
 import './review.css'
 
 /*
@@ -16,6 +17,11 @@ import './review.css'
  */
 
 const DAY = 86_400_000
+
+// &ai=on shows the chat panel on sample answers, as a Scrum board gets it;
+// &ai=limited the same on an AI service that takes no tools.
+const withAi = new URLSearchParams(location.search).has('ai')
+if (withAi) installReviewApi('briefings')
 
 /**
  * The same team in the states a real board gets into, by ?case=…: an item
@@ -190,7 +196,7 @@ export function SprintPreview() {
         <FlowAnalysis
           snapshot={snapshot}
           filters={SCRUM_DEMO_FILTERS}
-          aiChat={false}
+          aiChat={withAi}
           pullRequests={code.pullRequests}
           branches={code.branches}
         />

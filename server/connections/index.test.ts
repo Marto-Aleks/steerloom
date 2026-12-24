@@ -250,4 +250,129 @@ describe('recent boards', () => {
     await readBoards(id, secret, runtime, '7', signal)
     expect(load).toHaveBeenCalledTimes(3)
   })
+
+  it('leaves one line per read in the log: counts and time, never content', async () => {
+    const lines: string[] = []
+    vi.spyOn(console, 'info').mockImplementation((line) => {
+      lines.push(String(line))
+    })
+    const item = { key: 'PAY-123', title: 'Payments roadmap' }
+    vi.spyOn(JiraClient.prototype, 'loadBoard').mockResolvedValue({
+      board: { id: '7', name: 'Fictional board' },
+      issues: [item, item, item],
+      changes: [item, item, item, item, item],
+    } as never)
+    vi.spyOn(TrelloClient.prototype, 'history').mockResolvedValue({
+      board: { id: 'b', name: 'Fictional board' },
+      cards: [item],
+      actions: [item, item],
+    } as never)
+    vi.spyOn(AzureDevOpsClient.prototype, 'history').mockResolvedValue({
+      board: { id: 't', name: 'Fictional board' },
+      items: [
+        { ...item, revisions: [item, item] },
+        { ...item, revisions: [item] },
+      ],
+    } as never)
+    const jira = {
+      provider: 'jira' as const,
+      jiraEdition: 'data-center' as const,
+      name: 'Fictional',
+      baseUrl: 'https://jira.example.invalid',
+      projectKey: 'DEMO',
+      token: 'fictional-pat',
+    }
+    const id = `conn-${Math.random()}`
+    await readBoards(id, jira, runtime, '7', signal)
+    // The same board again, from memory: nothing was read, nothing is logged.
+    await readBoards(id, jira, runtime, '7', signal)
+    await readBoards(
+      id,
+      {
+        provider: 'trello',
+        name: 'Fictional',
+        apiKey: 'fictional-key',
+        token: 'fictional-token',
+      },
+      runtime,
+      'b',
+      signal,
+    )
+    await readBoards(
+      id,
+      {
+        provider: 'azure-devops',
+        name: 'Fictional',
+        baseUrl: 'https://dev.azure.com/fictional/Project',
+        project: 'Project',
+        token: 'fictional-pat',
+      },
+      runtime,
+      't',
+      signal,
+    )
+    expect(lines).toHaveLength(3)
+    expect(lines[0]).toMatch(
+      /^\[board\] read jira · 3 items · 5 changes · \d+\.\d s$/,
+    )
+    expect(lines[1]).toMatch(
+      /^\[board\] read trello · 1 item · 2 changes · \d+\.\d s$/,
+    )
+    expect(lines[2]).toMatch(
+      /^\[board\] read azure-devops · 2 items · 3 changes · \d+\.\d s$/,
+    )
+    for (const line of lines)
+      for (const text of [
+        'PAY-123',
+        'Payments',
+        'Fictional',
+        'example.invalid',
+        'DEMO',
+        'fictional',
+      ])
+        expect(line).not.toContain(text)
+  })
+
+  it('logs a read that failed or was stopped by its kind, never its text', async () => {
+    const lines: string[] = []
+    vi.spyOn(console, 'info').mockImplementation((line) => {
+      lines.push(String(line))
+    })
+    class FictionalUpstreamError extends Error {
+      readonly status = 401
+      constructor() {
+        super('jira.example.invalid refused PAY-123')
+        this.name = 'FictionalUpstreamError'
+      }
+    }
+    vi.spyOn(JiraClient.prototype, 'loadBoard').mockRejectedValue(
+      new FictionalUpstreamError(),
+    )
+    const jira = {
+      provider: 'jira' as const,
+      jiraEdition: 'data-center' as const,
+      name: 'Fictional',
+      baseUrl: 'https://jira.example.invalid',
+      projectKey: 'DEMO',
+      token: 'fictional-pat',
+    }
+    const id = `conn-${Math.random()}`
+    await expect(readBoards(id, jira, runtime, '7', signal)).rejects.toThrow(
+      'refused',
+    )
+    const stopped = new AbortController()
+    stopped.abort()
+    await expect(
+      readBoards(id, jira, runtime, '7', stopped.signal),
+    ).rejects.toThrow()
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).toMatch(
+      /^\[board\] read jira failed · \d+\.\d s · FictionalUpstreamError 401$/,
+    )
+    expect(lines[1]).toMatch(/^\[board\] read jira stopped · \d+\.\d s$/)
+    for (const line of lines) {
+      expect(line).not.toContain('example.invalid')
+      expect(line).not.toContain('PAY-123')
+    }
+  })
 })

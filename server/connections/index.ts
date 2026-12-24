@@ -11,6 +11,7 @@ import type { BoardReader } from '../ai/board-reader'
 import { azureReader, jiraReader, trelloReader } from '../ai/board-readers'
 import type { ConnectionSecret } from '../workspace/store'
 import type { ProgressReporter } from '../http/progress'
+import { errorKind } from '../http/error-summary'
 import { BOARD_PROGRESS } from '../../src/lib/workspace/board-progress'
 
 /**
@@ -247,9 +248,39 @@ function trelloClient(
   )
 }
 
+const plural = (count: number, one: string) =>
+  `${count} ${count === 1 ? one : `${one}s`}`
+
+/**
+ * What a board load brought back, in counts: items (Jira issues, Trello
+ * cards, Azure DevOps work items) and the changes in their history. Never a
+ * key, a title or a name. A shape it does not know counts as nothing: the
+ * log line must never fail a read.
+ */
+function loadCounts(payload: object): { items: number; changes: number } {
+  const size = (list: unknown) => (Array.isArray(list) ? list.length : 0)
+  const { issues, changes, cards, actions, items } = payload as Record<
+    string,
+    unknown
+  >
+  const revisions = Array.isArray(items)
+    ? (items as unknown[]).reduce<number>(
+        (sum, item) =>
+          sum + size((item as { revisions?: unknown } | null)?.revisions),
+        0,
+      )
+    : 0
+  return {
+    items: size(issues) + size(cards) + size(items),
+    changes: size(changes) + size(actions) + revisions,
+  }
+}
+
 /**
  * Lists boards, or loads one board's history when `boardId` is given.
  * `onProgress` hears the board load's steps (counts and stage names only).
+ * Each load leaves one line in the log: the provider, counts and the time it
+ * took. A board served from memory was not read again and leaves none.
  */
 export async function readBoards(
   id: string,
@@ -268,13 +299,22 @@ export async function readBoards(
     onProgress?.(BOARD_PROGRESS.done)
     return { provider: secret.provider, payload: cached.payload }
   }
-  const loaded = await loadBoard(
-    id,
-    secret,
-    runtime,
-    boardId,
-    signal,
-    onProgress,
+  const started = Date.now()
+  const took = () => `${((Date.now() - started) / 1000).toFixed(1)} s`
+  let loaded: Awaited<ReturnType<typeof loadBoard>>
+  try {
+    loaded = await loadBoard(id, secret, runtime, boardId, signal, onProgress)
+  } catch (caught) {
+    console.info(
+      signal.aborted
+        ? `[board] read ${secret.provider} stopped · ${took()}`
+        : `[board] read ${secret.provider} failed · ${took()} · ${errorKind(caught)}`,
+    )
+    throw caught
+  }
+  const { items, changes } = loadCounts(loaded.payload)
+  console.info(
+    `[board] read ${secret.provider} · ${plural(items, 'item')} · ${plural(changes, 'change')} · ${took()}`,
   )
   recentBoards.delete(key)
   recentBoards.set(key, { payload: loaded.payload, at: Date.now() })
