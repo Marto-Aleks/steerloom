@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react'
 import { ArrowDown, ArrowUp, MoveRight } from 'lucide-react'
 import { UiIcon } from '../../components/UiIcon'
 import type { FlowMetricId } from '../../lib/statistics/flow-evidence'
-import { sparklinePath, type TrendDescriptor } from './format'
+import { sparklinePath, type TrendDescriptor } from '../../lib/briefing/format'
 
 export function Sparkline({
   values,

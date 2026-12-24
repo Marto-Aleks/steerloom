@@ -1,47 +1,38 @@
-import { toAiSprintContext } from '../../lib/ai/sprint-context'
-import type { SprintBriefing } from '../../lib/statistics/sprint'
-import type { AiReportContext } from '../../lib/ai/report-context'
-import { buildAiReportContext } from '../../lib/ai/report-context'
+import { toAiSprintContext } from '../ai/sprint-context'
+import type { SprintBriefing } from '../statistics/sprint'
+import type { AiReportContext } from '../ai/report-context'
+import { buildAiReportContext } from '../ai/report-context'
 import {
   buildPullRequestEvidence,
   CODE_LOOKUP_LIMIT,
-} from '../../lib/ai/pull-request-evidence'
-import type {
-  BranchRecord,
-  PullRequestRecord,
-} from '../../lib/data-source/github'
+} from '../ai/pull-request-evidence'
+import type { BranchRecord, PullRequestRecord } from '../data-source/github'
 import {
   calculateBoardMetrics,
   rollingCycleTimeTrend,
   throughputRateForWindow,
-} from '../../lib/statistics'
-import {
-  agingBaselineState,
-  collectAgingWork,
-} from '../../lib/statistics/aging-work'
-import { assessDataQuality } from '../../lib/statistics/data-quality'
-import { buildBriefing, stageLoads } from '../../lib/statistics/briefing'
+} from '../statistics'
+import { agingBaselineState, collectAgingWork } from '../statistics/aging-work'
+import { assessDataQuality } from '../statistics/data-quality'
+import { buildBriefing, stageLoads } from '../statistics/briefing'
 import {
   buildFlowPeriodComparison,
   buildMetricEvidence,
-} from '../../lib/statistics/flow-evidence'
+} from '../statistics/flow-evidence'
 import {
   QUICK_MOVE_DAYS,
   replayFlaggedItems,
-} from '../../lib/statistics/flagged-replay'
-import { buildFocusNowSummary } from '../../lib/statistics/focus-now'
-import { forecastThroughput } from '../../lib/statistics/forecast'
-import { backtestForecast } from '../../lib/statistics/forecast-backtest'
-import { pullRequestInsight } from '../../lib/statistics/pull-requests'
+} from '../statistics/flagged-replay'
+import { buildFocusNowSummary } from '../statistics/focus-now'
+import { forecastThroughput } from '../statistics/forecast'
+import { backtestForecast } from '../statistics/forecast-backtest'
+import { pullRequestInsight } from '../statistics/pull-requests'
 import {
   filterBoardSnapshot,
   resolveExitPeriod,
-} from '../../lib/statistics/snapshot-filter'
-import {
-  stageTimeShares,
-  startFinishBalance,
-} from '../../lib/statistics/stage-time'
-import { weeklyThroughputForPeriod } from '../../lib/statistics/weekly-throughput'
+} from '../statistics/snapshot-filter'
+import { stageTimeShares, startFinishBalance } from '../statistics/stage-time'
+import { weeklyThroughputForPeriod } from '../statistics/weekly-throughput'
 import type {
   AnalysisFilters,
   FlowBoardSnapshot,

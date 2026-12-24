@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Tooltip } from '../../components/ui/Tooltip'
-import { externalHttpUrl } from './format'
+import { externalHttpUrl } from '../../lib/briefing/format'
 
 /**
  * An item's key as it appears in lists: a link to the item in its source

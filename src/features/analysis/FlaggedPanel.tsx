@@ -6,7 +6,7 @@ import type {
   FlaggedReplay,
 } from '../../lib/statistics/flagged-replay'
 import { QUICK_MOVE_DAYS } from '../../lib/statistics/flagged-replay'
-import { formatDays } from './format'
+import { formatDays } from '../../lib/briefing/format'
 import { ItemKey } from './ItemKey'
 import { stagger } from './motion'
 

@@ -14,7 +14,7 @@ import type { AnalysisFilters, FlowBoardSnapshot } from '../../types'
 import { StagePipeline } from './BoardColumnSelector'
 import { ExitWindowField } from './ExitWindowField'
 import { IssueTypePicker } from './IssueTypePicker'
-import { formatDays } from './format'
+import { formatDays } from '../../lib/briefing/format'
 import { countItemsByColumn, describeMeasuredStages } from './report-options'
 
 /** "In progress → Review · last 90 days · all item types" */

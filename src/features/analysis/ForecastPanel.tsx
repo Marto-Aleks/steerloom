@@ -1,7 +1,7 @@
 import { AskAiTag } from '../../components/AskAiTag'
 import type { CSSProperties } from 'react'
 import type { ThroughputForecastResult } from '../../lib/statistics/forecast'
-import { formatForecastDay as formatDay } from './format'
+import { formatForecastDay as formatDay } from '../../lib/briefing/format'
 import { stagger, useCountUpOncePerSession } from './motion'
 
 const LEVELS = [

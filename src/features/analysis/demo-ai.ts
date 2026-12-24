@@ -29,7 +29,7 @@ import {
   codeTrailGroups,
   computeReport,
   dashboardAiContext,
-} from './dashboard-evidence'
+} from '../../lib/briefing/report'
 
 /*
  * Steerloom AI in the open demo: answers the real assistant gave on the demo

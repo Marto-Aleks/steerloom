@@ -2,14 +2,17 @@ import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { AskAiTag } from '../../components/AskAiTag'
 import { UiIcon } from '../../components/UiIcon'
-import { externalHttpUrl } from './format'
+import { externalHttpUrl } from '../../lib/briefing/format'
 import {
   codeGroupQuestion,
   codeMismatchQuestion,
 } from '../../lib/ai/review-prompts'
 
-export type { CodeReviewGroup, CodeReviewItem } from './code-review-types'
-import type { CodeReviewGroup } from './code-review-types'
+export type {
+  CodeReviewGroup,
+  CodeReviewItem,
+} from '../../lib/briefing/code-review-types'
+import type { CodeReviewGroup } from '../../lib/briefing/code-review-types'
 
 /**
  * Code review, from GitHub: what the review stage is holding today, grouped

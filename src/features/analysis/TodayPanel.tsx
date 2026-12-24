@@ -8,7 +8,7 @@ import {
   type FocusSignal,
 } from '../../lib/statistics/focus-now'
 import type { WorkInProgressAgePoint } from '../../types'
-import { externalHttpUrl, formatNumber } from './format'
+import { externalHttpUrl, formatNumber } from '../../lib/briefing/format'
 import { ExternalLink } from 'lucide-react'
 import { SpotIcon } from '../../components/SpotIcon'
 import type { SpotName } from '../../components/spot-icons'

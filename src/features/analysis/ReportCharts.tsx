@@ -25,7 +25,11 @@ import {
   ThroughputTooltip,
 } from './chart-parts'
 import { columnIndex, pinAt, type Pin } from './chart-pin'
-import { formatDays, formatNumber, formatWeekLabel } from './format'
+import {
+  formatDays,
+  formatNumber,
+  formatWeekLabel,
+} from '../../lib/briefing/format'
 import { chartAnimation, stagger } from './motion'
 
 export interface ReportChartsProps {

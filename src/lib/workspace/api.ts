@@ -1,17 +1,5 @@
-import { readSprintData } from '../data-source/sprint-data'
+import { boardFromProvider } from '../briefing/from-provider'
 import { workspaceRequestPath } from './request-path'
-import {
-  normalizeTrelloBoard,
-  type TrelloBoardHistory,
-} from '../data-source/trello'
-import {
-  normalizeAzureBoard,
-  type AzureBoardHistory,
-} from '../data-source/azure-devops'
-import {
-  JiraBoardDataSource,
-  type JiraBoardGateway,
-} from '../data-source/jira-gateway'
 import type { FlowBoardSnapshot } from '../../types'
 import {
   PROGRESS_CONTENT_TYPE,
@@ -132,54 +120,5 @@ export async function getBoardSnapshot(
     read.status,
     read.value,
   )
-  if (
-    connection.provider === 'trello' ||
-    connection.provider === 'azure-devops'
-  ) {
-    const snapshot =
-      connection.provider === 'trello'
-        ? normalizeTrelloBoard(
-            response.payload as TrelloBoardHistory,
-            new Date().toISOString(),
-          )
-        : normalizeAzureBoard(
-            response.payload as AzureBoardHistory,
-            new Date().toISOString(),
-          )
-    return {
-      ...snapshot,
-      source: { ...snapshot.source, connectionId: connection.id },
-    }
-  }
-  const payload = response.payload as {
-    board: Awaited<ReturnType<JiraBoardGateway['getBoard']>>
-    issues: Awaited<ReturnType<JiraBoardGateway['getBoardIssues']>>
-    changes: Awaited<ReturnType<JiraBoardGateway['getStatusChanges']>>
-    historyWarnings?: unknown
-    sprints?: unknown
-  }
-  const sprints = readSprintData(payload.sprints)
-  const source = new JiraBoardDataSource({
-    getBoard: async () => payload.board,
-    getBoardIssues: async () => payload.issues,
-    getStatusChanges: async () => payload.changes,
-  })
-  const snapshot = await source.loadBoard(boardId, signal)
-  const historyWarnings = Array.isArray(payload.historyWarnings)
-    ? payload.historyWarnings
-        .filter((item): item is string => typeof item === 'string')
-        .slice(0, 3)
-    : []
-  return {
-    ...snapshot,
-    ...(historyWarnings.length ? { historyWarnings } : {}),
-    ...(sprints ? { sprints } : {}),
-    source: {
-      ...snapshot.source,
-      kind:
-        connection.jiraEdition === 'cloud' ? 'jira-cloud' : 'jira-data-center',
-      connectionId: connection.id,
-      projectKey: connection.projectKey,
-    },
-  }
+  return boardFromProvider(connection, boardId, response.payload, signal)
 }

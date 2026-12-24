@@ -4,7 +4,11 @@ import { itemListLink } from '../../lib/workspace/item-links'
 import { GlassCard } from '../../components/ui'
 import type { CycleTimePoint, ThroughputPoint } from '../../types'
 import { chartPalette, tooltipStyle } from './chart-theme'
-import { externalHttpUrl, formatNumber, formatWeekLabel } from './format'
+import {
+  externalHttpUrl,
+  formatNumber,
+  formatWeekLabel,
+} from '../../lib/briefing/format'
 import { ExternalLink, X } from 'lucide-react'
 import { UiIcon } from '../../components/UiIcon'
 

@@ -1,5 +1,5 @@
-import type { FlowMetricId } from '../../lib/statistics/flow-evidence'
-import type { ExitPeriod } from '../../lib/statistics/snapshot-filter'
+import type { FlowMetricId } from '../statistics/flow-evidence'
+import type { ExitPeriod } from '../statistics/snapshot-filter'
 
 export function externalHttpUrl(value?: string) {
   if (!value) return null

@@ -28,7 +28,7 @@ import {
   codeTrailGroups,
   computeReport,
   dashboardAiContext,
-} from './dashboard-evidence'
+} from '../../lib/briefing/report'
 import { type FlowMetricId } from '../../lib/statistics/flow-evidence'
 import { analysisScopeLabel } from '../../lib/statistics/filter'
 import type { AnalysisFilters, FlowBoardSnapshot } from '../../types'
@@ -43,7 +43,11 @@ import {
   raiseTodayPrompt,
 } from '../../lib/ai/review-prompts'
 import { AgingWorkPanel } from './AgingWorkPanel'
-import { formatNumber, formatRefreshed, metricTitle } from './format'
+import {
+  formatNumber,
+  formatRefreshed,
+  metricTitle,
+} from '../../lib/briefing/format'
 import { MetricEvidenceView } from './MetricEvidenceView'
 import { stagger } from './motion'
 import { ReportMenu } from './ReportMenu'

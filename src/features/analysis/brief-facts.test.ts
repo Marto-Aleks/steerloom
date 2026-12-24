@@ -5,7 +5,7 @@ import type {
 } from '../../lib/statistics/flow-evidence'
 import type { ThroughputForecastResult } from '../../lib/statistics/forecast'
 import { briefFacts } from './brief-facts'
-import { formatForecastDay } from './format'
+import { formatForecastDay } from '../../lib/briefing/format'
 
 /* Fictional numbers: no real board. */
 const basis = {

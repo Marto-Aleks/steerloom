@@ -1,4 +1,4 @@
-/* The code view's groups, shared by the panel and dashboard-evidence.ts. */
+/* The code view's groups, shared by the panel and report.ts. */
 
 /** One item in a group: its key, where to open it, and the full sentence. */
 export interface CodeReviewItem {

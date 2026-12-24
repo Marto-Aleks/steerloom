@@ -1,7 +1,7 @@
 import type { BriefFact } from '../../lib/statistics/brief-text'
 import type { FlowPeriodComparison } from '../../lib/statistics/flow-evidence'
 import type { ThroughputForecastResult } from '../../lib/statistics/forecast'
-import { formatForecastDay, formatNumber } from './format'
+import { formatForecastDay, formatNumber } from '../../lib/briefing/format'
 
 /*
  * What a copied brief says under its signals: when the current work could

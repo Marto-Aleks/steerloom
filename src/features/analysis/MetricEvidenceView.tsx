@@ -12,7 +12,7 @@ import {
   formatEvidenceDate,
   formatNumber,
   formatPeriod,
-} from './format'
+} from '../../lib/briefing/format'
 
 /**
  * The evidence behind one number: what it means in plain words, how it was

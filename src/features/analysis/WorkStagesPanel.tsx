@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { pileUpStage, type StageLoad } from '../../lib/statistics/briefing'
-import { formatNumber } from './format'
+import { formatNumber } from '../../lib/briefing/format'
 import { stagger } from './motion'
 
 const COLUMN_HEIGHT = 132

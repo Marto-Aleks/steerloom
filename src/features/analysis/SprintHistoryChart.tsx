@@ -20,7 +20,7 @@ import {
 import { ChartCard, PinnedTooltip, ReferencePill } from './chart-parts'
 import { columnIndex, pinAt, type Pin } from './chart-pin'
 import { chartPalette, tooltipStyle } from './chart-theme'
-import { formatNumber } from './format'
+import { formatNumber } from '../../lib/briefing/format'
 import { ItemKey } from './ItemKey'
 import { chartAnimation, stagger } from './motion'
 

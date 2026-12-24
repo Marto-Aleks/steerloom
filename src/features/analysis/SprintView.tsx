@@ -31,7 +31,7 @@ import {
   type SprintRef,
   type SprintSinceView,
 } from '../../lib/statistics/sprint'
-import { formatNumber } from './format'
+import { formatNumber } from '../../lib/briefing/format'
 import { ItemKey } from './ItemKey'
 import { stagger } from './motion'
 import { StatusSpot, TodayPanel } from './TodayPanel'
