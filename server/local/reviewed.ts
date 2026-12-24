@@ -101,8 +101,9 @@ export const SERVER_MODULES: Record<string, 'any' | string[]> = {
     'server/local/supervisor.ts',
     'server/local/system-proxy.ts',
   ],
-  // The one listener (createServer), on 127.0.0.1.
-  'node:http': ['server/local/main.ts'],
+  // The one listener (createServer), on 127.0.0.1, and the one way a typed
+  // command asks it (request), on 127.0.0.1 too.
+  'node:http': ['server/local/main.ts', 'server/local/own-copy.ts'],
   // Looking a name up, to refuse private addresses on the hosted site.
   'node:dns': ['server/hosted/public-network.ts'],
   // isIP and BlockList: reading an address, never connecting to one.
@@ -139,11 +140,56 @@ export const BROWSER_MODULES = [
 export const OUTBOUND_FILE = 'server/http/outbound.ts'
 
 /**
- * The command-line `steerloom stop` and `steerloom status` ask the running
- * Steerloom on this computer, with Node's own fetch so the small command file
- * stays small. Only ever http://127.0.0.1.
+ * The one file through which the `steerloom` commands ask the running
+ * Steerloom on this computer. Only ever 127.0.0.1, never through a proxy, and
+ * no redirect is followed. The copy first proves that it uses this person's
+ * data folder; until then it is shown no key and handed no code.
  */
-export const OWN_ADDRESS_ONLY = ['server/local/stop.ts'] as const
+export const OWN_ADDRESS_FILE = 'server/local/own-copy.ts'
+
+/**
+ * The access key `steerloom boards` and `steerloom brief` show
+ * (server/local/access-key.ts): every file that uses something of it.
+ * One file lets a request in with it: route.ts, two routes that read a saved
+ * dashboard's briefing. No setting, no credential and no AI answers to it,
+ * and the app in the browser never has it.
+ */
+export const ACCESS_KEY_USES: Record<string, string[]> = {
+  // Lets a request in.
+  'server/briefing/route.ts': ['ACCESS_KEY_HEADER'],
+  // Hands a command's question to main.ts, which answers it with a proof.
+  'server/local/app.ts': ['CHALLENGE_HEADER'],
+  // Shows the key to the copy that proved itself.
+  'server/local/brief.ts': ['ACCESS_KEY_HEADER'],
+  // Makes it at start, removes it at stop, proves that this copy holds it.
+  'server/local/main.ts': [
+    'ACCESS_KEY_FILE',
+    'endAccessKey',
+    'newAccessKey',
+    'proofOf',
+  ],
+  // Reads it from the data folder and checks the proof.
+  'server/local/own-copy.ts': [
+    'ACCESS_KEY_FILE',
+    'CHALLENGE_HEADER',
+    'proofOf',
+    'readAccess',
+  ],
+}
+
+/**
+ * Everything a request can show to be let in, and the file that checks it.
+ * Each is compared in constant time by server/http/same-secret.ts.
+ */
+export const SECRETS_CHECKED: Record<string, string> = {
+  'server/briefing/route.ts': 'The access key, for the two briefing routes.',
+  'server/local/app.ts': 'The stop code, to stop this copy.',
+  'server/local/own-copy.ts':
+    'The running copy’s proof, checked by the command that asked for it.',
+  'server/workspace/page-key.ts': 'The page’s half of a session.',
+  'server/workspace/vite-plugin.ts':
+    'The start code, to open the automatic session.',
+}
 
 /**
  * Every outside host the shipped code names.
@@ -374,6 +420,10 @@ export const TIMERS: Record<
     setTimeout: 2,
     what: 'Stopping: a moment for the last answer to leave, and a limit on closing.',
   },
+  'server/local/stop.ts': {
+    setTimeout: 1,
+    what: 'steerloom stop: waits until that Steerloom no longer answers, for at most five seconds.',
+  },
   'server/local/update-check.ts': {
     setInterval: 1,
     what: 'The hourly update check: asks Steerloom’s releases for the newest version. No board, no AI. Off with STEERLOOM_UPDATE_CHECK=off or the policy file.',
@@ -402,10 +452,6 @@ export const TIMERS: Record<
     setTimeout: 1,
     what: 'A pause inside one answer the person asked for.',
   },
-  'src/features/analysis/CopyBrief.tsx': {
-    setTimeout: 1,
-    what: 'Returns the Copy button to its label.',
-  },
   'src/features/workspace/AiKeySettings.tsx': {
     setTimeout: 1,
     what: 'Waits for a pause in typing in the AI form, then lists that service’s models. No board content.',
@@ -430,6 +476,10 @@ export const TIMERS: Record<
     setTimeout: 1,
     what: 'Hosted site only: waits for a pause in typing before checking an address.',
   },
+  'src/hooks/useCopied.ts': {
+    setTimeout: 1,
+    what: 'Returns a Copy button to its label.',
+  },
 }
 
 /**
@@ -438,6 +488,10 @@ export const TIMERS: Record<
  * (~/.steerloom, or STEERLOOM_HOME) unless said otherwise.
  */
 export const FILE_WRITERS: Record<string, { uses: string[]; what: string }> = {
+  'server/local/access-key.ts': {
+    uses: ['chmodSync', 'mkdirSync', 'rmSync', 'writeFileSync'],
+    what: 'The access key of the running Steerloom, readable only by this computer user. New at every start, removed at stop.',
+  },
   'server/local/entry.ts': {
     uses: ['mkdirSync', 'rmSync'],
     what: 'Creates Steerloom’s folder on a first start. `steerloom uninstall` removes it, when the person asks.',
@@ -464,7 +518,7 @@ export const FILE_WRITERS: Record<string, { uses: string[]; what: string }> = {
   },
   'server/workspace/sessions.ts': {
     uses: ['mkdirSync', 'renameSync', 'writeFileSync'],
-    what: 'The session list: a fingerprint of each session, whose it is and when it ends.',
+    what: 'The session list: a fingerprint of each session, whose it is and when it ends. Emptied at every start.',
   },
   'server/workspace/store.ts': {
     uses: ['mkdirSync', 'renameSync', 'writeFileSync'],
@@ -484,18 +538,20 @@ export const LOG_WRITERS: Record<string, string> = {
     'An AI request that failed, was sent again or was refused streaming: the kind of failure, the seconds it took and the size sent.',
   'server/ai/vite-plugin.ts':
     'One line per AI answer: the outcome, the model’s name, seconds, and counts of model calls, board reads and tokens.',
+  'server/briefing/service.ts':
+    'One line per briefing printed with `steerloom brief`: the count of items, seconds.',
   'server/connections/index.ts':
     'One line per board read: the provider, counts of items and changes, seconds. A read that failed: the kind of error.',
+  'server/github/workspace-github.ts':
+    'A pull-request read: counts of repositories, pull requests and branches, seconds.',
   'server/http/keep-serving.ts':
     'An unexpected error: its kind and its place in the code.',
   'server/http/public-error.ts':
     'An error whose text is not shown to the person: its kind and its place in the code.',
   'server/local/entry.ts':
-    'What the `steerloom` command says in the terminal. Not written to the log.',
+    'What the `steerloom` command says in the terminal, a printed briefing included. Not written to the log.',
   'server/local/main.ts':
     'Start and stop, the address Steerloom runs at, the policy file with its rules, and the proxy the computer’s settings name.',
-  'server/workspace/vite-plugin.ts':
-    'A pull-request read: counts of repositories, pull requests and branches, seconds.',
 }
 
 /**
@@ -542,6 +598,11 @@ export const BROWSER_STORAGE: Record<
   'src/lib/usage/track.ts': {
     where: 'localStorage',
     holds: 'Hosted site: how the visitor arrived (a campaign name).',
+  },
+  'src/lib/workspace/page-key-store.ts': {
+    where: 'localStorage',
+    holds:
+      'The page key: the page’s half of the open session (page-key.ts). It opens nothing without the session cookie, which no page can read, and nothing at all once Steerloom has stopped.',
   },
 }
 

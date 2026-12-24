@@ -7,6 +7,7 @@
 @import './styles/workspace.css';
 @import './styles/motion.css';
 @import './styles/icons.css';
+@import './styles/command-window.css';
 @import './styles/redesign/base.css';
 @import './styles/redesign/dashboard.css';
 @import './styles/redesign/sprint.css';

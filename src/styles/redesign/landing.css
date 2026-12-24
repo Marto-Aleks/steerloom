@@ -1048,6 +1048,8 @@
    Reveals fire once via data-revealed (see reveal.ts).
    ======================================================================== */
 .landing {
+  /* The hero ribbon reaches past the edge; never let the page move sideways. */
+  overflow-x: clip;
   --ld-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --ld-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ld-late: linear-gradient(180deg, var(--chart-orange), var(--chart-alert));
@@ -1911,6 +1913,177 @@
   .codeview:not([data-revealed]) .ct,
   .codeview:not([data-revealed]) .ct__side--code {
     opacity: 1;
+  }
+}
+
+/* ---- One command: the command window left, copy right, on the grid of the
+   section above. The window types the command, then its lines land one by
+   one, the forecast last. ---- */
+.cmd-section {
+  --cmd-typing: 1100ms;
+  --cmd-prints: calc(500ms + var(--cmd-typing) + 260ms);
+}
+
+.cmd-section .command-window {
+  border-radius: var(--radius-card);
+  background:
+    radial-gradient(
+      70% 90% at 100% 0%,
+      color-mix(in srgb, var(--brand-mark-middle) 34%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      50% 70% at 0% 100%,
+      color-mix(in srgb, var(--brand-mark-start) 20%, transparent),
+      transparent 70%
+    ),
+    var(--brand-navy);
+  box-shadow: var(--shadow-level-3);
+}
+
+.cmd-section .command-window__bar {
+  padding: var(--space-3) var(--space-6);
+}
+
+.cmd-section .command-window__screen {
+  padding: var(--space-5) var(--space-6) var(--space-6);
+}
+
+@media (min-width: 64rem) {
+  .cmd-section .command-window__screen {
+    font-size: var(--text-body);
+  }
+}
+
+.cmd-section .command-window__screen p + p {
+  margin-top: var(--space-2);
+}
+
+.cmd-section .command-window__screen .cmd-section__title {
+  margin-top: var(--space-4);
+}
+
+.cmd-section .command-window__screen .cmd-section__forecast {
+  margin-top: var(--space-5);
+}
+
+.cmd-section__title,
+.cmd-section__forecast {
+  font-weight: var(--font-weight-semibold);
+  text-wrap: balance;
+}
+
+/* The section's only link, so it is as tall as a button. */
+.cmd-section .assistant__link {
+  padding-block: 10px;
+}
+
+.cmd-section__typed {
+  position: relative;
+  display: inline-block;
+}
+
+.cmd-section__typed > span {
+  display: inline-block;
+}
+
+/* The three commands, one line each. */
+.cmd-section__list {
+  display: grid;
+  margin: 0;
+}
+
+.cmd-section__list > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px var(--space-4);
+  border-top: 1px solid var(--separator);
+  padding: var(--space-3) 0;
+}
+
+.cmd-section__list > div:last-child {
+  border-bottom: 1px solid var(--separator);
+}
+
+.cmd-section__list code {
+  color: var(--text-primary);
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: var(--text-small);
+  font-weight: var(--font-weight-semibold);
+}
+
+.cmd-section__list dd {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-small);
+}
+
+.cmd-section:not([data-revealed]) .cmd-section__window,
+.cmd-section:not([data-revealed]) .cmd-section__typed,
+.cmd-section:not([data-revealed]) .command-window__line + p,
+.cmd-section:not([data-revealed]) .command-window__printed {
+  opacity: 0;
+}
+
+.cmd-section[data-revealed] .cmd-section__window {
+  animation: ld-rise 620ms var(--ld-ease) both;
+}
+
+.cmd-section[data-revealed] .cmd-section__typed > span {
+  animation: cmd-type var(--cmd-typing) steps(26) 500ms both;
+}
+
+/* The caret goes with the last letter typed, and leaves when the answer
+   comes. A letter is one "ch" wide in this font. */
+.cmd-section[data-revealed] .cmd-section__typed::after {
+  content: '';
+  position: absolute;
+  inset: 0.2em auto 0.2em 0;
+  width: 0.55em;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--screen-ink) 70%, transparent);
+  animation:
+    cmd-caret var(--cmd-typing) steps(26) 500ms both,
+    cmd-caret-off 1ms linear var(--cmd-prints) forwards;
+}
+
+.cmd-section[data-revealed] .command-window__screen p[style] {
+  animation: ld-rise 420ms var(--ld-ease) both;
+  animation-delay: calc(var(--cmd-prints) + var(--i) * 130ms);
+}
+
+@keyframes cmd-type {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes cmd-caret {
+  to {
+    transform: translateX(calc(var(--chars) * 1ch));
+  }
+}
+
+@keyframes cmd-caret-off {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cmd-section[data-revealed] .cmd-section__window,
+  .cmd-section[data-revealed] .cmd-section__typed > span,
+  .cmd-section[data-revealed] .command-window__screen p[style] {
+    animation: none;
+  }
+
+  .cmd-section[data-revealed] .cmd-section__typed::after {
+    content: none;
   }
 }
 
@@ -3291,11 +3464,6 @@
 }
 
 @media (max-width: 640px) {
-  /* The hero ribbon reaches past the edge; never let the page move sideways. */
-  .landing {
-    overflow-x: clip;
-  }
-
   /* Capability tabs: a swipeable row that shows there is more. */
   .showcase__tabs {
     scroll-snap-type: x proximity;

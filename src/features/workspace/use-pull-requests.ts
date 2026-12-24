@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
 import { workspaceRequest } from '../../lib/workspace/api'
-import type {
-  BranchRecord,
-  PullRequestRecord,
+import {
+  pullRequestsSince,
+  type BranchRecord,
+  type PullRequestRecord,
 } from '../../lib/data-source/github'
-
-const DAY = 86_400_000
 
 /**
  * Pull requests from the workspace's repositories, read once per board load.
@@ -39,13 +38,7 @@ export function usePullRequests({
   useEffect(() => {
     if (!key || !loadedAt) return
     const controller = new AbortController()
-    const end = Date.parse(loadedAt)
-    // At least a year: the items that matter most are often old, and their
-    // pull requests went quiet long ago. GitHub's 1,000 per repository caps it.
-    const since = new Date(
-      (Number.isFinite(end) ? end : Date.now()) -
-        Math.max(windowDays ?? 365, 365) * DAY,
-    ).toISOString()
+    const since = pullRequestsSince(loadedAt, windowDays).toISOString()
     workspaceRequest<{
       pullRequests: PullRequestRecord[]
       branches?: BranchRecord[]

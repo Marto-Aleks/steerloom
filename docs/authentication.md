@@ -24,16 +24,26 @@ account on that computer has a password or a Google sign-in
 open a session itself: only a start code, which only the computer account can
 read, does.
 
-The sign-in form is for the development server, for workspaces created with a
-username and password, and for `/?page=signin` and `/?page=signup`, which is
-how a computer shared under one login gets separate accounts. It offers Google
-sign-in and username/password registration.
+The sign-in form is for the development server and for workspaces created with
+a username and password. It offers Google sign-in and username/password
+registration.
+
+**A new account on an installed copy needs an open workspace.** On a computer
+shared under one login, the next person opens `/?page=signup` while a
+workspace is open and chooses a username and password there. Without a session
+the server creates none, whether through the form
+(`POST /api/auth/register`) or through a first sign-in with Google. Otherwise
+anything that reaches the port could create an account, and the first account
+on a new copy is the workspace `steerloom` opens. The development server
+creates accounts without a session.
+
 Passwords need at least 12 characters. Each local account owns its own
 workspace. Local accounts have no team invitation or password recovery flow.
 
 First-time Google sign-in creates a separate account and then asks for a
-workspace name. To use Google with an existing password account, sign in with
-that password first and choose **Link Google to this account** in the workspace.
+workspace name; on an installed copy it creates none, and only an account that
+is already linked signs in. To use Google with an existing account, open its
+workspace first and choose **Link Google to this account** there.
 Subsequent Google sign-ins open the linked workspace. Linking must be explicit:
 matching email addresses never merge accounts, and a Google identity already
 linked elsewhere cannot be transferred through this flow. Password sign-in
@@ -59,10 +69,12 @@ not grant membership of another user's workspace.
    package. Keep the secret out of chat, Git, browser variables, and
    screenshots. Restart Steerloom (the development server, or
    `steerloom stop; steerloom`).
-4. Open `http://127.0.0.1:5173/` and select **Sign in with Google**. First-time
-   Google users name a new isolated workspace. Returning users retain their
-   dashboards and connections. The development port is fixed; if occupied, stop
-   the existing instance instead of silently switching ports.
+4. On the development server, open `http://127.0.0.1:5173/` and select **Sign in
+   with Google**. First-time Google users name a new isolated workspace.
+   Returning users retain their dashboards and connections. The development
+   port is fixed; if occupied, stop the existing instance instead of silently
+   switching ports. On an installed copy, run `steerloom` and link Google from
+   the workspace first.
 
 Normal Google sign-in does not force an account chooser and requests only
 `openid email`, the information Steerloom actually uses. Explicit account
@@ -93,8 +105,36 @@ https://developers.google.com/identity/protocols/oauth2/web-server
 
 ## Local sessions
 
-Sessions use HttpOnly, SameSite=Strict cookies and survive local server
-restarts. There are two kinds:
+Sessions use an HttpOnly, SameSite=Strict cookie. On the development server
+that cookie is the whole session, and it survives a restart.
+
+**On an installed copy the cookie is half of a session.** A browser sends a
+cookie for `127.0.0.1` to every program that listens there, on any port, so
+another program could be sent it. Each request therefore also shows a page
+key, in the `X-Steerloom-Page` header:
+
+- The server works it out from the cookie, with a secret it makes at every
+  start and keeps in memory only (`server/workspace/page-key.ts`).
+- The page gets it once: in the page that follows a start or a Google sign-in,
+  or in the answer to a password sign-in. The browser keeps it in the storage
+  of Steerloom's own address, port included, which no other port can read
+  (`src/lib/workspace/page-key-store.ts`).
+- Neither half opens anything without the other. A request with the cookie
+  alone counts as signed out, and leaves the session as it is.
+- Another program's page at `127.0.0.1` can set a cookie of the same name, and
+  the browser then sends both. The one the page key belongs to counts.
+
+This does not cover a program of another person that takes the port while
+Steerloom is stopped. Its page has Steerloom's address, so what it leaves in
+the browser there stays. Only a new address at every start would close that;
+until then Steerloom is for computers where the others signed in are trusted
+([facts for a software request](software-request.md)).
+
+So every session of an installed copy ends when Steerloom stops, and the next
+start empties the list. `steerloom` opens a new one; an account with a password
+signs in again.
+
+There are two kinds of session:
 
 - **A session started with a password or Google** has an eight-hour absolute
   lifetime, never extended.
@@ -109,10 +149,9 @@ to reuse the application session.
 `.flowlens/sessions.json` stores SHA-256 hashes of random session cookies with
 user IDs, expiry times and whether the session is automatic, using an atomic
 owner-only file. A record that claims more than its kind allows is dropped. It
-never stores raw
-session cookies, Google tokens, or imported board data. Logout and session
-rotation revoke the old session; the store rereads revocations across server
-instances. Corrupt or expired records fail closed.
+never stores raw session cookies, page keys, Google tokens, or imported board
+data. Logout and session rotation revoke the old session; the store rereads
+revocations across server instances. Corrupt or expired records fail closed.
 
 OAuth attempts in progress, including pending Google login attempts, expire on
 server restart and must be restarted.

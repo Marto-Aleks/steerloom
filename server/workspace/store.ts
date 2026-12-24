@@ -120,18 +120,27 @@ export class WorkspaceStore {
     return id
   }
   /**
-   * The person the app icon's start link signs in: this computer's owner
-   * workspace (created on the first start, no password), else the only
-   * account. With several accounts and no owner, nobody: they sign in.
+   * Whose workspace starting Steerloom opens, when there is one: this
+   * computer's owner, else the only account. With several accounts and no
+   * owner, nobody: they sign in.
+   */
+  owner(): string | undefined {
+    const { users } = this.data
+    return (
+      users.find((user) => user.localOwner) ??
+      (users.length === 1 ? users[0] : undefined)
+    )?.id
+  }
+  /**
+   * The person the app icon's start link signs in: the owner above, whose
+   * workspace is created on the first start, with no password.
    */
   startUser(owner: {
     username: string
     workspaceName: string
   }): string | undefined {
-    const existing = this.data.users.find((user) => user.localOwner)
-    if (existing) return existing.id
-    if (this.data.users.length === 1) return this.data.users[0]!.id
-    if (this.data.users.length > 1) return undefined
+    const existing = this.owner()
+    if (existing || this.data.users.length) return existing
     const wanted = owner.username.trim().toLowerCase()
     const username = /^[a-z0-9._-]{3,40}$/.test(wanted) ? wanted : 'owner'
     const id = randomUUID()

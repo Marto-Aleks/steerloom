@@ -1,4 +1,5 @@
 import type { AnswerCard } from './answer-card'
+import { pageKeyHeader } from '../workspace/page-key-store'
 import { workspaceRequestPath } from '../workspace/request-path'
 import {
   PROGRESS_CONTENT_TYPE,
@@ -184,6 +185,7 @@ async function requestJson<T>(
   const response = await fetch(workspaceRequestPath(path), {
     ...init,
     headers: {
+      ...pageKeyHeader(),
       // Ask for live progress when someone is listening; plain JSON otherwise.
       Accept: onProgress
         ? `${PROGRESS_CONTENT_TYPE}, application/json`

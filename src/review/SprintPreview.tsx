@@ -199,6 +199,11 @@ export function SprintPreview() {
           aiChat={withAi}
           pullRequests={code.pullRequests}
           branches={code.branches}
+          // As on a person's own computer, so its command can be looked at.
+          briefCommands={{
+            flow: 'steerloom brief "Shop team"',
+            sprint: 'steerloom brief "Shop team" --sprint',
+          }}
         />
       </div>
     </main>

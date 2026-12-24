@@ -199,6 +199,11 @@ export interface WorkspaceSession {
   ai?: WorkspaceAiSettings
   github?: WorkspaceGithubSettings
   figma?: WorkspaceFigmaSettings
+  /**
+   * `steerloom brief` prints this workspace's briefings: this copy came with
+   * npm, so the command is there, and this is its owner's session.
+   */
+  briefCommand?: true
 }
 
 export function readDashboard(value: unknown): SavedDashboard {

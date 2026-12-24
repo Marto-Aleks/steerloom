@@ -4,6 +4,7 @@ import {
   formatRefreshed,
   formatWeekLabel,
   isPartialWeek,
+  messageDay,
   metricTitle,
   sparklinePath,
 } from './format'
@@ -80,10 +81,28 @@ describe('sparklinePath', () => {
 
 describe('labels', () => {
   it('formats week labels in UTC and uses plain metric names', () => {
-    expect(formatWeekLabel('2026-10-19')).toBe('19 Oct')
+    // In the reader's own order of day and month, and never a day off.
+    const label = formatWeekLabel('2026-10-19')
+    expect(label).toBe(
+      new Date(2026, 9, 19).toLocaleDateString(undefined, {
+        day: 'numeric',
+        month: 'short',
+      }),
+    )
+    expect(label).toContain('19')
     expect(formatWeekLabel('Days 0–6')).toBe('Days 0–6')
     expect(metricTitle('median-cycle-time')).toBe('Cycle time (median)')
     expect(metricTitle('exit-throughput')).toBe('Throughput (items per week)')
+  })
+})
+
+describe('messageDay', () => {
+  it('is the same for every reader and every computer', () => {
+    // Local noon: the day a person sees, in any time zone.
+    const day = new Date('2026-12-08T12:00:00')
+    expect(messageDay(day)).toBe('8 Dec')
+    expect(messageDay(day, true)).toBe('Tue 8 Dec')
+    expect(messageDay(new Date('2026-09-30T12:00:00'))).toBe('30 Sep')
   })
 })
 

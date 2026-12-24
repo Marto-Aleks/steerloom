@@ -29,6 +29,22 @@ export function formatForecastDay(date: string, weekday = true): string {
   })
 }
 
+/**
+ * A day in a message other people read: "24 Dec" or, with its weekday,
+ * "Tue 12 Jan". Its sentences are English, so its days are too, whatever the
+ * language of this browser or this computer: "Copy briefing" and
+ * `steerloom brief` write them alike.
+ */
+export function messageDay(day: Date, weekday = false): string {
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    day.toLocaleDateString('en-US', options)
+  return [
+    ...(weekday ? [part({ weekday: 'short' })] : []),
+    part({ day: 'numeric' }),
+    part({ month: 'short' }),
+  ].join(' ')
+}
+
 export function formatPercentage(value: number): string {
   return `${value.toFixed(1)}%`
 }
@@ -180,7 +196,7 @@ export function sparklinePath(
 export function formatWeekLabel(week: string): string {
   const parsed = Date.parse(`${week}T00:00:00.000Z`)
   if (!Number.isFinite(parsed)) return week
-  return new Intl.DateTimeFormat('en-GB', {
+  return new Intl.DateTimeFormat(undefined, {
     day: 'numeric',
     month: 'short',
     timeZone: 'UTC',

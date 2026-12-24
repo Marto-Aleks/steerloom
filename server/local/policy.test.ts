@@ -188,7 +188,6 @@ describe('what each setting does', () => {
       'design',
       'account',
       'update',
-      'own',
     ] as const)
       expect(open(purpose, 'anything.example.invalid')).toBe(undefined)
     expect(policyLines(empty)).toEqual([])
@@ -271,16 +270,6 @@ describe('what each setting does', () => {
       ['update', 'github.com'],
     ] as const)
       expect(on(purpose, host)).toBe(undefined)
-  })
-
-  it('never stands between Steerloom and itself', () => {
-    const strict = rule({
-      ai: { enabled: false },
-      boards: { allowedHosts: [] },
-      codeHosts: { allowedHosts: [] },
-      updateCheck: false,
-    })
-    expect(strict('own', '127.0.0.1')).toBe(undefined)
   })
 
   it('says each rule in force in one line', () => {

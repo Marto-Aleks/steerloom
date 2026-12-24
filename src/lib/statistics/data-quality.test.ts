@@ -4,6 +4,14 @@ import { assessDataQuality } from './data-quality'
 
 const now = new Date('2026-07-28T12:00:00Z')
 
+/** A day as the reader's own computer writes it. */
+const day = (year: number, month: number, date: number) =>
+  new Date(year, month - 1, date).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+
 function completedSnapshot(issueCount = 12): FlowBoardSnapshot {
   return {
     source: { kind: 'jira-data-center', label: 'Fictional board' },
@@ -251,7 +259,7 @@ describe('data-quality assessment', () => {
       now,
     )
     const finding = report.findings.find((item) => item.id === 'late-history')
-    expect(finding?.detail).toContain('begins on 5 Jul 2026')
+    expect(finding?.detail).toContain(`begins on ${day(2026, 7, 5)}`)
   })
 
   it('notices many items moved in the same minute', () => {
@@ -349,6 +357,6 @@ describe('data-quality assessment', () => {
     const report = assessDataQuality(snapshot, filters, now)
     expect(
       report.findings.find((item) => item.id === 'workflow-changed')?.detail,
-    ).toContain('“Review” was first used on 16 Jul 2026')
+    ).toContain(`“Review” was first used on ${day(2026, 7, 16)}`)
   })
 })

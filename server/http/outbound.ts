@@ -26,8 +26,6 @@ export const PURPOSES = [
   'account',
   /** Steerloom's own releases, asked whether a newer version exists. */
   'update',
-  /** Steerloom itself on this computer (127.0.0.1). */
-  'own',
 ] as const
 export type Purpose = (typeof PURPOSES)[number]
 
@@ -58,8 +56,6 @@ let rule: OutboundRule | undefined
 export function setOutboundRule(next: OutboundRule | undefined): void {
   rule = next
 }
-
-const OWN = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
 const hostOf = (address: string | URL) =>
   new URL(address).hostname.toLowerCase().replace(/\.$/, '')
@@ -99,9 +95,6 @@ export async function outbound(
 ): Promise<Awaited<ReturnType<Send>>> {
   // An address that cannot be read fails here, as it would in fetch.
   const host = hostOf(address)
-  // "Own" means this computer and nothing else, whatever the rule says.
-  if (purpose === 'own' && !OWN.has(host))
-    throw new OutboundRefused('Not this computer.', purpose, host)
   const reason = rule?.(purpose, host)
   if (reason) throw new OutboundRefused(reason, purpose, host)
   return fetch(address, init)

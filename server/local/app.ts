@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { timingSafeEqual } from 'node:crypto'
 import { refusal } from '../http/own-request'
+import { sameSecret } from '../http/same-secret'
+import { CHALLENGE_HEADER } from './access-key'
 import { AI_OFF, type PagePolicy } from './policy'
 import { SECURITY_HEADERS } from './static'
 
@@ -34,6 +35,8 @@ export interface LocalAppOptions {
   policy?: PagePolicy
   /** Installed as an npm package: npm installs and updates the program. */
   packaged: boolean
+  /** Shows a command whose Steerloom this is; '' to anything but a challenge. */
+  proof: (challenge: string) => string
   /** The code `steerloom stop` wrote for this copy; '' when there is none. */
   stopCode: () => string
   /** Called once a stop request with the right code has been answered. */
@@ -69,14 +72,8 @@ export function localApp(options: LocalAppOptions) {
     // user can read; it stops its supervisor too. No process has to be found
     // and killed.
     if (request.method === 'POST' && request.url === '/api/local/stop') {
-      const given = Buffer.from(
-        String(request.headers['x-steerloom-stop'] ?? ''),
-      )
-      const expected = Buffer.from(options.stopCode())
       if (
-        expected.length < 32 ||
-        given.length !== expected.length ||
-        !timingSafeEqual(given, expected)
+        !sameSecret(request.headers['x-steerloom-stop'], options.stopCode())
       ) {
         sendJson(response, 403, '{"error":"Not allowed."}')
         return
@@ -138,12 +135,17 @@ export function localApp(options: LocalAppOptions) {
       }
     }
     if (request.url === '/healthz') {
-      response.setHeader('Content-Type', 'application/json')
-      response.end(
+      const proof = options.proof(
+        String(request.headers[CHALLENGE_HEADER.toLowerCase()] ?? ''),
+      )
+      sendJson(
+        response,
+        200,
         JSON.stringify({
           ok: true,
           app: 'steerloom-local',
           version: options.version,
+          ...(proof ? { proof } : {}),
         }),
       )
       return

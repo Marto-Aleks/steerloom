@@ -61,6 +61,8 @@ export function ReportMenu({ items }: { items: ReportMenuItem[] }) {
               disabled={item.disabled}
               onClick={() => {
                 setOpen(false)
+                // A dialog this opens gives the focus back here when it closes.
+                buttonRef.current?.focus()
                 item.onSelect()
               }}
             >

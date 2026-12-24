@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { heldAfter, type Held } from './test-session'
 import { createWorkspaceServices } from './vite-plugin'
 import {
   googleIdentity,
@@ -21,7 +22,9 @@ let transactions: GoogleTransaction[]
 let browsers: string[]
 let subject: string
 let rejectProvider: boolean
-beforeEach(async () => {
+beforeEach(() => serve())
+/** `installed`: a copy that `steerloom` opens for its owner. */
+async function serve(installed = false) {
   directory = mkdtempSync(join(tmpdir(), 'steerloom-google-'))
   transactions = []
   browsers = []
@@ -43,7 +46,18 @@ beforeEach(async () => {
       return { subject, email: 'person@example.invalid' }
     },
   }
-  const services = createWorkspaceServices(directory, '', provider)
+  const services = createWorkspaceServices(
+    directory,
+    '',
+    provider,
+    null,
+    installed
+      ? {
+          secret: () => 'a'.repeat(64),
+          owner: { username: 'fictional.person', workspaceName: 'Mine' },
+        }
+      : undefined,
+  )
   server = createServer(
     (req, res) =>
       void services.handle(req, res, () => {
@@ -55,20 +69,23 @@ beforeEach(async () => {
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('No server')
   origin = `http://127.0.0.1:${address.port}`
-})
-afterEach(async () => {
+}
+async function stop() {
   server.closeAllConnections()
   await new Promise<void>((resolve) => server.close(() => resolve()))
   rmSync(directory, { recursive: true, force: true })
+}
+afterEach(async () => {
+  await stop()
   vi.restoreAllMocks()
 })
-async function start(mode = 'login', cookie = '') {
+async function start(mode = 'login', held: Held = {}) {
   const response = await fetch(`${origin}/api/auth/google/start`, {
     method: 'POST',
     headers: {
       Origin: origin,
       'Content-Type': 'application/json',
-      Cookie: cookie,
+      ...held,
     },
     body: JSON.stringify({ mode }),
   })
@@ -87,16 +104,8 @@ async function callback(
     { headers: { Cookie: cookie }, redirect: 'manual' },
   )
 }
-function sessionCookie(response: Response) {
-  return response.headers
-    .getSetCookie()
-    .find((cookie) => cookie.startsWith('flowlens_session='))!
-    .split(';')[0]!
-}
-async function session(cookie: string) {
-  const response = await fetch(`${origin}/api/auth/session`, {
-    headers: { Cookie: cookie },
-  })
+async function session(held: Held) {
+  const response = await fetch(`${origin}/api/auth/session`, { headers: held })
   const value = (await response.json()) as { session: WorkspaceSession | null }
   return value.session
 }
@@ -115,29 +124,29 @@ describe('Google browser login boundary', () => {
     expect(finished.headers.get('content-security-policy')).toContain(
       "default-src 'none'",
     )
-    const cookie = sessionCookie(finished)
-    const first = (await session(cookie))!
+    const held = await heldAfter(finished)
+    const first = (await session(held))!
     expect(first.needsWorkspaceName).toBe(true)
     expect(first.connections).toEqual([])
     expect(JSON.stringify(first)).not.toMatch(/subject|verifier|nonce|token/i)
     const named = await fetch(`${origin}/api/workspace/name`, {
       method: 'PUT',
       headers: {
-        Cookie: cookie,
+        ...held,
         Origin: origin,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ name: 'Fictional team' }),
     })
     expect(named.status).toBe(200)
-    expect((await session(cookie))?.needsWorkspaceName).toBeUndefined()
+    expect((await session(held))?.needsWorkspaceName).toBeUndefined()
     expect((await callback(tx)).status).toBe(303)
     await start()
     const returning = await callback(transactions.at(-1)!)
-    const secondCookie = sessionCookie(returning)
-    expect(secondCookie).not.toBe(cookie)
-    expect((await session(secondCookie))?.user.id).toBe(first.user.id)
-    expect((await session(secondCookie))?.workspaceName).toBe('Fictional team')
+    const second = await heldAfter(returning)
+    expect(second.Cookie).not.toBe(held.Cookie)
+    expect((await session(second))?.user.id).toBe(first.user.id)
+    expect((await session(second))?.workspaceName).toBe('Fictional team')
   })
   it('rejects missing browser binding, expired state, and provider failure without leaking details', async () => {
     await start()
@@ -188,17 +197,68 @@ describe('Google browser login boundary', () => {
         workspaceName: 'Original workspace',
       }),
     })
-    const cookie = sessionCookie(registered)
-    const user = (await session(cookie))?.user.id
-    expect((await start('link', cookie)).status).toBe(200)
+    const held = await heldAfter(registered)
+    const user = (await session(held))?.user.id
+    expect((await start('link', held)).status).toBe(200)
     const linked = await callback(transactions.at(-1)!)
-    expect((await session(sessionCookie(linked)))?.user.id).toBe(user)
-    expect(await session(cookie)).toBeNull()
+    expect((await session(await heldAfter(linked)))?.user.id).toBe(user)
+    expect(await session(held)).toBeNull()
     await start()
     const login = await callback(transactions.at(-1)!)
-    expect((await session(sessionCookie(login)))?.workspaceName).toBe(
+    expect((await session(await heldAfter(login)))?.workspaceName).toBe(
       'Original workspace',
     )
+  })
+  it('creates no account on a copy that steerloom opens, and still opens a linked one', async () => {
+    await stop()
+    await serve(true)
+    await start()
+    const stranger = await callback(transactions.at(-1)!)
+    expect(stranger.status).toBe(303)
+    expect(stranger.headers.get('location')).toBe('/?google=error')
+    expect(
+      stranger.headers
+        .getSetCookie()
+        .some((c) => c.startsWith('flowlens_session=')),
+    ).toBe(false)
+    // The owner opens Steerloom and links Google from the workspace.
+    const opened = await fetch(`${origin}/api/auth/start`, {
+      method: 'POST',
+      headers: {
+        Origin: 'null',
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: `code=${'a'.repeat(64)}`,
+    })
+    const held = await heldAfter(opened)
+    expect((await session(held))?.workspaceName).toBe('Mine')
+    // The cookie alone, which other programs here are sent too, links nothing.
+    expect((await start('link', { Cookie: held.Cookie! })).status).toBe(400)
+    expect((await start('link', held)).status).toBe(200)
+    await callback(transactions.at(-1)!)
+    await start()
+    const login = await callback(transactions.at(-1)!)
+    const returned = await heldAfter(login)
+    expect(Object.keys(returned)).toEqual(['Cookie', 'X-Steerloom-Page'])
+    expect((await session(returned))?.workspaceName).toBe('Mine')
+  })
+  it('finds its cookies behind others of the same name, which another program’s page can set', async () => {
+    const other = 'b'.repeat(64)
+    await start()
+    const opened = await callback(
+      transactions.at(-1)!,
+      `steerloom_google=${other}; ${browsers.at(-1)}`,
+    )
+    expect(opened.status).toBe(200)
+    const held = await heldAfter(opened)
+    // Somebody is signed in here now, so a second sign-in does not go on.
+    await start()
+    const second = await callback(
+      transactions.at(-1)!,
+      `${browsers.at(-1)}; flowlens_session=${other}; ${held.Cookie}`,
+    )
+    expect(second.status).toBe(303)
+    expect(await session(held)).not.toBeNull()
   })
   it('does not link after logout or permit the same identity to take another workspace', async () => {
     const registered = await fetch(`${origin}/api/auth/register`, {
@@ -210,20 +270,20 @@ describe('Google browser login boundary', () => {
         workspaceName: 'Original workspace',
       }),
     })
-    const cookie = sessionCookie(registered)
-    await start('link', cookie)
+    const held = await heldAfter(registered)
+    await start('link', held)
     const tx = transactions.at(-1)!
     await fetch(`${origin}/api/auth/logout`, {
       method: 'POST',
       headers: {
-        Cookie: cookie,
+        ...held,
         Origin: origin,
         'Content-Type': 'application/json',
       },
       body: '{}',
     })
     expect((await callback(tx)).status).toBe(303)
-    expect(await session(cookie)).toBeNull()
+    expect(await session(held)).toBeNull()
   })
 })
 

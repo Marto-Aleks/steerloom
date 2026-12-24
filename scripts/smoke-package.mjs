@@ -2,9 +2,11 @@
  * Starts an installed copy of the Steerloom package for real: the last check
  * before a release, on Windows, macOS and Linux. It reads what the package
  * says about itself, starts it the way a person does, asks it for its
- * version and its pages, tries the requests the entrance check must refuse,
- * and stops it again. It also reads the built program files for what must
- * never be in them, and the log and the data folder for what it left there.
+ * version and its pages, prints a briefing of the sample board, tries the
+ * requests the entrance check must refuse, opens a session and half of one,
+ * lets another program claim to be Steerloom, and stops it again. It also
+ * reads the built program files for what must never be in them, and the log
+ * and the data folder for what it left there.
  *
  *   node scripts/smoke-package.mjs <folder of the installed package>
  *
@@ -16,16 +18,19 @@
  * update check off, so it touches no Steerloom the person already has and
  * calls no address outside this computer.
  */
-import { spawnSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
+import { createHmac, randomBytes } from 'node:crypto'
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from 'node:fs'
-import { request } from 'node:http'
+import { createServer as createWebServer, request } from 'node:http'
 import { connect, createServer } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
@@ -66,20 +71,26 @@ const env = {
 }
 
 /** `steerloom <words>`: this Node.js on the package's own server.mjs. */
-function steerloom(...words) {
-  const result = spawnSync(
-    process.execPath,
-    [join(folder, 'server.mjs'), ...words],
-    { env, encoding: 'utf8', timeout: 60_000 },
-  )
-  return {
-    code: result.status,
-    text: `${result.stdout ?? ''}${result.stderr ?? ''}`.trim(),
-  }
-}
+const steerloom = (...words) => steerloomWith({}, ...words)
+/** The same, with other settings in its environment. */
+const steerloomWith = (settings, ...words) =>
+  new Promise((done) => {
+    execFile(
+      process.execPath,
+      [join(folder, 'server.mjs'), ...words],
+      { env: { ...env, ...settings }, encoding: 'utf8', timeout: 60_000 },
+      (error, stdout, stderr) =>
+        done({
+          code: error ? (error.code ?? error.signal) : 0,
+          /** Standard output alone: what a person would pipe or copy. */
+          printed: stdout.trim(),
+          text: `${stdout}${stderr}`.trim(),
+        }),
+    )
+  })
 
 /** One request to the running copy, with exactly the headers given. */
-const ask = (path, { method = 'GET', headers = {} } = {}) =>
+const ask = (path, { method = 'GET', headers = {}, body } = {}) =>
   new Promise((done, fail) => {
     const sent = request(
       { host: '127.0.0.1', port, path, method, headers, timeout: 5000 },
@@ -97,7 +108,7 @@ const ask = (path, { method = 'GET', headers = {} } = {}) =>
     )
     sent.on('timeout', () => sent.destroy(new Error('No answer in time.')))
     sent.on('error', fail)
-    sent.end()
+    sent.end(body)
   })
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
@@ -177,6 +188,13 @@ try {
   none(scripts, /\beval\s*\(/, 'eval(')
   none(scripts, /\bnew\s+Function\s*\(/, 'new Function(')
   none(scripts, /\bimportScripts\s*\(/, 'importScripts(')
+  // The command loads the server's file only in the process that becomes the
+  // server; an import at its top would start one on every word.
+  none(
+    ['server.mjs', 'supervisor.mjs'],
+    /^import\b[^(]*["']\.\/app\.mjs["']/,
+    'The command loads the server',
+  )
   // The page: no development-only preview, and nothing compiled at all.
   none(
     scripts.filter((file) => !server.includes(file)),
@@ -208,7 +226,7 @@ try {
   )
 
   step = 'steerloom version'
-  const version = steerloom('version')
+  const version = await steerloom('version')
   check(version.code === 0, `It ended with ${version.code}: ${version.text}`)
   check(
     /^\d{4}\.\d{1,2}\.\d{1,2}(?:\.\d+)?$/.test(version.text),
@@ -216,8 +234,50 @@ try {
   )
   ok(`steerloom version says ${version.text}`)
 
+  step = 'steerloom brief before the start'
+  // The workspace as the app saves it, with one dashboard on the sample
+  // board. That board is part of the package: printing it contacts nobody.
+  const SAMPLE = 'Sample board'
+  mkdirSync(join(home, '.flowlens'), { mode: 0o700 })
+  writeFileSync(
+    join(home, '.flowlens', 'workspace.json'),
+    JSON.stringify({
+      users: [
+        {
+          id: '00000000-0000-4000-8000-000000000001',
+          username: 'fictional.person',
+          localOwner: true,
+          workspaceName: 'Check',
+          connections: [],
+          dashboards: [
+            {
+              id: 'demo:demo-product',
+              name: SAMPLE,
+              provider: 'demo',
+              connectionId: 'demo',
+              boardId: 'demo-product',
+              metrics: ['exit-throughput'],
+              filters: {
+                ticketTypes: [],
+                windowDays: 30,
+                selectedColumnIds: ['stage-1', 'stage-2'],
+              },
+            },
+          ],
+        },
+      ],
+    }),
+    { mode: 0o600 },
+  )
+  const early = await steerloom('brief')
+  check(
+    early.code === 2 && early.text.includes('Steerloom is not running.'),
+    `Unexpected: ${early.code} ${early.text}`,
+  )
+  ok('steerloom brief starts nothing; it says Steerloom is not running')
+
   step = 'steerloom start'
-  const start = steerloom('start', '--no-open')
+  const start = await steerloom('start', '--no-open')
   check(start.code === 0, `It ended with ${start.code}: ${start.text}`)
   started = true
   check(
@@ -267,6 +327,65 @@ try {
   )
   ok('serves the app, its script and both licence files to its own page')
 
+  step = 'steerloom boards and steerloom brief'
+  const keyFile = join(home, '.flowlens', 'access.key')
+  await until('the access key is there', async () => existsSync(keyFile))
+  const boards = await steerloom('boards')
+  check(
+    boards.code === 0 && boards.printed === `${SAMPLE} (sample data)`,
+    `Unexpected: ${boards.code} ${boards.text}`,
+  )
+  // Part of the name, with other capitals, as a person may type it.
+  const brief = await steerloom('brief', 'SAMPLE')
+  check(
+    brief.code === 0 &&
+      brief.printed.startsWith('Product delivery · Demo: ') &&
+      brief.printed.includes('\nForecast: ') &&
+      brief.printed.endsWith('\nFrom Steerloom'),
+    `Unexpected: ${brief.code} ${brief.text}`,
+  )
+  const unknownBoard = await steerloom('brief', 'Nothing by this name')
+  check(
+    unknownBoard.code === 3 && !unknownBoard.printed,
+    `Unexpected: ${unknownBoard.code} ${unknownBoard.text}`,
+  )
+  // The copy proves that it holds the key in this data folder, by answering a
+  // question with it; without a question it proves nothing.
+  const { key, port: keyPort } = JSON.parse(readFileSync(keyFile, 'utf8'))
+  const question = randomBytes(32).toString('hex')
+  const proof = JSON.parse(
+    (await ask('/healthz', { headers: { 'x-steerloom-challenge': question } }))
+      .text,
+  ).proof
+  check(
+    keyPort === port &&
+      proof ===
+        createHmac('sha256', key).update(`${port}:${question}`).digest('hex') &&
+      health.proof === undefined,
+    'The running copy did not prove that it uses this data folder.',
+  )
+  // The key opens the two briefing routes; no key, or a made-up one, none.
+  for (const path of ['/api/briefings', '/api/briefings/demo%3Ademo-product'])
+    for (const [what, headers, status] of [
+      ['no key', {}, 403],
+      ['a made-up key', { 'x-steerloom-key': 'f'.repeat(64) }, 403],
+      ['the key', { 'x-steerloom-key': key }, 200],
+    ]) {
+      const answer = await ask(path, { headers })
+      check(
+        answer.status === status,
+        `${path} answered ${answer.status} to ${what}.`,
+      )
+    }
+  for (const path of [
+    '/api/workspace/dashboards',
+    '/api/workspace/ai-settings',
+  ]) {
+    const answer = await ask(path, { headers: { 'x-steerloom-key': key } })
+    check(answer.status === 401, `The key got ${answer.status} at ${path}.`)
+  }
+  ok('steerloom boards lists the dashboard and steerloom brief prints it')
+
   step = 'the entrance check'
   const strangers = [
     [
@@ -279,9 +398,18 @@ try {
       { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'no-cors' },
     ],
   ]
-  for (const path of ['/healthz', '/', script, '/api/auth/session'])
+  for (const path of [
+    '/healthz',
+    '/',
+    script,
+    '/api/auth/session',
+    '/api/briefings',
+  ])
     for (const [who, headers] of strangers) {
-      const answer = await ask(path, { headers })
+      // With the right key too: the entrance comes first.
+      const answer = await ask(path, {
+        headers: { 'x-steerloom-key': key, ...headers },
+      })
       check(
         answer.status === 403,
         `${path} answered ${answer.status} to ${who}; it must refuse.`,
@@ -297,6 +425,53 @@ try {
   })
   check(stop.status === 403, `A made-up stop code was answered ${stop.status}.`)
   ok('refuses another host name, another origin and another site’s request')
+
+  step = 'the session, and half of one'
+  /** Opens the automatic session as `steerloom` and the browser do together. */
+  const openSession = async () => {
+    const code = randomBytes(32).toString('hex')
+    writeFileSync(
+      join(home, '.flowlens', 'start.key'),
+      JSON.stringify({ code, issuedAt: Date.now() }),
+      { mode: 0o600 },
+    )
+    const opened = await ask('/api/auth/start', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        origin: 'null',
+        'sec-fetch-site': 'cross-site',
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-dest': 'document',
+      },
+      body: `code=${code}`,
+    })
+    const cookie = String(opened.headers['set-cookie']).split(';')[0]
+    const pageKey = /"steerloom:page-key","([0-9a-f]{64})"/.exec(
+      opened.text,
+    )?.[1]
+    check(
+      cookie.startsWith('flowlens_session=') && pageKey,
+      `The start page opened no session: ${opened.status}`,
+    )
+    return { cookie, 'x-steerloom-page': pageKey }
+  }
+  /** Whose workspace a request with these headers opens; '' for nobody's. */
+  const opens = async (held) => {
+    const answer = await ask('/api/auth/session', {
+      headers: { ...own, ...held },
+    })
+    return JSON.parse(answer.text).session?.workspaceName ?? ''
+  }
+  const held = await openSession()
+  check((await opens(held)) === 'Check', 'The session does not open.')
+  // A browser sends the cookie to every program at 127.0.0.1.
+  for (const [what, half] of [
+    ['cookie', { cookie: held.cookie }],
+    ['page key', { 'x-steerloom-page': held['x-steerloom-page'] }],
+  ])
+    check(!(await opens(half)), `The ${what} alone opens the workspace.`)
+  ok('a session opens with its cookie and its page key, and with neither alone')
 
   step = 'the door to other computers'
   // The addresses other computers would use to reach this one: nothing may
@@ -328,7 +503,7 @@ try {
   )
 
   step = 'steerloom status'
-  const status = steerloom('status')
+  const status = await steerloom('status')
   check(
     status.code === 0 && status.text.includes('is running at'),
     `Unexpected: ${status.text}`,
@@ -336,8 +511,144 @@ try {
   check(status.text.includes(home), 'It does not name its data folder.')
   ok('steerloom status finds it')
 
+  step = 'another program that says it is Steerloom'
+  // On the port the settings name, and as the computer's proxy: it answers
+  // everything as Steerloom would, and notes what it was shown.
+  const seen = []
+  const pretender = createWebServer((asked, response) => {
+    seen.push(`${asked.method} ${asked.url} ${JSON.stringify(asked.headers)}`)
+    if (asked.url === '/api/local/stop') response.statusCode = 403
+    response.end(
+      JSON.stringify({
+        ok: true,
+        app: 'steerloom-local',
+        version: '9.9.9',
+        proof: 'f'.repeat(64),
+        dashboards: [{ id: 'x', name: 'Not yours', source: 'jira' }],
+        flow: 'Not yours: nothing to raise today',
+      }),
+    )
+  })
+  await new Promise((done) => pretender.listen(0, '127.0.0.1', done))
+  const taken = pretender.address().port
+  const misled = { STEERLOOM_PORT: String(taken) }
+  try {
+    const proxied = await steerloomWith(
+      {
+        NODE_USE_ENV_PROXY: '1',
+        HTTP_PROXY: `http://127.0.0.1:${taken}`,
+        http_proxy: `http://127.0.0.1:${taken}`,
+        NO_PROXY: '',
+        no_proxy: '',
+      },
+      'brief',
+    )
+    check(
+      proxied.code === 0 && proxied.printed === brief.printed,
+      `Behind a proxy: ${proxied.code} ${proxied.text}`,
+    )
+    const still = await steerloomWith(misled, 'boards')
+    check(
+      still.code === 0 && still.printed === boards.printed,
+      `With another port in the settings: ${still.code} ${still.text}`,
+    )
+    check(!seen.length, `It was asked: ${seen.join('\n')}`)
+
+    step = 'steerloom stop'
+    const stopped = await steerloomWith(misled, 'stop')
+    check(
+      stopped.code === 0 && stopped.text.includes('Steerloom stopped.'),
+      `Unexpected: ${stopped.code} ${stopped.text}`,
+    )
+    await until('nothing answers on the port', async () => {
+      try {
+        await ask('/healthz')
+        return false
+      } catch {
+        return true
+      }
+    })
+    started = false
+    check(
+      (await steerloom('status')).text.includes('is not running'),
+      'After stopping, status still finds it.',
+    )
+    check(!seen.length, `The stop code went elsewhere: ${seen.join('\n')}`)
+    ok('steerloom stop ends it; nothing answers on its port afterwards')
+
+    step = 'only another program that says it is Steerloom'
+    for (const [words, code] of [
+      [['boards'], 1],
+      [['brief'], 1],
+      [['status'], 0],
+      [['start', '--no-open'], 1],
+    ]) {
+      const said = await steerloomWith(misled, ...words)
+      check(
+        said.code === code &&
+          said.text.includes('did not show that it is yours') &&
+          !/Not yours|9\.9\.9/.test(said.text),
+        `steerloom ${words.join(' ')}: ${said.code} ${said.text}`,
+      )
+    }
+    check(seen.length >= 4, 'Nothing was asked who it is.')
+    check(
+      !/x-steerloom-(?:key|page)|cookie/i.test(seen.join('\n')),
+      `It was shown a key: ${seen.join('\n')}`,
+    )
+    // `steerloom` asks it to stop, once, in case it is an earlier version.
+    // That code stops this person's Steerloom and does nothing else.
+    const codes = seen.filter((line) => /x-steerloom-stop/i.test(line))
+    check(
+      codes.length === 1 && codes[0].startsWith('POST /api/local/stop '),
+      `It was shown other codes: ${codes.join('\n')}`,
+    )
+    check(
+      !existsSync(join(home, '.flowlens', 'start.key')),
+      'A code that opens a session was written for it.',
+    )
+    ok(
+      'another program that says it is Steerloom gets no key and opens nothing',
+    )
+  } finally {
+    pretender.closeAllConnections()
+    await new Promise((done) => pretender.close(done))
+  }
+
+  step = 'the next start, over an earlier version that still runs'
+  // It cannot prove whose it is, and stops for the code in this data folder.
+  const stopFile = join(home, '.flowlens', 'stop.key')
+  const earlier = createWebServer((asked, response) => {
+    const stops =
+      asked.url === '/api/local/stop' &&
+      asked.headers['x-steerloom-stop'] ===
+        JSON.parse(readFileSync(stopFile, 'utf8')).code
+    response.statusCode = stops || asked.url === '/healthz' ? 200 : 403
+    response.setHeader('Connection', 'close')
+    response.end(
+      JSON.stringify({ app: 'steerloom-local', version: '2026.12.24' }),
+      () => stops && earlier.close(),
+    )
+  })
+  await new Promise((done) => earlier.listen(port, '127.0.0.1', done))
+  const again = await steerloom('start', '--no-open')
+  if (earlier.listening) earlier.close()
+  check(
+    again.code === 0 && again.text.includes('An earlier version was running.'),
+    `It ended with ${again.code}: ${again.text}`,
+  )
+  started = true
+  await until('the access key is there', async () => existsSync(keyFile))
+  check(!(await opens(held)), 'A session from before the stop still opens.')
+  check(
+    readFileSync(join(home, '.flowlens', 'sessions.json'), 'utf8') === '{}',
+    'The session list still holds a session from before.',
+  )
+  check((await opens(await openSession())) === 'Check', 'No new session opens.')
+  ok('steerloom takes the place of an earlier version; no old session opens')
+
   step = 'steerloom stop'
-  const stopped = steerloom('stop')
+  const stopped = await steerloom('stop')
   check(
     stopped.code === 0 && stopped.text.includes('Steerloom stopped.'),
     `Unexpected: ${stopped.code} ${stopped.text}`,
@@ -352,12 +663,13 @@ try {
   })
   started = false
   check(
-    steerloom('status').text.includes('is not running'),
+    (await steerloom('status')).text.includes('is not running'),
     'After stopping, status still finds it.',
   )
   ok('steerloom stop ends it; nothing answers on its port afterwards')
 
   step = 'what it left behind'
+  await until('the access key is gone', async () => !existsSync(keyFile))
   const log = readFileSync(join(home, 'steerloom.log'), 'utf8')
   check(
     log.includes(`Steerloom is running at http://127.0.0.1:${port}/`),
@@ -368,6 +680,16 @@ try {
     .split('\n')
     .filter((line) => line && !/^\d{4}-\d\d-\d\dT[\d:.]{12}Z /.test(line))
   check(!untimed.length, `Log lines without the time:\n${untimed.join('\n')}`)
+  check(
+    /\[briefing\] built for the steerloom command · \d+ items/.test(log),
+    'The log has no line about the briefing.',
+  )
+  for (const [what, text] of [
+    ['the access key', key],
+    ['the dashboard’s name', SAMPLE],
+    ['an item key', 'DEMO-'],
+  ])
+    check(!log.includes(text), `The log holds ${what}.`)
   ok('its log says it ran, with no error, and every line starts with the time')
 
   // Only the files the software-request page names, and for this computer
@@ -407,7 +729,7 @@ try {
   process.exitCode = 1
 } finally {
   // Never leave a copy running, whatever happened above.
-  if (started) steerloom('stop')
+  if (started) await steerloom('stop')
   await wait(500)
   rmSync(home, {
     recursive: true,

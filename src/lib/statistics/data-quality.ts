@@ -662,7 +662,7 @@ function verdictFor({
 }
 
 function count(value: number, noun: string): string {
-  return `${value.toLocaleString('en')} ${value === 1 ? noun : `${noun}s`}`
+  return `${value.toLocaleString()} ${value === 1 ? noun : `${noun}s`}`
 }
 
 function listOf(names: string[]): string {
@@ -675,7 +675,7 @@ function lowerFirst(value: string): string {
 }
 
 function day(time: number): string {
-  return new Date(time).toLocaleDateString('en-GB', {
+  return new Date(time).toLocaleDateString(undefined, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',

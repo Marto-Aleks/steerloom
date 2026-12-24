@@ -16,7 +16,6 @@
   background: var(--surface-raised);
   box-shadow: var(--shadow-inner), var(--shadow-level-3);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 /* Launcher: the floating pill that opens the panel. */

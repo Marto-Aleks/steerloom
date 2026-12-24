@@ -11,8 +11,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import type { CycleTimePoint, FlowMetrics } from '../../types'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import type { CycleTimePoint, FlowMetrics, ThroughputPoint } from '../../types'
+import { useMemo } from 'react'
 import { weekStart } from '../../lib/statistics'
 import { chartPalette } from './chart-theme'
 import {
@@ -24,7 +24,7 @@ import {
   ReferencePill,
   ThroughputTooltip,
 } from './chart-parts'
-import { columnIndex, pinAt, type Pin } from './chart-pin'
+import { ActiveColumn, useChartPin } from './use-chart-pin'
 import {
   formatDays,
   formatNumber,
@@ -51,19 +51,15 @@ export function ReportCharts({
   partialWeeks,
   animate,
 }: ReportChartsProps) {
-  // A clicked bar freezes its tooltip where it is (hover stays as it is):
+  // A pinned column freezes its tooltip where it is (hover stays as it is):
   // the frozen copy is ours, placed where Recharts had drawn the hover one.
-  const [pinnedWeek, setPinnedWeek] = useState<Pin | null>(null)
-  const throughputPlot = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!pinnedWeek) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      setPinnedWeek(null)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [pinnedWeek])
+  const {
+    pinned: pinnedWeek,
+    close,
+    plotProps,
+    onColumnClick,
+    onActive,
+  } = useChartPin(metrics.weeklyThroughput.map(({ week }) => week))
   const itemsByWeek = useMemo(() => {
     const groups = new Map<string, CycleTimePoint[]>()
     for (const point of metrics.cycleTimes) {
@@ -108,25 +104,12 @@ export function ReportCharts({
             : 'Items finished'
         }
       >
-        <div ref={throughputPlot} className="chart-pinnable">
+        <div {...plotProps}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={metrics.weeklyThroughput}
               margin={{ top: 10, right: 8, left: -16, bottom: 0 }}
-              onClick={(state, event) => {
-                // The whole column is the target, not only the bar: a
-                // two-item bar is a sliver, its column is not.
-                const week = metrics.weeklyThroughput[columnIndex(state)]?.week
-                if (!week) {
-                  setPinnedWeek(null)
-                  return
-                }
-                setPinnedWeek((current) =>
-                  current?.key === week
-                    ? null
-                    : pinAt(week, throughputPlot.current, event),
-                )
-              }}
+              onClick={onColumnClick}
             >
               <defs>
                 <linearGradient
@@ -195,6 +178,10 @@ export function ReportCharts({
                 }}
                 content={<ThroughputTooltip partialWeeks={partialWeeks} />}
               />
+              <ActiveColumn<ThroughputPoint>
+                onActive={onActive}
+                keyOf={({ week }) => week}
+              />
               <Bar
                 dataKey="items"
                 fill="url(#throughputBarFill)"
@@ -248,7 +235,7 @@ export function ReportCharts({
                   : []
               }
               items={itemsByWeek.get(pinnedWeekPoint.week) ?? []}
-              onClose={() => setPinnedWeek(null)}
+              onClose={close}
             />
           )}
         </div>

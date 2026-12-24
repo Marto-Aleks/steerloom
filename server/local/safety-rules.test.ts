@@ -19,8 +19,14 @@ import {
 import { storedFields } from '../build/stored-fields'
 import { setOutboundRule, type Purpose } from '../http/outbound'
 import { createWorkspaceServices } from '../workspace/vite-plugin'
+import {
+  ACCESS_KEY_FILE,
+  ACCESS_KEY_HEADER,
+  CHALLENGE_HEADER,
+} from './access-key'
 import { windowLaunches } from './open-window'
 import {
+  ACCESS_KEY_USES,
   BROWSER_MODULES,
   BROWSER_STORAGE,
   BUILT_ADDRESSES,
@@ -29,11 +35,12 @@ import {
   LOG_WRITERS,
   OUTBOUND_FILE,
   OUTSIDE_HOSTS,
-  OWN_ADDRESS_ONLY,
+  OWN_ADDRESS_FILE,
   OWN_HOSTS,
   PROGRAMS,
   PROGRAM_STARTERS,
   SCHEDULERS,
+  SECRETS_CHECKED,
   SERVER_MODULES,
   SHELLS,
   STORED_FIELDS,
@@ -364,10 +371,148 @@ describe('4. It opens no new door', () => {
     )
   })
 
+  it('lets the access key open the two briefing routes only', () => {
+    // app.test.ts tries the key on every other route. Here: nobody else uses
+    // anything of it, and the app in the browser knows nothing of it.
+    const uses: Record<string, string[]> = {}
+    for (const { path, source } of shipped) {
+      const names = nodesOf(source)
+        .filter(
+          (node): node is ts.ImportDeclaration | ts.ExportDeclaration =>
+            (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+            node.moduleSpecifier !== undefined &&
+            ts.isStringLiteral(node.moduleSpecifier) &&
+            /(?:^|\/)access-key$/.test(node.moduleSpecifier.text),
+        )
+        .flatMap((node) =>
+          ts.isImportDeclaration(node)
+            ? namesFrom(source, (node.moduleSpecifier as ts.StringLiteral).text)
+            : ['export'],
+        )
+      if (names.length) uses[path] = sorted(new Set(names))
+    }
+    expect(uses).toEqual(
+      Object.fromEntries(
+        Object.entries(ACCESS_KEY_USES).map(([path, names]) => [
+          path,
+          sorted(names),
+        ]),
+      ),
+    )
+    const naming = (text: string, files: ShippedFile[]) =>
+      paths(
+        files.filter(({ source }) =>
+          textsOf(source).some((found) =>
+            found.toLowerCase().includes(text.toLowerCase()),
+          ),
+        ),
+      )
+    for (const header of [ACCESS_KEY_HEADER, CHALLENGE_HEADER])
+      expect(naming(header, shipped)).toEqual(['server/local/access-key.ts'])
+    expect(naming(ACCESS_KEY_FILE, browser)).toEqual([])
+    // Its file has two answers to give, behind one check: the list and one
+    // briefing. All it says leaves through `send`, which alone writes to the
+    // answer.
+    const route = file('server/briefing/route.ts').source
+    expect(callsOf(route, 'sameSecret')).toHaveLength(1)
+    expect(mentions(route, 'key')).toHaveLength(1)
+    expect(
+      callsOf(route, 'send')
+        .map((node) =>
+          (node as ts.CallExpression).arguments.map((argument) =>
+            argument.getText(route),
+          ),
+        )
+        .filter(([status]) => status === '200'),
+    ).toEqual([
+      ['200', '{ dashboards: own ? listBriefings(own) : [] }'],
+      ['200', 'await buildDashboardBriefing(own, id, controller.signal)'],
+    ])
+    expect(
+      sorted(
+        mentions(route, 'response').map((node) => node.parent.getText(route)),
+      ),
+    ).toEqual([
+      'response.end',
+      'response.on',
+      'response.setHeader',
+      'response.setHeader',
+      'response.setHeader',
+      'response.statusCode',
+      'response.writableEnded',
+      'response: ServerResponse',
+    ])
+    // The key goes from the start of Steerloom to that file and to the proof:
+    // not into the log, and not on under another name.
+    const main = file('server/local/main.ts').source
+    expect(
+      sorted(
+        mentions(main, 'accessKey').map((node) => node.parent.getText(main)),
+      ),
+    ).toEqual([
+      '() => accessKey',
+      "accessKey = ''",
+      'accessKey = newAccessKey(accessFile, port)',
+      'endAccessKey(accessFile, accessKey)',
+      'proofOf(accessKey, port, challenge)',
+    ])
+    expect(
+      callsOf(main, 'briefingRoutes').map((node) => node.getText(main)),
+    ).toEqual([expect.stringContaining('key: () => accessKey,')])
+  })
+
+  it('checks every key and code in constant time, each where it was reviewed', () => {
+    expect(
+      paths(
+        server.filter(({ source }) => callsOf(source, 'sameSecret').length),
+      ),
+    ).toEqual(sorted(Object.keys(SECRETS_CHECKED)))
+    expect(
+      paths(
+        server.filter(
+          ({ source }) => callsOf(source, 'timingSafeEqual').length,
+        ),
+      ),
+    ).toEqual(['server/http/same-secret.ts', 'server/workspace/store.ts'])
+  })
+
+  it('opens no session route for the cookie alone', () => {
+    // The browser sends it to every program at 127.0.0.1. One place turns a
+    // cookie into a person, and there it needs the page key too.
+    const { source } = file('server/workspace/vite-plugin.ts')
+    const user = nodesOf(source).filter(
+      (node): node is ts.VariableDeclaration =>
+        ts.isVariableDeclaration(node) &&
+        node.name.getText(source) === 'userId',
+    )
+    expect(user.map((node) => node.initializer?.getText(source))).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/!keys \|\| keys\.shown\(request, token\)/),
+      ]),
+    )
+    const readers = (name: string) =>
+      paths(server.filter(({ source }) => callsOf(source, name).length))
+    expect(readers('readSecretCookie')).toEqual([])
+    expect(readers('readSecretCookies')).toEqual([
+      'server/http/cookies.ts',
+      'server/http/pending-authorizations.ts',
+      'server/workspace/google.ts',
+      'server/workspace/vite-plugin.ts',
+    ])
+    expect(callsOf(source, 'readSecretCookies')).toHaveLength(1)
+  })
+
   it('takes from the network modules only what cannot listen or connect', () => {
     const names = (module: string) =>
       sorted(new Set(server.flatMap(({ source }) => namesFrom(source, module))))
-    expect(names('node:http')).toEqual(['createServer'])
+    expect(namesFrom(file('server/local/main.ts').source, 'node:http')).toEqual(
+      ['createServer'],
+    )
+    // The commands' one question to this computer: see “sends requests
+    // through one file only”.
+    expect(namesFrom(file(OWN_ADDRESS_FILE).source, 'node:http')).toEqual([
+      'request',
+    ])
     expect(names('node:net')).toEqual(['BlockList', 'isIP'])
     expect(names('node:dns')).toEqual(['lookup'])
     // The certificates the computer trusts: read and set, nothing opened.
@@ -438,24 +583,35 @@ describe('5. It calls no new address', () => {
       ),
     ).toEqual([OUTBOUND_FILE])
     expect(namesFrom(file(OUTBOUND_FILE).source, 'undici')).toEqual(['fetch'])
-    // Node's own fetch: only the stop and status commands, to this computer.
-    const globals = server.filter(
-      ({ path, source }) =>
-        path !== OUTBOUND_FILE &&
-        mentions(source, 'fetch').some(
-          (node) => !ts.isTypeQueryNode(node.parent),
+    // Node's own fetch is used nowhere.
+    expect(
+      paths(
+        server.filter(
+          ({ path, source }) =>
+            path !== OUTBOUND_FILE &&
+            nodesOf(source).some(
+              (node) =>
+                ts.isIdentifier(node) &&
+                node.text === 'fetch' &&
+                !ts.isTypeQueryNode(node.parent),
+            ),
         ),
+      ),
+    ).toEqual([])
+    // Its request function: one call, to this computer, past any proxy.
+    const { source: own } = file(OWN_ADDRESS_FILE)
+    const requests = callsOf(own, 'request') as ts.CallExpression[]
+    expect(requests).toHaveLength(1)
+    const [options] = requests[0]!.arguments
+    const given: Record<string, string> = Object.fromEntries(
+      (options as ts.ObjectLiteralExpression).properties.map((property) => [
+        property.name?.getText(own) ?? '',
+        ts.isPropertyAssignment(property)
+          ? property.initializer.getText(own)
+          : 'given',
+      ]),
     )
-    expect(paths(globals)).toEqual(sorted(OWN_ADDRESS_ONLY))
-    for (const path of OWN_ADDRESS_ONLY) {
-      const { source } = file(path)
-      const targets = callsOf(source, 'request').map((node) =>
-        (node as ts.CallExpression).arguments[0]!.getText(source),
-      )
-      expect(targets.length).toBeGreaterThan(0)
-      for (const target of targets)
-        expect(target).toMatch(/^`http:\/\/127\.0\.0\.1:\$\{portOf\(home\)\}\//)
-    }
+    expect(given).toMatchObject({ host: "'127.0.0.1'", agent: 'false' })
     // Nothing else that could open a connection.
     for (const { path, source } of server)
       for (const name of ['WebSocket', 'EventSource', 'XMLHttpRequest'])
@@ -483,7 +639,7 @@ describe('5. It calls no new address', () => {
     for (const { path, purpose, redirect } of calls) {
       // Written out, so the rule always knows which list applies.
       expect(purpose, path).toMatch(
-        /^'(?:ai|board|code|design|account|update|own)'$/,
+        /^'(?:ai|board|code|design|account|update)'$/,
       )
       // A key or token goes to the host that was checked, and no further.
       if (/'(?:ai|board|code|design)'/.test(purpose!))
@@ -651,7 +807,27 @@ describe('7. It stores no board content', () => {
       if (calls.length) found.push(path)
       // One text, written by the code. An error or a list handed over beside
       // a label is how something read from a board would reach the log.
-      for (const call of calls) expect(call.arguments, path).toHaveLength(1)
+      for (const call of calls) {
+        expect(call.arguments, path).toHaveLength(1)
+        // Nor is a key, a code or a password ever in one. An error's code,
+        // such as ECONNRESET, is the kind of error; `secret.provider` is the
+        // kind of board.
+        const names: string[] = []
+        const visit = (node: ts.Node) => {
+          if (node.getText(source) === 'secret.provider') return
+          if (ts.isIdentifier(node)) names.push(node.text)
+          ts.forEachChild(node, visit)
+        }
+        call.arguments.forEach(visit)
+        expect(
+          names.filter((name) =>
+            /key|token|(?<!error)code|secret|password|cookie|credential|proof|challenge/i.test(
+              name,
+            ),
+          ),
+          call.getText(source),
+        ).toEqual([])
+      }
       // And nothing writes past the console, where the time is added.
       expect(
         nodesOf(source).filter(

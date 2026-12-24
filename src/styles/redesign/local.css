@@ -54,8 +54,6 @@
   box-shadow: var(--shadow-level-1), var(--shadow-inner);
   backdrop-filter: blur(var(--glass-blur-medium))
     saturate(var(--glass-saturation));
-  -webkit-backdrop-filter: blur(var(--glass-blur-medium))
-    saturate(var(--glass-saturation));
 }
 .lp-gradient-text {
   background: linear-gradient(90deg, var(--accent), var(--brand));

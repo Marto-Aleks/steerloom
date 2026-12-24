@@ -93,7 +93,7 @@ const count = (value: number, word: string) =>
   `${value} ${word}${value === 1 ? '' : 's'}`
 const ago = (value: number) =>
   value < 1 ? 'today' : `${count(Math.floor(value), 'day')}`
-const lines = (value: number) => `${value.toLocaleString('en-US')} lines`
+const lines = (value: number) => `${value.toLocaleString()} lines`
 
 /** What the latest checks and the size add to an open pull request's line. */
 function changeNotes(pr: PullRequestRecord | undefined): string {

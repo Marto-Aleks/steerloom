@@ -117,6 +117,8 @@
   --gradient-brand: linear-gradient(135deg, #0a6ad8 0%, #0fa3b8 100%);
   --gradient-data: linear-gradient(180deg, #19c3d6 0%, #0a6ad8 100%);
   --gradient-risk: linear-gradient(90deg, #b86e00 0%, #c4423c 100%);
+  /* Something just worked: the spot icons' "on track" tile. */
+  --gradient-done: linear-gradient(180deg, #55bb8e 0%, #2f8f66 100%);
   --glow-brand: 0 12px 32px rgb(10 106 216 / 30%);
 
   --status-neutral-text: #536172;

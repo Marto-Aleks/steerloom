@@ -34,13 +34,13 @@ it('copies the brief as rich text with plain text beside it, and asks no server'
   const request = vi.spyOn(globalThis, 'fetch')
   render(<CopyBrief brief={brief} />)
 
-  const button = screen.getByRole('button', { name: 'Copy for Teams' })
-  expect(button).toHaveAccessibleDescription('No AI needed. Keys stay linked.')
+  const button = screen.getByRole('button', { name: 'Copy briefing' })
+  expect(button).toHaveAccessibleDescription('For any chat or email.')
   fireEvent.click(button)
 
   expect(
     await screen.findByRole('button', { name: 'Copied' }),
-  ).toHaveAccessibleDescription('Paste it into any chat or email.')
+  ).toHaveAccessibleDescription('Ready to paste, with links.')
   const [[items]] = write.mock.calls as [[FakeClipboardItem[]]]
   expect(items).toHaveLength(1)
   const { parts } = items[0]!
@@ -58,12 +58,12 @@ it('says "Copied" for a moment, then offers the copy again', async () => {
   Object.assign(navigator, { clipboard: { writeText } })
   render(<CopyBrief brief={brief} />)
 
-  fireEvent.click(screen.getByRole('button', { name: 'Copy for Teams' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Copy briefing' }))
   await act(() => vi.advanceTimersByTimeAsync(0))
   expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument()
   await act(() => vi.advanceTimersByTimeAsync(2400))
   expect(
-    screen.getByRole('button', { name: 'Copy for Teams' }),
+    screen.getByRole('button', { name: 'Copy briefing' }),
   ).toBeInTheDocument()
 })
 
@@ -72,7 +72,7 @@ it('copies plain text where the browser takes no rich text', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined)
   Object.assign(navigator, { clipboard: { writeText } })
   render(<CopyBrief brief={brief} />)
-  fireEvent.click(screen.getByRole('button', { name: 'Copy for Teams' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Copy briefing' }))
   expect(
     await screen.findByRole('button', { name: 'Copied' }),
   ).toBeInTheDocument()
@@ -83,7 +83,7 @@ it('copies plain text where the browser takes no rich text', async () => {
   const write = vi.fn().mockRejectedValue(new Error('no rich text'))
   Object.assign(navigator, { clipboard: { write, writeText } })
   render(<CopyBrief brief={brief} />)
-  fireEvent.click(screen.getByRole('button', { name: 'Copy for Teams' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Copy briefing' }))
   expect(
     await screen.findByRole('button', { name: 'Copied' }),
   ).toBeInTheDocument()
@@ -99,11 +99,11 @@ it('says so when the clipboard is blocked or missing, and lets the person try ag
   Object.assign(navigator, { clipboard: { writeText } })
   render(<CopyBrief brief={brief} />)
 
-  fireEvent.click(screen.getByRole('button', { name: 'Copy for Teams' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Copy briefing' }))
   expect(
     await screen.findByText('The browser blocked the clipboard. Try again.'),
   ).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Copy for Teams' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Copy briefing' }))
   expect(
     await screen.findByRole('button', { name: 'Copied' }),
   ).toBeInTheDocument()
@@ -111,17 +111,21 @@ it('says so when the clipboard is blocked or missing, and lets the person try ag
 
   Object.assign(navigator, { clipboard: undefined })
   render(<CopyBrief brief={brief} />)
-  fireEvent.click(screen.getByRole('button', { name: 'Copy for Teams' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Copy briefing' }))
   expect(
     await screen.findByText('The browser blocked the clipboard. Try again.'),
   ).toBeInTheDocument()
 })
 
-it('promises linked keys only when the brief has links', () => {
+it('promises links only when the brief has them', async () => {
+  Object.assign(navigator, {
+    clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
+  })
   render(<CopyBrief brief={{ ...brief, links: 0 }} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Copy briefing' }))
   expect(
-    screen.getByRole('button', { name: 'Copy for Teams' }),
-  ).toHaveAccessibleDescription('No AI needed.')
+    await screen.findByRole('button', { name: 'Copied' }),
+  ).toHaveAccessibleDescription('Ready to paste.')
 })
 
 it('in the briefing, copies what is on screen: the board, its signals and their items', async () => {
@@ -146,7 +150,7 @@ it('in the briefing, copies what is on screen: the board, its signals and their 
     />,
   )
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Copy for Teams' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Copy briefing' }))
   expect(
     await screen.findByRole('button', { name: 'Copied' }),
   ).toBeInTheDocument()

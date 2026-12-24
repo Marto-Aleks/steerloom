@@ -1,3 +1,4 @@
+import type { CommandPlatform } from '../../../lib/workspace/command-window'
 import {
   INSTALL_COMMAND,
   START_COMMAND,
@@ -7,7 +8,7 @@ import {
  * The install walkthrough: what the command window shows at each step.
  * Nothing here runs; the page plays it as an illustration.
  */
-export type GuidePlatform = 'unix' | 'windows'
+export type GuidePlatform = CommandPlatform
 
 export const NODE_CHECK_COMMAND = 'node --version'
 export const LOCAL_ADDRESS = 'http://127.0.0.1:5173/'
@@ -58,6 +59,7 @@ export const TERMINAL: TerminalBlock[] = [
     command: START_COMMAND,
     output: [
       `Steerloom is starting at ${LOCAL_ADDRESS}`,
+      'Print a briefing with: steerloom brief',
       'Stop it with: steerloom stop',
     ],
     wait: 6,

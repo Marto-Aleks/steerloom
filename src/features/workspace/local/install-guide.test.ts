@@ -54,9 +54,10 @@ it('keeps earlier commands on screen and never shows later ones', () => {
   expect(text(1, 0)).toEqual(['node --version', 'v22.19.0', ''])
   const last = text(2, SCENE_TICKS - 1)
   expect(last).toContain('added 1 package in 2s')
-  expect(last.slice(-4)).toEqual([
+  expect(last.slice(-5)).toEqual([
     'steerloom',
     'Steerloom is starting at http://127.0.0.1:5173/',
+    'Print a briefing with: steerloom brief',
     'Stop it with: steerloom stop',
     '',
   ])

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import {
   Bar,
   BarChart,
@@ -18,7 +18,7 @@ import {
   type SprintRef,
 } from '../../lib/statistics/sprint'
 import { ChartCard, PinnedTooltip, ReferencePill } from './chart-parts'
-import { columnIndex, pinAt, type Pin } from './chart-pin'
+import { ActiveColumn, useChartPin } from './use-chart-pin'
 import { chartPalette, tooltipStyle } from './chart-theme'
 import { formatNumber } from '../../lib/briefing/format'
 import { ItemKey } from './ItemKey'
@@ -26,8 +26,8 @@ import { chartAnimation, stagger } from './motion'
 
 /*
  * The last sprints, planned against finished, as the Kanban briefing's
- * "Items finished each week": hover a sprint for its numbers, click it to
- * pin them with its finished items one click from Jira, and what did not
+ * "Items finished each week": hover a sprint for its numbers, click it (or
+ * press Enter on it) to pin them with its finished items one click from Jira, and what did not
  * finish, came in late or went out. Escape or the × unpins. A board that
  * estimates in points gets its bars in points, like the planning check
  * under them. The next sprint's plan stands after them as an outlined bar,
@@ -59,16 +59,6 @@ export default function SprintHistoryChart({
   /** Under the chart: the next sprint's plan and the AI question. */
   footer?: ReactNode
 }) {
-  const [pinned, setPinned] = useState<Pin | null>(null)
-  const plot = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!pinned) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPinned(null)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [pinned])
   const chart = sprintChart(history, unit, planning)
   const inPoints = chart.unit === 'points'
   const { plan } = chart
@@ -92,6 +82,9 @@ export default function SprintHistoryChart({
         ]
       : []),
   ]
+  const { pinned, close, plotProps, onColumnClick, onActive } = useChartPin(
+    rows.map(({ id }) => id),
+  )
   const added = chart.addedPerSprint
   const pinnedRow = rows.find((row) => row.id === pinned?.key)
   const short = (name: string) => name.replace(/^sprint\s+/i, '')
@@ -124,24 +117,12 @@ export default function SprintHistoryChart({
         </>
       }
     >
-      <div ref={plot} className="chart-pinnable">
+      <div {...plotProps}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
             data={rows}
             margin={{ top: 10, right: 8, left: -16, bottom: 0 }}
-            onClick={(state, event) => {
-              // The whole column is the target, as on the weekly chart.
-              const row = rows[columnIndex(state)]
-              if (!row) {
-                setPinned(null)
-                return
-              }
-              setPinned((current) =>
-                current?.key === row.id
-                  ? null
-                  : pinAt(row.id, plot.current, event),
-              )
-            }}
+            onClick={onColumnClick}
           >
             <defs>
               <linearGradient
@@ -193,6 +174,7 @@ export default function SprintHistoryChart({
                 />
               }
             />
+            <ActiveColumn<Row> onActive={onActive} keyOf={({ id }) => id} />
             {plan && (
               <ReferenceLine
                 y={plan.usual}
@@ -266,7 +248,7 @@ export default function SprintHistoryChart({
             countLabel="finished"
             details={details(pinnedRow.view, unit)}
             items={pinnedRow.view.finished.map(asPoint)}
-            onClose={() => setPinned(null)}
+            onClose={close}
           />
         )}
         {/* The plan's bar opens what the next sprint holds now. */}
@@ -284,7 +266,7 @@ export default function SprintHistoryChart({
               </p>,
             ]}
             items={plan.items.map(asPoint)}
-            onClose={() => setPinned(null)}
+            onClose={close}
           />
         )}
       </div>

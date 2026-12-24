@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { AskAiTag } from '../../components/AskAiTag'
+import { CrashGuard } from '../../components/CrashGuard'
 import { StatusMessage } from '../../components/ui'
 import {
   rankSprintItems,
@@ -81,7 +82,7 @@ export function SprintView({
   onAsk: Ask
   /** The code behind the sprint, from GitHub, when connected. */
   code?: ReactNode
-  /** "Copy for Teams" for the sprint on screen, beside its questions. */
+  /** "Copy briefing" for the sprint on screen, beside its questions. */
   copy?: ReactNode
 }) {
   if (briefing.unavailable === 'permission')
@@ -153,44 +154,46 @@ export function SprintView({
           >
             {history.length > 0 && (
               <div className="briefing-stage__side">
-                <Suspense
-                  fallback={
-                    <div className="chart-card__plot" aria-hidden="true" />
-                  }
-                >
-                  <SprintHistoryChart
-                    history={history}
-                    unit={unit}
-                    planning={planning}
-                    footer={
-                      <div className="sprint-history-footer">
-                        {planning ? (
-                          <PlanningCheck
-                            planning={planning}
-                            unit={unit}
-                            onAsk={onAsk}
-                          />
-                        ) : planningGap ? (
-                          <p className="planning-check__sub">{planningGap}</p>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="briefing-link"
-                          onClick={() =>
-                            onAsk(
-                              sprintHistoryPrompt(history),
-                              undefined,
-                              SPRINT_QUESTION_LABELS.history,
-                            )
-                          }
-                        >
-                          <AskAiTag /> · {SPRINT_QUESTION_LABELS.history}{' '}
-                          <span aria-hidden="true">→</span>
-                        </button>
-                      </div>
+                <CrashGuard part="The chart">
+                  <Suspense
+                    fallback={
+                      <div className="chart-card__plot" aria-hidden="true" />
                     }
-                  />
-                </Suspense>
+                  >
+                    <SprintHistoryChart
+                      history={history}
+                      unit={unit}
+                      planning={planning}
+                      footer={
+                        <div className="sprint-history-footer">
+                          {planning ? (
+                            <PlanningCheck
+                              planning={planning}
+                              unit={unit}
+                              onAsk={onAsk}
+                            />
+                          ) : planningGap ? (
+                            <p className="planning-check__sub">{planningGap}</p>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="briefing-link"
+                            onClick={() =>
+                              onAsk(
+                                sprintHistoryPrompt(history),
+                                undefined,
+                                SPRINT_QUESTION_LABELS.history,
+                              )
+                            }
+                          >
+                            <AskAiTag /> · {SPRINT_QUESTION_LABELS.history}{' '}
+                            <span aria-hidden="true">→</span>
+                          </button>
+                        </div>
+                      }
+                    />
+                  </Suspense>
+                </CrashGuard>
               </div>
             )}
             {pointsCard && (

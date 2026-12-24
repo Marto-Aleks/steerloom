@@ -4,6 +4,10 @@ import {
   type GithubRepositoryCheck,
   type WorkspaceGithubSettings,
 } from '../../src/lib/workspace/model'
+import type {
+  BranchRecord,
+  PullRequestRecord,
+} from '../../src/lib/data-source/github'
 import {
   GithubClient,
   GithubError,
@@ -154,5 +158,53 @@ export async function connectGithub(
     repositories: checks.map((check) => check.name),
     checkedAt: now.toISOString(),
     checks,
+  }
+}
+
+/**
+ * Pull requests and branches that name an item key, from the connection's own
+ * repositories: a request cannot name others. The page and `steerloom brief`
+ * read them the same way. One line in the log: counts and timing only, never
+ * names, titles or keys.
+ */
+export async function readPullRequests(
+  secret: GithubSecret,
+  since: Date,
+  network: { proxyUrl?: string },
+  signal?: AbortSignal,
+): Promise<{ pullRequests: PullRequestRecord[]; branches: BranchRecord[] }> {
+  const client = new GithubClient({ ...secret, ...network })
+  const repositories = secret.repositories ?? []
+  const started = Date.now()
+  const tally = { read: 0 }
+  const seconds = () => ((Date.now() - started) / 1000).toFixed(1)
+  try {
+    // Pull requests first, then branches: the same number of connections at
+    // once as before, which company proxies cope with.
+    const pullRequests = (
+      await Promise.all(
+        repositories.map((name) =>
+          client.pullRequests(name, since, signal, tally),
+        ),
+      )
+    ).flat()
+    // Optional: a fine-grained token without Contents: read sees no
+    // branches, and pull requests still load.
+    const branches = (
+      await Promise.all(
+        repositories.map((name) =>
+          client.branches(name, since, signal).catch(() => []),
+        ),
+      )
+    ).flat()
+    console.log(
+      `[github] ${repositories.length} repositories: ${tally.read} pull requests read, ${pullRequests.length} with item keys, ${branches.length} branches with item keys, in ${seconds()} s`,
+    )
+    return { pullRequests, branches }
+  } catch (caught) {
+    console.log(
+      `[github] pull requests failed after ${seconds()} s (${repositories.length} repositories)`,
+    )
+    throw caught
   }
 }

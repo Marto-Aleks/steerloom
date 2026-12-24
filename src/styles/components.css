@@ -168,15 +168,11 @@ a {
   border-radius: 20px;
 }
 
+/* No opacity on the bar itself: it would switch off the blur of its surface,
+   and the page would show through it as sharp text. */
 .floating-navigation {
   z-index: var(--z-navigation);
-  transition:
-    opacity var(--duration-standard) var(--ease-glass),
-    transform var(--duration-standard) var(--ease-glass);
-}
-
-.floating-navigation[data-scrolled='true'] {
-  opacity: 0.94;
+  transition: transform var(--duration-standard) var(--ease-glass);
 }
 
 .floating-navigation__surface {
@@ -3612,8 +3608,6 @@ a.ai-chat__ticket:hover {
   background: rgb(var(--glass-rgb) / var(--glass-opacity-strong));
   backdrop-filter: blur(var(--glass-blur-small))
     saturate(var(--glass-saturation));
-  -webkit-backdrop-filter: blur(var(--glass-blur-small))
-    saturate(var(--glass-saturation));
   box-shadow: var(--shadow-level-1);
   color: var(--text-secondary);
   font-size: var(--text-small);
@@ -3797,8 +3791,6 @@ a.ai-chat__ticket:hover {
   border-radius: var(--radius-pill);
   background: rgb(var(--glass-rgb) / var(--glass-opacity-strong));
   backdrop-filter: blur(var(--glass-blur-small))
-    saturate(var(--glass-saturation));
-  -webkit-backdrop-filter: blur(var(--glass-blur-small))
     saturate(var(--glass-saturation));
   box-shadow: var(--shadow-level-1);
 }

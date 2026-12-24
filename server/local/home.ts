@@ -56,6 +56,7 @@ const NOT_CARRIED_OVER = new Set([
   'start.key',
   'start.html',
   'stop.key',
+  'access.key',
   'sessions.json',
 ])
 

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight, Pause, Play } from 'lucide-react'
 import { openFeedback } from '../../../components/feedback-open'
 import { UiIcon } from '../../../components/UiIcon'
+import { visitorPlatform } from '../../../lib/workspace/command-window'
 import {
+  BRIEF_COMMAND,
   INSTALL_COMMAND,
   latestAsset,
   NPM_PACKAGE,
@@ -27,13 +29,6 @@ import {
 const platformLabel: Record<GuidePlatform, string> = {
   unix: 'macOS / Linux',
   windows: 'Windows',
-}
-
-function defaultPlatform(): GuidePlatform {
-  return typeof navigator !== 'undefined' &&
-    navigator.userAgent?.includes('Windows')
-    ? 'windows'
-    : 'unix'
 }
 
 /** Copying a command: which one was copied, and what to say about it. */
@@ -183,7 +178,7 @@ export function InstallGuide({
   feedback?: boolean
   footer?: ReactNode
 }) {
-  const [platform] = useState(defaultPlatform)
+  const [platform] = useState(visitorPlatform)
   const [still] = useState(
     () =>
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
@@ -371,13 +366,14 @@ export function InstallGuide({
 }
 
 /**
- * The four commands for after the install, and where the package comes
- * from. Closed until someone asks: the page is about installing.
+ * The commands for after the install, and where the package comes from.
+ * Closed until someone asks: the page is about installing.
  */
 export function DayToDay() {
   const { copied, status, copy } = useCopy()
   const commands = [
     { label: 'Start', name: 'start again', command: START_COMMAND },
+    { label: 'Briefing', name: 'briefing', command: BRIEF_COMMAND },
     { label: 'Stop', name: 'stop', command: 'steerloom stop' },
     { label: 'Update', name: 'update', command: UPDATE_COMMAND },
     {
@@ -391,7 +387,9 @@ export function DayToDay() {
       <summary>
         <UiIcon icon={ChevronRight} size={16} />
         <span className="lp-more__title">After the install</span>
-        <span className="lp-more__hint">Start, stop, update, remove</span>
+        <span className="lp-more__hint">
+          Start, briefing, stop, update, remove
+        </span>
       </summary>
       <div className="lp-code">
         {commands.map(({ label, name, command }) => (

@@ -281,6 +281,7 @@ it('keeps the commands for after the install in one closed row', () => {
   expect(row).not.toHaveAttribute('open')
   for (const command of [
     'steerloom',
+    'steerloom brief',
     'steerloom stop',
     UPDATE_COMMAND,
     'steerloom uninstall; npm uninstall -g steerloom',

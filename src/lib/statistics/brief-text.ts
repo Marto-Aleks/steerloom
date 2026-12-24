@@ -1,3 +1,4 @@
+import { oneLine } from '../briefing/visible-text'
 import { TODAY_PRIORITY_LIMIT, type FocusSignal } from './focus-now'
 
 /*
@@ -154,13 +155,22 @@ export function buildBriefText({
           ask: signal.unnamed?.action ?? signal.action,
         }
       }),
+  ]
     // At most three points in a message, the view's own first.
-  ].slice(0, TODAY_PRIORITY_LIMIT)
+    .slice(0, TODAY_PRIORITY_LIMIT)
+    .map(({ claim, detail, ask }) => ({
+      claim: oneLine(claim),
+      detail: oneLine(detail),
+      ask: oneLine(ask),
+    }))
+  const name = oneLine(board)
+  const quiet = oneLine(quietLine)
+  const last = facts.map(({ label, text }) => ({ label, text: oneLine(text) }))
   const headline = lines.length
     ? `${lines.length} to raise today`
-    : quietHeadline?.trim() || 'nothing to raise today'
-  const title = board.trim()
-    ? `${board.trim()}: ${headline}`
+    : oneLine(quietHeadline ?? '') || 'nothing to raise today'
+  const title = name
+    ? `${name}: ${headline}`
     : headline.charAt(0).toUpperCase() + headline.slice(1)
   const day = date?.trim() ? ` · ${date.trim()}` : ''
   const split = (text: string) => splitKeys(text, links)
@@ -183,10 +193,10 @@ export function buildBriefText({
               `<li><strong>${rich(claim)}</strong> ${detail ? `${rich(detail)} ` : ''}<em>${rich(ask)}</em></li>`,
           )
           .join('')}</ol>`
-      : `<p>${rich(quietLine)}</p>`,
-    ...(facts.length
+      : `<p>${rich(quiet)}</p>`,
+    ...(last.length
       ? [
-          `<p>${facts
+          `<p>${last
             .map(
               ({ label, text }) =>
                 `<strong>${escapeHtml(label)}:</strong> ${rich(text)}`,
@@ -205,9 +215,9 @@ export function buildBriefText({
           const text = [claim, detail, ask].filter(Boolean).join(' ')
           return [`${index + 1}. ${text}`, ...plainLinks(split(text))]
         })
-      : [quietLine]),
-    ...(facts.length
-      ? ['', ...facts.map(({ label, text }) => `${label}: ${text}`)]
+      : [quiet]),
+    ...(last.length
+      ? ['', ...last.map(({ label, text }) => `${label}: ${text}`)]
       : []),
     '',
     BRIEF_FOOTER,

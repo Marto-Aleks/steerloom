@@ -52,6 +52,7 @@ Lucide names are given for UI icons; sprite ids for spot icons.
 | Next / link arrow | `arrow-right` |
 | More | `ellipsis` |
 | Refresh / sync | `refresh-cw` (not `rotate-cw`, which means Rework) |
+| Copy to the clipboard | `copy`, then `check` once copied. On Copy briefing the pair sits on a 28px tile: `--gradient-brand`, then `--gradient-done` |
 | Team | `users` |
 | Notification | `bell` |
 | Workspace (home tab) | `layout-grid` |

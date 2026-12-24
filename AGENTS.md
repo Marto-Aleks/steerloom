@@ -26,12 +26,30 @@
 - Provider access is read-only. Never add Jira or Trello write operations or
   write scopes. Allowlist requested and returned fields.
 - Tokens, API keys, OAuth secrets and session secrets stay server-side: never in
-  browser code, URLs, logs, JSON responses or `VITE_`-prefixed variables.
-- All flow calculations run in the browser. Never persist or log imported board
-  rows, provider responses or chat conversations. One exception, in memory
-  only: the own-computer server holds the open dashboard's chat while it runs
-  (`server/ai/kept-chat.ts`: one per session, at most eight hours, never in a
-  file, the log or browser storage). The hosted server keeps no chat.
+  browser code, URLs, logs, JSON responses or `VITE_`-prefixed variables. One
+  exception, on a person's own computer: the page key
+  (`server/workspace/page-key.ts`). A browser sends a session cookie to every
+  program on `127.0.0.1`, so there the cookie alone must never open anything:
+  Steerloom's page also shows this key, which it gets once, when a session
+  opens, and keeps in its browser storage. The key opens nothing without the
+  HttpOnly cookie, and nothing after a restart.
+- All flow calculations run in the browser. The own-computer server runs the
+  same shared code (`src/lib/briefing`) to answer `steerloom brief`
+  (`server/briefing`): in memory, for that one answer. The hosted server
+  calculates nothing.
+- Never persist or log imported board rows, provider responses or chat
+  conversations. One exception, in memory only: the own-computer server holds
+  the open dashboard's chat while it runs (`server/ai/kept-chat.ts`: one per
+  session, at most eight hours, never in a file, the log or browser storage).
+  The hosted server keeps no chat.
+- The own-computer server's access key (`server/local/access-key.ts`) opens the
+  two routes in `server/briefing/route.ts` and nothing else. Never accept it on
+  a route that changes something, returns a credential or asks an AI service,
+  and never give it to the page. The commands ask the running copy through
+  `server/local/own-copy.ts` only, and show it a key or a code only once it
+  has proved that it uses this person's data folder.
+- What the page and `steerloom brief` say comes from one place,
+  `src/lib/briefing/message.ts`: no item titles, no people's names.
 - The hosted server must keep membership checks on every workspace read,
   mutation, provider callback and token refresh. It runs as exactly one
   instance (disk-backed sessions).

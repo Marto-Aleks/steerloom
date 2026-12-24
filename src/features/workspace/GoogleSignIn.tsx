@@ -8,9 +8,12 @@ import { GoogleButton } from './entry/GoogleButton'
 export function GoogleSignIn({
   session,
   showPasswordAlternative = false,
+  newAccounts = true,
 }: {
   session?: WorkspaceSession
   showPasswordAlternative?: boolean
+  /** False: Google opens only an account that is linked already. */
+  newAccounts?: boolean
 }) {
   const [available, setAvailable] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -87,8 +90,9 @@ export function GoogleSignIn({
           {!session && showPasswordAlternative && (
             <>
               <p className="metadata-copy">
-                Google creates a new account. Already have a username? Sign in
-                with it below, then link Google from your workspace.
+                {newAccounts
+                  ? 'Google creates a new account. Already have a username? Sign in with it below, then link Google from your workspace.'
+                  : 'Works once Google is linked in your workspace.'}
               </p>
               <EntryDivider>or with a username</EntryDivider>
             </>

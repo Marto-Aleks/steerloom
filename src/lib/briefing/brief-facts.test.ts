@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type {
   FlowPeriodComparison,
   FlowPeriodSummary,
-} from '../../lib/statistics/flow-evidence'
-import type { ThroughputForecastResult } from '../../lib/statistics/forecast'
+} from '../statistics/flow-evidence'
+import type { ThroughputForecastResult } from '../statistics/forecast'
 import { briefFacts } from './brief-facts'
-import { formatForecastDay } from '../../lib/briefing/format'
 
 /* Fictional numbers: no real board. */
 const basis = {
@@ -78,7 +77,7 @@ describe('The forecast line of a copied brief', () => {
     ).toEqual([
       {
         label: 'Forecast',
-        text: `85% likely that all 9 active items are finished by ${formatForecastDay('2026-12-08')}.`,
+        text: `85% likely that all 9 active items are finished by Tue 8 Dec.`,
       },
     ])
     expect(
@@ -86,9 +85,7 @@ describe('The forecast line of a copied brief', () => {
         ...none,
         forecast: forecast({ items: 1, p85: '2026-12-08' }),
       })[0]?.text,
-    ).toBe(
-      `85% likely that the active item is finished by ${formatForecastDay('2026-12-08')}.`,
-    )
+    ).toBe(`85% likely that the active item is finished by Tue 8 Dec.`)
   })
 
   it('says so when the work is not likely to finish within a year', () => {

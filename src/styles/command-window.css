@@ -1,0 +1,71 @@
+/*
+ * A command window (src/components/CommandWindow.tsx): dark in both themes,
+ * as such windows usually are, so its ink is the one for filled surfaces.
+ */
+.command-window {
+  --screen-ink: var(--accent-on-fill);
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--screen-ink) 14%, transparent);
+  border-radius: var(--radius-control);
+  background: var(--brand-navy);
+  color: var(--screen-ink);
+  box-shadow: var(--shadow-level-2);
+}
+
+.command-window__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--screen-ink) 12%, transparent);
+  padding: var(--space-2) var(--space-4);
+  background: color-mix(in srgb, var(--screen-ink) 8%, transparent);
+  color: color-mix(in srgb, var(--screen-ink) 72%, transparent);
+  font-size: var(--text-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.command-window__dots {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.command-window__dots i {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--screen-ink) 28%, transparent);
+}
+
+.command-window__screen {
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: var(--text-small);
+  line-height: 1.7;
+}
+
+.command-window__screen p {
+  margin: 0;
+}
+
+.command-window__line,
+.command-window__printed {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.command-window__line code {
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Selecting the line selects the command alone. */
+.command-window__prompt {
+  color: color-mix(in srgb, var(--screen-ink) 56%, transparent);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.command-window__printed {
+  color: color-mix(in srgb, var(--screen-ink) 76%, transparent);
+}

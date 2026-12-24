@@ -26,6 +26,11 @@ light, dark and saturated sections:
   dashed connector). The model pill then flips from Claude to OpenAI for a
   forecast question. The model choice is named once in text and once in the
   pill; "See enterprise setup" explains the company-endpoint option in place.
+- **One command** (`CommandSection.tsx`): a command window beside the three
+  commands of a person's own copy. `steerloom brief "Checkout"` types itself,
+  then its lines land one by one, the forecast last. The window looks like the
+  visitor's own (PowerShell when the browser reports Windows). The board is
+  made up; the words are the program's own, held by a test.
 - **Trust band** (`TrustSection.tsx`): full-width light blue-to-lavender band
   with three glass cards and animated line icons (lock, receipt, cloud/server
   switch).
@@ -99,9 +104,9 @@ follows the theme toggle). It is kept bare: a heading and two sentences, then
    up, the headline number counting up. It is an illustration
    (`src/features/workspace/local/install-guide.ts`): nothing runs, and with
    reduced motion it does not play: each step shows its finished scene.
-3. **After the install**, one closed row: the commands to start, stop, update
-   and remove, and where the package comes from (the npm page, and the package
-   file for installing without the registry).
+3. **After the install**, one closed row: the commands to start, print a
+   briefing, stop, update and remove, and where the package comes from (the
+   npm page, and the package file for installing without the registry).
 4. **How local works**: the data path and what never leaves the computer.
 
 Each release (`.github/workflows/release-local.yml`, on a raised

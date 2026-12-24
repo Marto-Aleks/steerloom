@@ -11,13 +11,13 @@ import { dirname } from 'node:path'
 /*
  * Short-lived codes kept in a file only this computer user can read.
  *
- * The start code signs in whoever opens Steerloom from its icon: the
- * launcher writes a fresh code and opens the browser at a link with it. That
- * link passes through the browser's command line, which security tools may
- * record, so a code works once and only for START_CODE_MS after it was
- * written: a copy found later is already used or expired.
+ * The start code opens the automatic session: `steerloom` writes a fresh code
+ * into a start page in the data folder, and that page sends it (main.ts). The
+ * browser is given the page's file address, never the code. A code works once
+ * and only for START_CODE_MS after it was written, so a copy found later is
+ * already used or expired.
  *
- * The stop code lets `server.mjs --stop` ask the running Steerloom to stop,
+ * The stop code lets `steerloom stop` ask the running Steerloom to stop,
  * without finding and killing its process.
  */
 export const START_CODE_MS = 2 * 60 * 1000

@@ -118,3 +118,21 @@ export function unlinkedReason(pull: {
   if (namesNumber(pull.title, pull.branch)) return 'number'
   return 'none'
 }
+
+const DAY = 86_400_000
+
+/**
+ * How far back a dashboard's pull requests are read. At least a year: the
+ * items that matter most are often old, and their pull requests went quiet
+ * long ago. GitHub's 1,000 per repository caps it.
+ */
+export function pullRequestsSince(
+  loadedAt: string,
+  windowDays: number | null,
+): Date {
+  const end = Date.parse(loadedAt)
+  return new Date(
+    (Number.isFinite(end) ? end : Date.now()) -
+      Math.max(windowDays ?? 365, 365) * DAY,
+  )
+}

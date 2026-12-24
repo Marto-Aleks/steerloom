@@ -68,22 +68,6 @@ it('asks the rule with the purpose and the host, and sends nothing it refuses', 
   expect(outboundRefusal('ai', 'not an address')).toBe(undefined)
 })
 
-it('takes “own” to mean this computer only, with or without a rule', async () => {
-  mocks.fetch.mockResolvedValue({ status: 200 })
-  await outbound('own', 'http://127.0.0.1:5173/healthz')
-  await outbound('own', 'http://localhost:5173/healthz')
-  expect(mocks.fetch).toHaveBeenCalledTimes(2)
-  for (const address of [
-    'https://example.invalid/healthz',
-    'http://127.0.0.1.example.invalid/',
-    'http://10.0.0.5/',
-  ])
-    await expect(outbound('own', address)).rejects.toBeInstanceOf(
-      OutboundRefused,
-    )
-  expect(mocks.fetch).toHaveBeenCalledTimes(2)
-})
-
 it('fails on an address that cannot be read, without asking the network', async () => {
   await expect(outbound('board', 'not an address')).rejects.toBeInstanceOf(
     TypeError,

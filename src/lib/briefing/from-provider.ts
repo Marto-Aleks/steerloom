@@ -31,6 +31,55 @@ export async function boardFromProvider(
   payload: unknown,
   signal?: AbortSignal,
 ): Promise<FlowBoardSnapshot> {
+  return withPossibleDates(
+    await convertBoard(connection, boardId, payload, signal),
+  )
+}
+
+const DAY = 86_400_000
+/** No tracker is older. An empty date is often read as year 1 or 1899. */
+const EARLIEST = Date.UTC(1900, 0, 1)
+
+/**
+ * Leaves out items with a date no board can have: before 1900, or more than a
+ * day after the board was read. The weekly figures go through every week from
+ * the first finished item to the last, so one absurd date, from a faulty
+ * import or a hostile server, would cost minutes and all the memory.
+ */
+function withPossibleDates(snapshot: FlowBoardSnapshot): FlowBoardSnapshot {
+  const latest = Date.parse(snapshot.loadedAt) + DAY
+  const impossible = (date: string | undefined) => {
+    const time = Date.parse(date ?? '')
+    return time < EARLIEST || time > latest
+  }
+  const left = new Set([
+    ...snapshot.issues
+      .filter(({ createdAt }) => impossible(createdAt))
+      .map(({ id }) => id),
+    ...snapshot.transitions
+      .filter(({ enteredAt }) => impossible(enteredAt))
+      .map(({ issueId }) => issueId),
+  ])
+  if (!left.size) return snapshot
+  return {
+    ...snapshot,
+    issues: snapshot.issues.filter(({ id }) => !left.has(id)),
+    transitions: snapshot.transitions.filter(
+      ({ issueId }) => !left.has(issueId),
+    ),
+    historyWarnings: [
+      ...(snapshot.historyWarnings ?? []),
+      `${left.size === 1 ? '1 item was' : `${left.size} items were`} left out: a date in the history is before 1900 or in the future.`,
+    ],
+  }
+}
+
+async function convertBoard(
+  connection: BoardConnection,
+  boardId: string,
+  payload: unknown,
+  signal?: AbortSignal,
+): Promise<FlowBoardSnapshot> {
   if (
     connection.provider === 'trello' ||
     connection.provider === 'azure-devops'

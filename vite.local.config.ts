@@ -28,16 +28,20 @@ export default defineConfig({
       output: {
         entryFileNames: 'server.mjs',
         chunkFileNames: '[name].mjs',
-        // The supervisor's own code in a small file of its own; everything
-        // else in app.mjs, which only the server process loads.
-        manualChunks: (id) =>
-          /server\/local\/entry\.ts$/.test(id)
-            ? undefined
-            : /server\/(?:local\/(?:supervisor|start-code|stop|home|cli)|http\/(?:local-env|release))\.ts$/.test(
-                  id,
-                )
-              ? 'supervisor'
-              : 'app',
+        // What the command itself needs in a small file of its own; everything
+        // else in app.mjs, which only the server process loads. Worked out
+        // from the imports, so the command can never depend on the server's
+        // file, which would start a server on every word.
+        manualChunks: (id, { getModuleIds, getModuleInfo }) => {
+          const command = new Set(
+            [...getModuleIds()].filter((file) => getModuleInfo(file)?.isEntry),
+          )
+          if (command.has(id)) return undefined
+          for (const file of command)
+            for (const needed of getModuleInfo(file)?.importedIds ?? [])
+              command.add(needed)
+          return command.has(id) ? 'supervisor' : 'app'
+        },
         format: 'es',
         banner:
           "import { createRequire as __steerloomRequire } from 'node:module';\nconst require = __steerloomRequire(import.meta.url);",

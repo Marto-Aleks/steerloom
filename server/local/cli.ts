@@ -7,6 +7,9 @@ export type Command =
   | { run: 'start'; open: boolean }
   | { run: 'stop' }
   | { run: 'status' }
+  | { run: 'boards' }
+  /** Prints a dashboard's briefing; '' asks for the only one there is. */
+  | { run: 'brief'; name: string; sprint: boolean }
   | { run: 'uninstall'; data: boolean }
   | { run: 'version' }
   | { run: 'help'; unknown?: string }
@@ -33,6 +36,23 @@ export function parseCommand(argv: string[]): Command {
   }
   if (first === 'stop' || first === '--stop') return { run: 'stop' }
   if (first === 'status') return { run: 'status' }
+  if (first === 'boards') return { run: 'boards' }
+  if (first === 'brief') {
+    const unknown = rest.find(
+      (word) => word.startsWith('--') && word !== '--sprint',
+    )
+    return unknown
+      ? { run: 'help', unknown: `brief ${unknown}` }
+      : {
+          run: 'brief',
+          // A name of several words works without quotation marks too.
+          name: rest
+            .filter((word) => word !== '--sprint')
+            .join(' ')
+            .trim(),
+          sprint: rest.includes('--sprint'),
+        }
+  }
   if (first === 'uninstall')
     return { run: 'uninstall', data: rest.includes('--data') }
   if (first === 'version' || first === '--version' || first === '-v')
@@ -94,11 +114,16 @@ export const HELP = `Steerloom on this computer.
   steerloom              start Steerloom and open it in your browser
   steerloom stop         stop it
   steerloom status       say whether it is running, and where its data is
+  steerloom boards       list your saved dashboards
+  steerloom brief NAME   print a dashboard's briefing, ready to paste: the
+                         text of Copy briefing, with no item titles and no
+                         people's names. Steerloom must be running; add
+                         --sprint for the sprint's message
   steerloom uninstall    stop it and remove what earlier installs left;
                          add --data to remove your Steerloom data too
   steerloom version      the installed version
 
-Options for start:
+Options for start, as in: steerloom start --no-open
   --no-open              start without opening the browser
   --foreground           stay in this window (stop with Ctrl+C)
 

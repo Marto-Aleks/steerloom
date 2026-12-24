@@ -39,13 +39,15 @@ Without the npm registry, or to install one exact, checked release:
 
 ## Use
 
-| Command               | What it does                                            |
-| --------------------- | ------------------------------------------------------- |
-| `steerloom`           | Starts Steerloom in the background and opens it         |
-| `steerloom stop`      | Stops it                                                |
-| `steerloom status`    | Says whether it runs, its version and where its data is |
-| `steerloom uninstall` | Stops it and removes what earlier installs left         |
-| `steerloom help`      | Lists the commands                                      |
+| Command                | What it does                                            |
+| ---------------------- | ------------------------------------------------------- |
+| `steerloom`            | Starts Steerloom in the background and opens it         |
+| `steerloom stop`       | Stops it                                                |
+| `steerloom status`     | Says whether it runs, its version and where its data is |
+| `steerloom boards`     | Lists your saved dashboards                             |
+| `steerloom brief NAME` | Prints a dashboard's briefing, ready to paste           |
+| `steerloom uninstall`  | Stops it and removes what earlier installs left         |
+| `steerloom help`       | Lists the commands                                      |
 
 You can close the command window after `steerloom`; it keeps running until
 `steerloom stop` or until you sign out of the computer. `steerloom start
@@ -56,15 +58,28 @@ creates your workspace on this computer, with no username or password to
 choose. It writes a one-time code into a small start page in Steerloom's data
 folder, which only your computer account can read, and opens that page; the
 code never appears in a web address or a command line, and it expires after
-two minutes. That opens an automatic session in your browser. It lasts while
-you use Steerloom and ends after 30 days without use. When no session is open,
-for example in another browser, Steerloom says to run `steerloom` again; it
-never shows you a sign-in form. Other programs and other people on the
-computer see that same page, and cannot open your workspace from it.
+two minutes. That opens an automatic session in your browser. It lasts until
+Steerloom stops, or 30 days without use, and the next `steerloom` opens a new
+one. When no session is open, for example in another browser, Steerloom says
+to run `steerloom` again; it never shows you a sign-in form. Other programs
+and other people on the computer see that same page, and cannot open your
+workspace from it. Still, do not use Steerloom on a computer where people you
+do not trust are signed in at the same time
+([why](https://github.com/Marto-Aleks/steerloom/blob/main/docs/software-request.md)).
 
-On a computer shared under one login, each person can create an account with
-a username and password at `http://127.0.0.1:5173/?page=signup`. Those
-accounts sign in on a sign-in page, and their sessions last eight hours.
+On a computer shared under one login, each person can have an account of
+their own: run `steerloom`, then open `http://127.0.0.1:5173/?page=signup` in
+the same browser and choose a username and password. Without an open workspace
+no account can be created. Those accounts sign in on a sign-in page, and their
+sessions last eight hours, or until Steerloom stops.
+
+**A briefing in the command window.** While Steerloom is running,
+`steerloom brief "Checkout"` prints the briefing of the dashboard with that
+name: the same text as **Copy briefing**, with no item titles and no people's
+names. Part of the name is enough, and with one dashboard you can leave it out.
+Add `--sprint` for the running sprint. It needs no AI key, and asks only your
+board, and GitHub if you connected it. An open briefing has its command ready
+to copy in the ⋯ menu.
 
 **Updating.** When a new version is out, Steerloom shows **Update available**
 with what is new and this command:
@@ -74,7 +89,8 @@ steerloom stop; npm install -g --ignore-scripts steerloom@latest; steerloom
 ```
 
 Nothing runs while it installs (`--ignore-scripts`), and nothing updates by
-itself. Steerloom checks a small version file on GitHub
+itself. If the earlier version still runs, `steerloom` stops it and starts the
+new one. Steerloom checks a small version file on GitHub
 every hour, sending nothing; to turn that off, add
 `STEERLOOM_UPDATE_CHECK=off` to `.env.local` in your data folder.
 
@@ -96,6 +112,7 @@ every hour, sending nothing; to turn that off, add
 - **Settings:** copy `.env.example` from the package to `~/.steerloom/.env.local`
   and fill in what you need. Port 5173 is used by default; set
   `STEERLOOM_PORT` to change it (Google and Atlassian sign-in expect 5173).
+  A change works from the next start: `steerloom stop`, then `steerloom`.
 
 ## Coming from an earlier install
 
@@ -156,8 +173,9 @@ another site with a token.
   reading, and keeps what it reads on this computer, in memory.
 - **Update checks:** a plain request for the latest release on GitHub, with
   nothing about you, your boards or this computer.
-- **Copy for Teams:** puts a short brief on your clipboard and sends nothing.
-  It goes only where you paste it.
+- **Copy briefing** puts a short message on your clipboard, and
+  `steerloom brief` prints it in the command window. Neither sends it: it goes
+  only where you paste it.
 - **Steerloom AI, only if you set it up:** each question goes to the AI service
   you configured, with a reduced copy of the report: figures, the project
   key, item keys, and the names of the board, its stages, its item types and

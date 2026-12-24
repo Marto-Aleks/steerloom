@@ -259,7 +259,7 @@ it('opens the sprint in Jira from the menu', () => {
   open.mockRestore()
 })
 
-it('copies the sprint on screen for Teams: its forecast, what to raise, and nobody’s name', async () => {
+it('copies the sprint on screen: its forecast, what to raise, and nobody’s name', async () => {
   const snapshot = scrumDemoSnapshot(NOW)
   const writeText = vi.fn().mockResolvedValue(undefined)
   Object.assign(navigator, { clipboard: { writeText } })
@@ -272,7 +272,7 @@ it('copies the sprint on screen for Teams: its forecast, what to raise, and nobo
   )
   const hero = screen.getByRole('article', { name: /sprint items likely/ })
   // Beside the sprint's questions, as in the briefing's header.
-  fireEvent.click(within(hero).getByRole('button', { name: 'Copy for Teams' }))
+  fireEvent.click(within(hero).getByRole('button', { name: 'Copy briefing' }))
   expect(
     await within(hero).findByRole('button', { name: 'Copied' }),
   ).toBeInTheDocument()
@@ -305,7 +305,7 @@ it('leaves the copy button out where no page passes one', () => {
     />,
   )
   expect(
-    screen.queryByRole('button', { name: 'Copy for Teams' }),
+    screen.queryByRole('button', { name: 'Copy briefing' }),
   ).not.toBeInTheDocument()
 })
 

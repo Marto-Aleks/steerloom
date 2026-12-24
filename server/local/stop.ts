@@ -1,5 +1,14 @@
 import { resolve } from 'node:path'
-import { localEnvironment } from '../http/local-env'
+import {
+  askThisComputer,
+  claimsSteerloom,
+  dataFolderOf,
+  findCopy,
+  ownCopy,
+  portOf,
+  type Ask,
+  type OwnCopy,
+} from './own-copy'
 import { issueCode } from './start-code'
 
 /*
@@ -9,46 +18,47 @@ import { issueCode } from './start-code'
  * copy checks it and stops itself and its supervisor. No process is searched
  * for or killed, and no other Steerloom copy or user is affected.
  */
-export function portOf(home: string): number {
-  return Number(localEnvironment(home).STEERLOOM_PORT || 5173)
-}
-
 export async function stopRunning(
   home: string,
-  request: typeof fetch = fetch,
+  ask: Ask = askThisComputer,
 ): Promise<'stopped' | 'not-running' | 'refused'> {
-  const env = localEnvironment(home)
-  const dataDir = env.FLOWLENS_WORKSPACE_DIR
-    ? resolve(home, env.FLOWLENS_WORKSPACE_DIR)
-    : resolve(home, '.flowlens')
-  const code = issueCode(resolve(dataDir, 'stop.key'))
+  const folder = dataFolderOf(home)
+  // A version from before the access key cannot prove itself, so it is asked
+  // on the port in the settings. A stop code opens nothing for whoever gets
+  // it: it ends this person's Steerloom, as they just asked.
+  const port = (await ownCopy(folder, ask))?.port ?? portOf(home)
+  const code = issueCode(resolve(folder, 'stop.key'))
   try {
-    const response = await request(
-      `http://127.0.0.1:${portOf(home)}/api/local/stop`,
-      {
-        method: 'POST',
-        headers: { 'X-Steerloom-Stop': code },
-        signal: AbortSignal.timeout(5000),
-      },
-    )
-    return response.ok ? 'stopped' : 'refused'
+    const { status } = await ask(port, '/api/local/stop', {
+      method: 'POST',
+      headers: { 'X-Steerloom-Stop': code },
+      wait: 5000,
+    })
+    if (status !== 200) return 'refused'
   } catch {
     return 'not-running'
   }
+  // It ends a moment after it said yes. "Stopped" is said once it is true, so
+  // a `steerloom` typed straight after finds the port free.
+  const latest = Date.now() + 5000
+  while (Date.now() < latest && (await claimsSteerloom(port, ask)))
+    await new Promise((done) => setTimeout(done, 50))
+  return 'stopped'
 }
 
-/** The running Steerloom on this home's port, if one answers. */
-export async function runningVersion(
+/**
+ * What runs for this home folder when `steerloom` is about to start. A
+ * Steerloom that cannot prove whose it is, is most likely this person's
+ * earlier version, from before the access key. It accepts their stop code, so
+ * this version starts in its place. Anyone else's goes on answering: `other`.
+ */
+export async function makeWay(
   home: string,
-  request: typeof fetch = fetch,
-): Promise<string | null> {
-  try {
-    const response = await request(`http://127.0.0.1:${portOf(home)}/healthz`, {
-      signal: AbortSignal.timeout(1500),
-    })
-    const body = (await response.json()) as { app?: string; version?: string }
-    return body.app === 'steerloom-local' ? (body.version ?? 'unknown') : null
-  } catch {
-    return null
-  }
+  ask: Ask = askThisComputer,
+): Promise<{ own?: OwnCopy; other?: number; replaced?: true }> {
+  const found = await findCopy(home, ask)
+  if (!found.other) return found
+  await stopRunning(home, ask)
+  const now = await findCopy(home, ask)
+  return now.own || now.other ? now : { replaced: true }
 }

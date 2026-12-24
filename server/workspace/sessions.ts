@@ -13,8 +13,7 @@ import { join } from 'node:path'
 export const SESSION_LIFETIME = 8 * 60 * 60 * 1000
 /**
  * The automatic session `steerloom` opens on the person's own computer, with
- * nothing to type: it lasts while Steerloom is used, and ends after 30 days
- * without use.
+ * nothing to type: it lasts until Steerloom stops, or 30 days without use.
  */
 export const AUTOMATIC_SESSION_LIFETIME = 30 * 24 * 60 * 60 * 1000
 /** An automatic session's end moves at most this often, to spare the file. */
@@ -88,6 +87,10 @@ export class LocalSessions {
     if (!(digest in sessions)) return
     delete sessions[digest]
     this.write(sessions)
+  }
+  /** Ends every session. */
+  clear() {
+    if (Object.keys(this.read()).length) this.write({})
   }
   /**
    * A name for a session that is not its cookie: the same hash the file

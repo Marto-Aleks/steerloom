@@ -17,9 +17,10 @@ export type SessionEnd = 'expired' | 'signed-out' | null
  * to sign in with, so it never shows a sign-in form: it says how to open
  * Steerloom, which starts the automatic session.
  *
- * The form is for workspaces created with a username and password. It also
- * opens at /?page=signin and /?page=signup, which is how a computer shared
- * under one login gets separate accounts.
+ * The form is for workspaces created with a username and password. Creating
+ * one more account needs an open session, so the form offers it only where
+ * the server does (the development server); on a computer shared under one
+ * login, /?page=signup does it from the open workspace (AddAccount).
  */
 export function LocalEntry({
   ended,
@@ -31,9 +32,10 @@ export function LocalEntry({
   const [opensWith, setOpensWith] = useState<
     'command' | 'icon' | 'form' | null
   >(null)
+  const [newAccounts, setNewAccounts] = useState(true)
   useEffect(() => {
     const controller = new AbortController()
-    workspaceRequest<{ opensWith?: unknown }>(
+    workspaceRequest<{ opensWith?: unknown; newAccounts?: unknown }>(
       '/api/auth/providers',
       'GET',
       undefined,
@@ -41,6 +43,7 @@ export function LocalEntry({
     )
       .then((result) => {
         if (controller.signal.aborted) return
+        setNewAccounts(result.newAccounts !== false)
         setOpensWith(
           result.opensWith === 'command' || result.opensWith === 'icon'
             ? result.opensWith
@@ -52,8 +55,6 @@ export function LocalEntry({
       })
     return () => controller.abort()
   }, [])
-  const page = new URLSearchParams(window.location.search).get('page')
-  const formAsked = page === 'signin' || page === 'signup'
 
   if (opensWith === null)
     return (
@@ -61,7 +62,7 @@ export function LocalEntry({
         <StatusMessage variant="loading">Opening Steerloom…</StatusMessage>
       </main>
     )
-  if (opensWith !== 'form' && !formAsked)
+  if (opensWith !== 'form')
     return <OpenAgain opensWith={opensWith} again={ended !== null} />
   return (
     <>
@@ -72,9 +73,27 @@ export function LocalEntry({
           </StatusMessage>
         </div>
       )}
-      <SignIn returning={ended !== null} onSession={onSession} />
+      <SignIn
+        returning={ended !== null}
+        newAccounts={newAccounts}
+        onSession={onSession}
+      />
     </>
   )
+}
+
+/**
+ * A computer shared under one login: another person creates their own
+ * account, or signs in to it, from the workspace that is open.
+ */
+export function AddAccount({
+  onSession,
+  onCancel,
+}: {
+  onSession: (session: WorkspaceSession) => void
+  onCancel: () => void
+}) {
+  return <SignIn onSession={onSession} onCancel={onCancel} />
 }
 
 /**

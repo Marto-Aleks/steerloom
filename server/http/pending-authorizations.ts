@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { appendCookie, readSecretCookie } from './cookies'
+import { appendCookie, readSecretCookies } from './cookies'
 
 interface Entry<T> {
   data: T
@@ -29,11 +29,11 @@ export function pendingAuthorizations<T>({
   busyMessage = 'Too many pending connections. Try again shortly.',
 }: PendingAuthorizationOptions) {
   const pending = new Map<string, Entry<T>>()
-  const browserOf = (request: IncomingMessage) =>
-    readSecretCookie(request, cookie)
+  const sentBy = (request: IncomingMessage, { browser }: Entry<T>) =>
+    readSecretCookies(request, cookie).includes(browser)
   const bound = (request: IncomingMessage, state: string) => {
     const entry = pending.get(state)
-    return entry && entry.browser === browserOf(request) ? entry : undefined
+    return entry && sentBy(request, entry) ? entry : undefined
   }
   const setBinding = (
     response: ServerResponse,
@@ -62,11 +62,10 @@ export function pendingAuthorizations<T>({
       },
     ): string {
       const now = Date.now()
-      const previous = browserOf(request)
       for (const [key, entry] of pending)
         if (
           entry.expires <= now ||
-          entry.browser === previous ||
+          sentBy(request, entry) ||
           options.supersedes?.(entry.data)
         )
           pending.delete(key)

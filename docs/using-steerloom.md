@@ -186,10 +186,10 @@ selected reporting period). Each opens the chat with the question ready to
 send; nothing is sent automatically. Across the briefing, a blue link ending in an arrow (→) always asks
 Steerloom AI; links without the arrow open something in Steerloom itself.
 
-## Copy for Teams
+## Copy briefing
 
-**Copy for Teams** in the briefing header puts a short message on the
-clipboard, ready to paste into Teams, Slack or an email: the board and the day
+**Copy briefing** in the briefing header puts a short message on the
+clipboard, ready to paste into any chat or email: the board and the day
 it was read, then up to three signals in the order of **Needs a decision
 today**, each as the claim, the facts behind it and one thing to agree. It is
 shorter than the cards: a signal lists at most three item keys and counts the
@@ -220,6 +220,32 @@ past its end date asks to complete it in Jira. The tab's signals follow
 when the sprint is on track. Between sprints the message says how the last
 one ended: what finished, what was carried over or left out, and what was
 added. The sprint goal is left out, like item titles.
+
+### In Terminal or PowerShell
+
+With Steerloom [on your own computer](../LOCAL-SETUP.md) and running, a
+command prints the same message:
+
+```sh
+steerloom boards
+steerloom brief "Checkout"
+steerloom brief "Checkout" --sprint
+```
+
+The first lists your saved dashboards. The second prints one briefing; part of
+the name is enough, and with one dashboard you can leave the name out. The
+third prints the message of the running sprint, or one for each when several
+run. **Get the Terminal command** (PowerShell on Windows) in a briefing's ⋯
+menu has the command for that dashboard, ready to copy.
+
+The running Steerloom reads the board as it does for the page, with the
+connection and the view settings you saved, and calculates the briefing on
+your computer. The answer alone goes to standard output, and everything about
+it (what is being read, a hint, an error) to standard error, so it can be piped
+or copied. For use in a script, the command ends with 0 when it printed, 1 when
+the running Steerloom did not accept it or did not show that it is yours, 2
+when none is running, 3 when no dashboard or sprint fits, and 4 when the board
+could not be read.
 
 ## Pull requests (GitHub)
 
@@ -674,6 +700,8 @@ What it means and what it does not:
   reopened.
 - **Sub-tasks and epics** are left out unless their types are chosen under
   Item types, so parts and containers of work do not double-count it.
+- **Impossible dates.** An item with a date in its history before 1900 or in
+  the future is left out, and a note says how many were.
 - **Trello** cards archived while still in a selected or paused list count as
   removed, not finished.
 - Period comparisons are descriptive and do not prove causation.

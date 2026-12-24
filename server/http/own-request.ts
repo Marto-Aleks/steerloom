@@ -28,7 +28,7 @@ import type { IncomingMessage } from 'node:http'
 export const START_ROUTE = '/api/auth/start'
 
 /** Routes for Steerloom's own page and command only, never opened by a link. */
-const NEVER_BY_LINK = /^\/(?:healthz$|api\/local\/)/
+const NEVER_BY_LINK = /^\/(?:healthz$|api\/(?:local\/|briefings(?:\/|$)))/
 
 const ANY_PORT = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i
 

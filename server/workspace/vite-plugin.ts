@@ -13,7 +13,7 @@ import {
   loadGoogleProvider,
   type GoogleProvider,
 } from './google'
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { AiClient } from '../ai/client'
 import { loadAiServerConfig, type AiServerConfig } from '../ai/config'
 import { keptChats } from '../ai/kept-chat'
@@ -24,8 +24,12 @@ import {
   connectAiKey,
   readAiKeyInput,
 } from '../ai/workspace-key'
-import { GithubClient, GithubError } from '../github/client'
-import { connectGithub, readGithubInput } from '../github/workspace-github'
+import { GithubError } from '../github/client'
+import {
+  connectGithub,
+  readGithubInput,
+  readPullRequests,
+} from '../github/workspace-github'
 import { FigmaClient, FigmaError } from '../figma/client'
 import {
   connectFigma,
@@ -35,17 +39,23 @@ import {
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { resolve } from 'node:path'
 import type { Plugin } from 'vite'
-import { readDashboard } from '../../src/lib/workspace/model'
+import {
+  readDashboard,
+  type WorkspaceSession,
+} from '../../src/lib/workspace/model'
 import {
   loadInstallationProxy,
   type JiraServerConnection,
 } from '../jira/config'
 import { loadTrelloProxy } from '../trello/config'
+import { goOnToApp, pageKeys } from './page-key'
 import { WorkspaceStore } from './store'
 import type { BoardReader } from '../ai/board-reader'
+import type { BriefingWorkspace } from '../briefing/service'
 import type { AiJiraScope } from '../../src/lib/ai/jira-evidence'
-import { appendCookie, readSecretCookie } from '../http/cookies'
+import { appendCookie, readSecretCookies } from '../http/cookies'
 import { attemptLimiter } from '../http/rate-limit'
+import { sameSecret } from '../http/same-secret'
 import { JiraUpstreamError } from '../jira/jira-client'
 import { forgetBoards } from '../connections'
 import { AzureDevOpsError } from '../azure-devops/client'
@@ -79,6 +89,14 @@ export interface WorkspaceServices {
   aiConfig: AiConfigResolver
   /** The open briefing's chat, kept in memory while this server runs. */
   keptChat: ChatKeeping
+  /**
+   * The workspace starting Steerloom opens, for the briefings the
+   * `steerloom` command prints. Nothing when there is none yet, or when
+   * several accounts share this copy and none is its owner.
+   */
+  briefingWorkspace: () => BriefingWorkspace | undefined
+  /** Ends every session, once this copy has started: see page-key.ts. */
+  endSessions: () => void
 }
 
 export function createWorkspaceServices(
@@ -104,11 +122,28 @@ export function createWorkspaceServices(
   const getStore = () => (storeInstance ??= new WorkspaceStore(directory))
   const trelloProxyUrl = loadTrelloProxy(proxyUrl)
   const sessions = new LocalSessions(directory)
+  // On a copy that `steerloom` opens, a session is a cookie and a key only
+  // Steerloom's own page holds. The development server has the cookie alone.
+  const keys = start ? pageKeys() : undefined
   // The open briefing's chat, in memory only (ai/kept-chat.ts).
   const chats = keptChats()
+  /** Whose session a cookie names. It is only half of what a request shows. */
   const liveSession = (token?: string) => {
     const session = token ? sessions.get(token) : undefined
     return session && session.expires > Date.now() ? session.userId : undefined
+  }
+  /**
+   * The session cookie a request is about, when another program's page has
+   * set more of the same name: the one its page key belongs to, or else one
+   * of an open session. Without this, such a page could lock the person out.
+   */
+  const tokenOf = (request: IncomingMessage) => {
+    const tokens = readSecretCookies(request, sessionCookie)
+    return (
+      tokens.find((token) => keys?.shown(request, token)) ??
+      tokens.find((token) => liveSession(token)) ??
+      tokens[0]
+    )
   }
   /**
    * Opens the automatic session with the start code from the start page, then
@@ -134,38 +169,24 @@ export function createWorkspaceServices(
         given = ''
       }
     }
-    const expected = Buffer.from(start?.secret() ?? '')
-    const offered = Buffer.from(given)
-    if (
-      start &&
-      expected.length >= 32 &&
-      offered.length === expected.length &&
-      timingSafeEqual(offered, expected)
-    ) {
+    let pageKey: string | undefined
+    if (start && sameSecret(given, start.secret() ?? '')) {
       const id = getStore().startUser(start.owner)
-      if (id)
-        issueSession(
-          id,
-          response,
-          readSecretCookie(request, sessionCookie),
-          true,
-        )
+      if (id) pageKey = issueSession(id, response, tokenOf(request), true)
       start.used?.()
     }
-    // A page that moves on to the app from the app's own address, so the
-    // new session cookie goes with the first request.
-    response.statusCode = 200
-    response.setHeader('Content-Type', 'text/html; charset=utf-8')
-    response.setHeader('Cache-Control', 'no-store')
-    response.end(
-      '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/"><title>Steerloom</title>',
-    )
+    goOnToApp(response, pageKey)
   }
+  // The session `steerloom` opened last. Typed again it opens another one,
+  // and the kept chat goes along. The browser cannot say which session it
+  // had: it sends no Strict cookie with a form from a file.
+  let openedLast: { userId: string; session: string } | undefined
   /**
    * `automatic`: opened by `steerloom` with its start code. Such a session
-   * lasts while Steerloom is used (30 days without use ends it), so the
-   * person never meets a sign-in page on their own computer. One started with
-   * a password or Google keeps its eight hours.
+   * lasts until Steerloom stops, or 30 days without use, so the person never
+   * meets a sign-in page on their own computer. One started with a password
+   * or Google keeps its eight hours. Returns the key the page has to keep
+   * with it, on a copy where a session has one.
    */
   const issueSession = (
     id: string,
@@ -174,15 +195,17 @@ export function createWorkspaceServices(
     automatic = false,
   ) => {
     const newToken = randomBytes(32).toString('hex')
-    if (oldToken) {
-      // The same person's session replaced by a new one (`steerloom` typed
-      // again): the kept chat goes with it. Anyone else's is forgotten.
-      const old = sessions.get(oldToken)
-      if (old && old.expires > Date.now() && old.userId === id)
+    const old = oldToken ? sessions.get(oldToken) : undefined
+    if (oldToken && old) {
+      // The same person's session replaced by a new one: the kept chat goes
+      // with it. Anyone else's is forgotten.
+      if (old.expires > Date.now() && old.userId === id)
         chats.move(sessions.id(oldToken), sessions.id(newToken))
       else chats.forget(sessions.id(oldToken))
       sessions.delete(oldToken)
-    }
+    } else if (automatic && openedLast?.userId === id)
+      chats.move(openedLast.session, sessions.id(newToken))
+    if (automatic) openedLast = { userId: id, session: sessions.id(newToken) }
     const lifetime = automatic ? automaticLifetime : sessionLifetime
     sessions.set(newToken, {
       userId: id,
@@ -194,12 +217,22 @@ export function createWorkspaceServices(
       sameSite: 'Strict',
       maxAge: lifetime / 1000,
     })
+    return keys?.of(newToken)
   }
+  /**
+   * On a copy that `steerloom` opens, a new account needs an open session.
+   * Without one, any program or other user of this computer that reaches the
+   * port could create an account, and the first one created would be the
+   * workspace `steerloom` opens for its owner.
+   */
+  const accountsNeedSession = Boolean(start)
+  const opensWith = start && (start.opensWith ?? 'command')
   const google = googleAuthFlow(
     googleProvider,
     getStore,
     liveSession,
     issueSession,
+    !accountsNeedSession,
   )
   const atlassian = atlassianConnections(
     atlassianProvider,
@@ -258,6 +291,28 @@ export function createWorkspaceServices(
     const key = userId ? getStore().aiKey(userId) : undefined
     return key ? aiConfigFromKey(key, aiNetwork()) : aiEnvironment()
   }
+  const briefingWorkspace = (): BriefingWorkspace | undefined => {
+    const id = getStore().owner()
+    return id
+      ? {
+          dashboards: getStore().session(id).dashboards,
+          connection: (connectionId) => getStore().connection(id, connectionId),
+          github: () => getStore().githubKey(id),
+          runtime: runtime(id),
+        }
+      : undefined
+  }
+  /**
+   * A session as the page gets it. The page offers the `steerloom brief`
+   * command where it works: on a copy npm installed, to its owner, whose
+   * briefings the command prints.
+   */
+  const sessionOf = (id: string): WorkspaceSession => ({
+    ...getStore().session(id),
+    ...(opensWith === 'command' && getStore().owner() === id
+      ? { briefCommand: true }
+      : {}),
+  })
   const json = (response: ServerResponse, status: number, value: unknown) => {
     response.statusCode = status
     response.setHeader('Content-Type', 'application/json; charset=utf-8')
@@ -291,11 +346,17 @@ export function createWorkspaceServices(
     }
     const url = new URL(request.url!, `http://${host}`)
     const path = url.pathname
-    const token = readSecretCookie(request, sessionCookie)
+    const token = tokenOf(request)
     const session = token ? sessions.get(token) : undefined
+    const live = session !== undefined && session.expires > Date.now()
+    // The cookie of an open session without the page's key: another program
+    // on this computer was sent it by the browser. It opens nothing, and the
+    // session stays as it is for the page.
     const userId =
-      session && session.expires > Date.now() ? session.userId : undefined
-    if (token && !userId) {
+      token && live && (!keys || keys.shown(request, token))
+        ? session.userId
+        : undefined
+    if (token && !live) {
       chats.forget(sessions.id(token))
       sessions.delete(token)
     }
@@ -309,7 +370,7 @@ export function createWorkspaceServices(
       })
     if (path === '/api/auth/session' && request.method === 'GET') {
       json(response, 200, {
-        session: userId ? getStore().session(userId) : null,
+        session: userId ? sessionOf(userId) : null,
       })
       return
     }
@@ -338,9 +399,10 @@ export function createWorkspaceServices(
           // Starting this copy opens its automatic session, and nobody here
           // has a password or Google sign-in: the app shows no sign-in form,
           // it says how to open Steerloom again.
-          ...(start && getStore().nothingToSignInWith()
-            ? { opensWith: start.opensWith ?? 'command' }
+          ...(opensWith && getStore().nothingToSignInWith()
+            ? { opensWith }
             : {}),
+          newAccounts: !accountsNeedSession || Boolean(userId),
         })
         return
       }
@@ -352,6 +414,7 @@ export function createWorkspaceServices(
           atlassian.start(
             request,
             response,
+            userId && token ? { userId, token } : undefined,
             string(body.link, 300),
             typeof body.projectKey === 'string'
               ? body.projectKey.toUpperCase()
@@ -371,7 +434,12 @@ export function createWorkspaceServices(
         json(
           response,
           200,
-          await google.start(request, response, body.mode === 'link'),
+          await google.start(
+            request,
+            response,
+            body.mode === 'link',
+            userId && token ? { userId, token } : undefined,
+          ),
         )
         return
       }
@@ -391,6 +459,13 @@ export function createWorkspaceServices(
         (path === '/api/auth/login' || path === '/api/auth/register') &&
         request.method === 'POST'
       ) {
+        if (path.endsWith('register') && accountsNeedSession && !userId) {
+          json(response, 403, {
+            error:
+              'Open Steerloom first, then create another account from there.',
+          })
+          return
+        }
         const address = request.socket.remoteAddress ?? 'local'
         // All accounts on this computer together: generous, and never reset.
         if (!attempts.hit(address, 200)) {
@@ -420,8 +495,11 @@ export function createWorkspaceServices(
             )
           : await getStore().login(username, password)
         attempts.reset(nameKey)
-        issueSession(id, response, token)
-        json(response, 200, { session: getStore().session(id) })
+        const pageKey = issueSession(id, response, userId ? token : undefined)
+        json(response, 200, {
+          session: sessionOf(id),
+          ...(pageKey ? { pageKey } : {}),
+        })
         return
       }
       if (!userId) {
@@ -448,7 +526,7 @@ export function createWorkspaceServices(
           userId,
           string((await readBody(request)).name, 100),
         )
-        json(response, 200, { session: getStore().session(userId) })
+        json(response, 200, { session: sessionOf(userId) })
         return
       }
       if (path === '/api/workspace/ai-settings' && request.method === 'PUT') {
@@ -460,7 +538,7 @@ export function createWorkspaceServices(
           abortOnClose(response),
         )
         getStore().saveAiKey(userId, secret)
-        json(response, 200, { session: getStore().session(userId) })
+        json(response, 200, { session: sessionOf(userId) })
         return
       }
       if (path === '/api/workspace/ai-models' && request.method === 'POST') {
@@ -481,7 +559,7 @@ export function createWorkspaceServices(
         request.method === 'DELETE'
       ) {
         getStore().removeAiKey(userId)
-        json(response, 200, { session: getStore().session(userId) })
+        json(response, 200, { session: sessionOf(userId) })
         return
       }
       if (
@@ -497,7 +575,7 @@ export function createWorkspaceServices(
           abortOnClose(response),
         )
         getStore().saveGithubKey(userId, secret)
-        json(response, 200, { session: getStore().session(userId) })
+        json(response, 200, { session: sessionOf(userId) })
         return
       }
       if (
@@ -505,7 +583,7 @@ export function createWorkspaceServices(
         request.method === 'DELETE'
       ) {
         getStore().removeGithubKey(userId)
-        json(response, 200, { session: getStore().session(userId) })
+        json(response, 200, { session: sessionOf(userId) })
         return
       }
       if (
@@ -518,43 +596,11 @@ export function createWorkspaceServices(
         const since = new Date(string(body.since, 40))
         if (Number.isNaN(since.getTime()))
           throw new Error('Choose a reporting period.')
-        const client = new GithubClient({ ...secret, proxyUrl })
-        const signal = abortOnClose(response)
-        // The connection's own repositories; a request cannot name others.
-        const repositories = secret.repositories ?? []
-        const started = Date.now()
-        const tally = { read: 0 }
-        const seconds = () => ((Date.now() - started) / 1000).toFixed(1)
-        let pullRequests
-        let branches
-        try {
-          // Pull requests first, then branches: the same number of
-          // connections at once as before, which company proxies cope with.
-          pullRequests = (
-            await Promise.all(
-              repositories.map((name) =>
-                client.pullRequests(name, since, signal, tally),
-              ),
-            )
-          ).flat()
-          // Optional: a fine-grained token without Contents: read sees no
-          // branches, and pull requests still load.
-          branches = (
-            await Promise.all(
-              repositories.map((name) =>
-                client.branches(name, since, signal).catch(() => []),
-              ),
-            )
-          ).flat()
-        } catch (caught) {
-          // Counts and timing only: never names, titles or keys.
-          console.log(
-            `[github] pull requests failed after ${seconds()} s (${repositories.length} repositories)`,
-          )
-          throw caught
-        }
-        console.log(
-          `[github] ${repositories.length} repositories: ${tally.read} pull requests read, ${pullRequests.length} with item keys, ${branches.length} branches with item keys, in ${seconds()} s`,
+        const { pullRequests, branches } = await readPullRequests(
+          secret,
+          since,
+          { proxyUrl },
+          abortOnClose(response),
         )
         json(response, 200, { pullRequests, branches })
         return
@@ -569,7 +615,7 @@ export function createWorkspaceServices(
           abortOnClose(response),
         )
         getStore().saveFigmaKey(userId, secret)
-        json(response, 200, { session: getStore().session(userId) })
+        json(response, 200, { session: sessionOf(userId) })
         return
       }
       if (
@@ -577,7 +623,7 @@ export function createWorkspaceServices(
         request.method === 'DELETE'
       ) {
         getStore().removeFigmaKey(userId)
-        json(response, 200, { session: getStore().session(userId) })
+        json(response, 200, { session: sessionOf(userId) })
         return
       }
       // Names the dashboard's files, so a wrong link shows before saving.
@@ -603,7 +649,7 @@ export function createWorkspaceServices(
           abortOnClose(response),
         )
         getStore().addConnection(userId, secret)
-        json(response, 200, { session: getStore().session(userId) })
+        json(response, 200, { session: sessionOf(userId) })
         return
       }
       const connectionMatch =
@@ -616,7 +662,7 @@ export function createWorkspaceServices(
         if (request.method === 'DELETE' && !connectionMatch[2]) {
           getStore().removeConnection(userId, id)
           forgetBoards(id)
-          json(response, 200, { session: getStore().session(userId) })
+          json(response, 200, { session: sessionOf(userId) })
           return
         }
         if (request.method !== 'GET' || !connectionMatch[2]) {
@@ -664,7 +710,7 @@ export function createWorkspaceServices(
       }
       if (path === '/api/workspace/dashboards' && request.method === 'PUT') {
         getStore().saveDashboard(userId, readDashboard(await readBody(request)))
-        json(response, 200, { session: getStore().session(userId) })
+        json(response, 200, { session: sessionOf(userId) })
         return
       }
       const dashboardMatch = /^\/api\/workspace\/dashboards\/([\w:-]+)$/.exec(
@@ -672,7 +718,7 @@ export function createWorkspaceServices(
       )
       if (dashboardMatch && request.method === 'DELETE') {
         getStore().removeDashboard(userId, dashboardMatch[1]!)
-        json(response, 200, { session: getStore().session(userId) })
+        json(response, 200, { session: sessionOf(userId) })
         return
       }
       if (path.startsWith('/api/workspace/') || path.startsWith('/api/auth/')) {
@@ -695,6 +741,8 @@ export function createWorkspaceServices(
     jiraConnections,
     boardReader: boardReaderFor,
     aiConfig,
+    briefingWorkspace,
+    endSessions: () => sessions.clear(),
     keptChat: { chats, session: (request) => requestSessions.get(request) },
     plugin: {
       name: 'flowlens-workspace',

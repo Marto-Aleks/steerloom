@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { createAiHandler } from '../ai/vite-plugin'
+import { heldAfter, type Held } from './test-session'
 import { createWorkspaceServices } from './vite-plugin'
 
 /*
@@ -52,12 +53,12 @@ afterEach(async () => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-const cookieOf = (response: Response) =>
-  response.headers.get('set-cookie')?.split(';')[0] ?? ''
-
-/** `steerloom` typed: the start page posts the code, with the cookie it has. */
+/**
+ * `steerloom` typed: the start page posts the code. That page is a file, so
+ * the browser sends no Strict cookie with its form, whatever it holds.
+ */
 const open = async (cookie = '') =>
-  cookieOf(
+  heldAfter(
     await fetch(`${origin}/api/auth/start`, {
       method: 'POST',
       headers: {
@@ -72,15 +73,15 @@ const open = async (cookie = '') =>
 const account = async (
   path: 'register' | 'login',
   username: string,
-  cookie = '',
+  held: Held = {},
 ) =>
-  cookieOf(
+  heldAfter(
     await fetch(`${origin}/api/auth/${path}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Origin: origin,
-        ...(cookie ? { Cookie: cookie } : {}),
+        ...held,
       },
       body: JSON.stringify({
         username,
@@ -90,21 +91,21 @@ const account = async (
     }),
   )
 
-const keep = (cookie: string, messages: unknown = exchange) =>
+const keep = (held: Held, messages: unknown = exchange) =>
   fetch(`${origin}/api/ai/conversation`, {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
       Origin: origin,
-      Cookie: cookie,
+      ...held,
     },
     body: JSON.stringify({ dashboard: 'board-1', messages }),
   })
 
-const kept = async (cookie: string) => {
+const kept = async (held: Held) => {
   const response = await fetch(
     `${origin}/api/ai/conversation?dashboard=board-1`,
-    { headers: cookie ? { Cookie: cookie } : {} },
+    { headers: held },
   )
   return response.status === 200
     ? ((await response.json()) as { messages: unknown[] }).messages
@@ -119,6 +120,7 @@ const onDisk = () =>
     .join('\n')
 
 it('keeps the chat for the session that had it, and writes none of it down', async () => {
+  const other = await account('register', 'sample.lead', await open())
   const mine = await open()
   expect((await keep(mine)).status).toBe(200)
   expect(await kept(mine)).toEqual(exchange)
@@ -128,9 +130,12 @@ it('keeps the chat for the session that had it, and writes none of it down', asy
   expect(files).not.toContain('DEMO-36')
   expect(files).not.toContain('design decision')
   // No session, no chat; another person's session has none of it.
-  expect(await kept('')).toBe(401)
-  expect(await kept(`flowlens_session=${'b'.repeat(64)}`)).toBe(401)
-  const other = await account('register', 'sample.lead')
+  expect(await kept({})).toBe(401)
+  expect(
+    await kept({ ...mine, Cookie: `flowlens_session=${'b'.repeat(64)}` }),
+  ).toBe(401)
+  // Nor does its cookie alone, which other programs here are sent too.
+  expect(await kept({ Cookie: mine.Cookie! })).toBe(401)
   expect(await kept(other)).toEqual([])
   expect(await kept(mine)).toEqual(exchange)
 })
@@ -138,32 +143,46 @@ it('keeps the chat for the session that had it, and writes none of it down', asy
 it('goes with the person when steerloom is typed again', async () => {
   const first = await open()
   await keep(first)
-  const second = await open(first)
-  expect(second).not.toBe(first)
+  const second = await open()
+  expect(second.Cookie).not.toBe(first.Cookie)
   expect(await kept(second)).toEqual(exchange)
-  // The session it replaced is over.
-  expect(await kept(first)).toBe(401)
+  // It moved: there is one chat, and signing out forgets it.
+  expect(await kept(first)).toEqual([])
+  // A browser that does send its cookie gets its own chat back.
+  const third = await open(second.Cookie)
+  expect(await kept(third)).toEqual(exchange)
+  expect(await kept(second)).toBe(401)
+  // One of the same name from another program's page changes nothing.
+  const fourth = await open(`flowlens_session=${'b'.repeat(64)}`)
+  expect(await kept(fourth)).toEqual(exchange)
+})
+
+it('never brings the chat of an account with a password along', async () => {
+  const mine = await account('register', 'sample.lead', await open())
+  await keep(mine)
+  expect(await kept(await open())).toEqual([])
+  expect(await kept(mine)).toEqual(exchange)
 })
 
 it('is forgotten at sign-out', async () => {
-  const cookie = await account('register', 'sample.lead')
-  await keep(cookie)
-  expect(await kept(cookie)).toEqual(exchange)
+  const mine = await account('register', 'sample.lead', await open())
+  await keep(mine)
+  expect(await kept(mine)).toEqual(exchange)
   await fetch(`${origin}/api/auth/logout`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Origin: origin,
-      Cookie: cookie,
+      ...mine,
     },
     body: '{}',
   })
-  expect(await kept(cookie)).toBe(401)
+  expect(await kept(mine)).toBe(401)
   expect(await kept(await account('login', 'sample.lead'))).toEqual([])
 })
 
 it('never passes to someone else who signs in from the same browser', async () => {
-  const first = await account('register', 'sample.lead')
+  const first = await account('register', 'sample.lead', await open())
   await keep(first)
   // Another person signs in while the first one's cookie is still there.
   const second = await account('register', 'second.lead', first)
@@ -172,6 +191,6 @@ it('never passes to someone else who signs in from the same browser', async () =
   // The same person signing in again keeps their chat.
   await keep(second)
   const again = await account('login', 'second.lead', second)
-  expect(again).not.toBe(second)
+  expect(again.Cookie).not.toBe(second.Cookie)
   expect(await kept(again)).toEqual(exchange)
 })

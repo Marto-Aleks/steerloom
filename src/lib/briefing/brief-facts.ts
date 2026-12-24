@@ -1,7 +1,7 @@
-import type { BriefFact } from '../../lib/statistics/brief-text'
-import type { FlowPeriodComparison } from '../../lib/statistics/flow-evidence'
-import type { ThroughputForecastResult } from '../../lib/statistics/forecast'
-import { formatForecastDay, formatNumber } from '../../lib/briefing/format'
+import type { BriefFact } from '../statistics/brief-text'
+import type { FlowPeriodComparison } from '../statistics/flow-evidence'
+import type { ThroughputForecastResult } from '../statistics/forecast'
+import { formatNumber, messageDay } from './format'
 
 /*
  * What a copied brief says under its signals: when the current work could
@@ -37,7 +37,7 @@ function forecastFact(result: ThroughputForecastResult): BriefFact | null {
   return {
     label: 'Forecast',
     text: work.p85
-      ? `85% likely that ${one ? 'the active item is' : `all ${work.items} active items are`} finished by ${formatForecastDay(work.p85)}.`
+      ? `85% likely that ${one ? 'the active item is' : `all ${work.items} active items are`} finished by ${messageDay(new Date(`${work.p85}T12:00:00`), true)}.`
       : `At the current pace, ${one ? 'the active item is' : `the ${work.items} active items are`} not likely to finish within a year.`,
   }
 }

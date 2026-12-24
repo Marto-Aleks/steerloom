@@ -98,6 +98,8 @@ function startingSession(scenario: ReviewScenario): WorkspaceSession {
           ai: { provider: 'anthropic' as const, model: 'claude-sonnet-5-5' },
           github: REVIEW_GITHUB,
           figma: { connected: true as const },
+          // As on a person's own computer, so its command can be looked at.
+          briefCommand: true as const,
         }
       : {}),
   }

@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { appendCookie, readSecretCookie } from './cookies'
+import { appendCookie, readSecretCookie, readSecretCookies } from './cookies'
 import { pendingAuthorizations } from './pending-authorizations'
 import { attemptLimiter } from './rate-limit'
 
@@ -32,6 +32,16 @@ describe('cookies', () => {
     expect(readSecretCookie(request('sid=short'), 'sid')).toBeUndefined()
     expect(readSecretCookie(request(`xsid=${secret}`), 'sid')).toBeUndefined()
     expect(readSecretCookie(request(), 'sid')).toBeUndefined()
+  })
+
+  it('reads every cookie of the name: another program’s page can set one too', () => {
+    const other = 'b'.repeat(64)
+    const sent = request(
+      `sid=${other}; sid=short; one=${secret}; sid=${secret}`,
+    )
+    expect(readSecretCookies(sent, 'sid')).toEqual([other, secret])
+    expect(readSecretCookie(sent, 'sid')).toBe(other)
+    expect(readSecretCookies(request(), 'sid')).toEqual([])
   })
 
   it('appends cookies instead of replacing earlier ones', () => {
@@ -80,6 +90,21 @@ describe('pending authorizations', () => {
     expect(
       pending.consume(request(cookie), response(), state, true),
     ).toBeUndefined()
+  })
+
+  it('finds its cookie behind one of the same name from elsewhere', () => {
+    const pending = store()
+    const started = response()
+    const state = pending.begin(
+      request(),
+      started,
+      { user: 'a' },
+      { secure: false },
+    )
+    const both = request(`tx=${secret}; ${browserCookie(started, 'tx')}`)
+    expect(pending.consume(both, response(), state, false)).toEqual({
+      user: 'a',
+    })
   })
 
   it('rejects expired attempts and replaces superseded ones', () => {

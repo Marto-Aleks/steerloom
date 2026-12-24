@@ -31,8 +31,9 @@ steerloom
 ```
 
 npm installs one ready-built package, with no dependencies and no install
-scripts; `steerloom` starts it and opens it in your browser. Each release also
-carries the package as a file to check and install without the registry.
+scripts; `steerloom` starts it and opens it in your browser. While it runs,
+`steerloom brief` prints a briefing right in the command window. Each release
+also carries the package as a file to check and install without the registry.
 Details: [LOCAL-SETUP.md](LOCAL-SETUP.md).
 
 The version on your own computer is the one to use with a company board: the
@@ -64,7 +65,8 @@ about people.
 ## How it handles your data
 
 - **Read-only.** No write operations and no write scopes on any provider.
-- **Calculated in the browser.** Board items, provider responses and chats are
+- **Calculated in the browser**, and for `steerloom brief` by the Steerloom on
+  your own computer. Board items, provider responses and chats are
   never written to disk or to a log, locally or on the hosted site. On your
   own computer the chat of the open dashboard is held in memory while
   Steerloom runs, for at most eight hours, so a reload does not lose it.
@@ -156,7 +158,8 @@ Found a security problem? Please report it privately:
 | Problem                           | Check                                                                                                                                |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Connection refused                | Installed: `steerloom status`, then `steerloom`. From source: run `npm run dev` and keep it open.                                    |
-| "Run steerloom to open Steerloom" | The automatic session ended, or this is another browser: run `steerloom` again.                                                      |
+| "Run steerloom to open Steerloom" | Steerloom was stopped since, or this is another browser: run `steerloom` again.                                                      |
+| "did not show that it is yours"   | An earlier version still runs: `steerloom` replaces it. If it is someone else's, set `STEERLOOM_PORT` in `.env.local`.               |
 | Jira connection fails             | Check the Jira link, the token and the project.                                                                                      |
 | Jira unreachable                  | Check VPN or network access to your Jira, and `HTTPS_PROXY`.                                                                         |
 | Certificate error at work         | Use Node.js 22.19 or newer (24.5 in the 24 line), which reads the computer's own certificates.                                       |
@@ -165,7 +168,7 @@ Found a security problem? Please report it privately:
 | AI setup needed                   | Add an AI key on the workspace page.                                                                                                 |
 | AI certificate error              | Set `FLOWLENS_AI_CA_FILE` to your organisation's CA file.                                                                            |
 | "Managed by your organisation"    | A policy file limits this copy: the workspace page lists each rule. See [the policy file](docs/software-request.md#the-policy-file). |
-| Session expired                   | Accounts with a password stay signed in for eight hours: sign in again.                                                              |
+| Session expired                   | Accounts with a password stay signed in for eight hours, or until Steerloom stops: sign in again.                                    |
 
 More in [Providers, proxies and AI](docs/providers.md).
 

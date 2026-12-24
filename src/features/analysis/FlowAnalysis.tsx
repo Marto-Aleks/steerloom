@@ -16,11 +16,12 @@ import {
   buildSprintBriefing,
   shownSprintLink,
 } from '../../lib/statistics/sprint'
-import { rankSignals } from '../../lib/statistics/focus-now'
-import { buildBriefText } from '../../lib/statistics/brief-text'
-import { sprintBrief } from '../../lib/statistics/sprint-brief'
+import {
+  briefingSignals,
+  flowMessage,
+  sprintMessage,
+} from '../../lib/briefing/message'
 import { CopyBrief } from './CopyBrief'
-import { briefFacts } from './brief-facts'
 import { NotYet, SprintView } from './SprintView'
 import {
   activeItemsWithCode,
@@ -37,6 +38,10 @@ import {
   type AiChatDraftRequest,
   type AiReplay,
 } from './AiChatPanel'
+import {
+  COMMAND_WINDOW,
+  visitorPlatform,
+} from '../../lib/workspace/command-window'
 import { useLocalPolicy } from '../../lib/workspace/local-policy'
 import {
   periodSummaryPrompt,
@@ -51,11 +56,13 @@ import {
 import { MetricEvidenceView } from './MetricEvidenceView'
 import { stagger } from './motion'
 import { ReportMenu } from './ReportMenu'
+import { TerminalBrief } from './TerminalBrief'
 import { HeroSignal, TodayPanel } from './TodayPanel'
 import { WorkStagesPanel } from './WorkStagesPanel'
 import { FlaggedPanel } from './FlaggedPanel'
 import { ForecastPanel } from './ForecastPanel'
 import { CodeReviewPanel } from './CodeReviewPanel'
+import { CrashGuard } from '../../components/CrashGuard'
 import type {
   BranchRecord,
   PullRequestRecord,
@@ -104,6 +111,11 @@ interface FlowAnalysisProps {
   pullRequestsLoading?: boolean
   /** A closing line for the code view, such as where to get it for real. */
   codeHint?: ReactNode
+  /**
+   * The commands that print this dashboard's briefing and its sprint, on a
+   * copy where `steerloom brief` works.
+   */
+  briefCommands?: { flow: string; sprint: string }
 }
 
 export function FlowAnalysis({
@@ -125,10 +137,12 @@ export function FlowAnalysis({
   pullRequestError,
   pullRequestsLoading,
   codeHint,
+  briefCommands,
 }: FlowAnalysisProps) {
   const [showMethod, setShowMethod] = useState(false)
   const [activeMetric, setActiveMetric] = useState<FlowMetricId | null>(null)
   const [agingOpen, setAgingOpen] = useState(false)
+  const [commandOpen, setCommandOpen] = useState(false)
   const [aiDraftRequest, setAiDraftRequest] = useState<AiChatDraftRequest>()
   // Data appears at once: managers read numbers, they do not watch them grow.
   const animate = false
@@ -376,55 +390,28 @@ export function FlowAnalysis({
     ? loadedAt.toLocaleString()
     : 'an unknown time'
   // One hero per briefing: work already past the usual limit outranks the
-  // forecast; otherwise the forecast date (with its confidence) leads.
-  const heroSignal = focusNow.signals.find(
-    (signal) => signal.id === 'delayed-wip',
+  // forecast; otherwise the forecast date (with its confidence) leads. The
+  // rest are board and code signals in one order, most important first.
+  const { hero: heroSignal, others: otherSignals } = briefingSignals(
+    report,
+    review,
   )
-  // Board and code signals in one order, most important first.
-  const otherSignals = rankSignals([
-    ...(heroSignal
-      ? focusNow.signals.filter((signal) => signal !== heroSignal)
-      : focusNow.signals),
-    ...(review?.signals ?? []),
-  ])
-  // The signals on screen, in their order, then the forecast and the trend,
-  // as a short message to paste into a chat or an email. Built here, from
-  // the report: no AI and no request.
-  const briefDate = Number.isFinite(loadedAt.getTime())
-    ? {
-        date: loadedAt.toLocaleDateString(undefined, {
-          day: 'numeric',
-          month: 'short',
-        }),
-      }
-    : {}
-  const brief = buildBriefText({
-    board: snapshot.board.name,
-    ...briefDate,
-    signals: [...(heroSignal ? [heroSignal] : []), ...otherSignals],
-    quietLine: briefing.headline,
-    facts: briefFacts({
-      forecast,
-      throughputPerWeek: fullWindowThroughput,
-      typicalDays: metrics.medianCycleTime,
-      comparison: periodComparison,
-    }),
-    links: itemLinks,
-  })
-  // The Sprint tab's own message: what its card says, then its signals.
-  const sprintParts = sprintBriefing ? sprintBrief(sprintBriefing) : undefined
-  const sprintCopy = sprintParts
-    ? buildBriefText({
-        board: `${snapshot.board.name} · ${sprintParts.sprint}`,
-        ...briefDate,
-        signals: sprintParts.signals,
-        ...(sprintParts.lead ? { lead: sprintParts.lead } : {}),
-        ...(sprintParts.headline ? { headline: sprintParts.headline } : {}),
-        quietLine: sprintParts.quietLine,
-        ...(sprintParts.facts ? { facts: sprintParts.facts } : {}),
-        links: itemLinks,
-      })
-    : undefined
+  // What is on screen as a short message to paste into a chat or an email,
+  // and the Sprint tab's own. Built here, from the report: no AI and no
+  // request. `steerloom brief` prints the same ones (lib/briefing/message.ts).
+  const brief = flowMessage(snapshot, report, review)
+  const sprintCopy = sprintMessage(snapshot, report, sprintBriefing)
+  // The same message in the command window, for the tab on screen.
+  const terminalText = sprintTab ? sprintCopy : brief
+  const terminalItems =
+    briefCommands && terminalText
+      ? [
+          {
+            label: `Get the ${COMMAND_WINDOW[visitorPlatform()].name} command`,
+            onSelect: () => setCommandOpen(true),
+          },
+        ]
+      : []
   const forecastStep = heroSignal ? 2 + Math.min(otherSignals.length, 3) : 0
   const metricsBase = forecastStep + 1
   const finishedCount = metrics.workItemCount
@@ -433,16 +420,18 @@ export function FlowAnalysis({
 
   const details = (
     <>
-      <Suspense
-        fallback={<div className="analysis-widget-grid" aria-hidden="true" />}
-      >
-        <ReportCharts
-          metrics={metrics}
-          completedOutliers={completedOutliers}
-          partialWeeks={partialWeeks}
-          animate={animate}
-        />
-      </Suspense>
+      <CrashGuard part="The charts">
+        <Suspense
+          fallback={<div className="analysis-widget-grid" aria-hidden="true" />}
+        >
+          <ReportCharts
+            metrics={metrics}
+            completedOutliers={completedOutliers}
+            partialWeeks={partialWeeks}
+            animate={animate}
+          />
+        </Suspense>
+      </CrashGuard>
     </>
   )
   const evidence = (
@@ -564,6 +553,7 @@ export function FlowAnalysis({
                   ...(onAdjust
                     ? [{ label: 'Adjust report', onSelect: onAdjust }]
                     : []),
+                  ...terminalItems,
                   ...(sprintLink
                     ? [
                         {
@@ -717,6 +707,7 @@ export function FlowAnalysis({
                       ...(onAdjust
                         ? [{ label: 'Adjust report', onSelect: onAdjust }]
                         : []),
+                      ...terminalItems,
                       {
                         label: showMethod
                           ? 'Hide how this was measured'
@@ -924,6 +915,16 @@ export function FlowAnalysis({
         </>
       )}
 
+      {briefCommands && terminalText && (
+        <TerminalBrief
+          open={commandOpen}
+          onClose={() => setCommandOpen(false)}
+          subject={sprintTab ? 'sprint' : 'briefing'}
+          command={sprintTab ? briefCommands.sprint : briefCommands.flow}
+          text={terminalText.plain}
+          everySprint={sprintTab && (sprintBriefing?.running.length ?? 0) > 1}
+        />
+      )}
       {!aiChat && (
         <GlassModal
           open={aiInvite}

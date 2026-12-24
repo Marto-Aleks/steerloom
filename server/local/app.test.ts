@@ -5,8 +5,11 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { proxyRequest } from '../hosted/test-request'
+import { briefingRoutes } from '../briefing/route'
+import { heldAfter, type Held } from '../workspace/test-session'
 import { createWorkspaceServices } from '../workspace/vite-plugin'
 import { createAiHandler } from '../ai/vite-plugin'
+import { proofOf } from './access-key'
 import { localApp, type Handler } from './app'
 import { setOutboundRule } from '../http/outbound'
 import { pagePolicy, parsePolicy, policyRule, type PagePolicy } from './policy'
@@ -25,6 +28,8 @@ const ROUTES: [method: string, path: string][] = [
   ['GET', '/api/local/update?refresh=1'],
   ['GET', '/api/local/update-command'],
   ['GET', '/api/local/policy'],
+  ['GET', '/api/briefings'],
+  ['GET', '/api/briefings/one'],
   ['GET', '/api/auth/session'],
   ['GET', '/api/auth/providers'],
   ['POST', '/api/auth/login'],
@@ -70,6 +75,10 @@ const ROUTES: [method: string, path: string][] = [
   ['GET', '/not-a-file'],
 ]
 
+/** The access key of the copy under test, and a question put to it. */
+const ACCESS_KEY = 'e'.repeat(64)
+const QUESTION = '9'.repeat(64)
+
 let server: Server
 let port: number
 let origin: string
@@ -114,6 +123,7 @@ async function listen(handlers?: Handler[], policy?: PagePolicy) {
     },
     ...(policy ? { policy } : {}),
     packaged: true,
+    proof: (challenge) => proofOf(ACCESS_KEY, port, challenge),
     stopCode: () => 'c'.repeat(64),
     stop: () => {
       stopped += 1
@@ -211,6 +221,8 @@ it('lets a link from elsewhere open a page, and nothing more', async () => {
     ['GET', '/api/local/update?refresh=1'],
     ['GET', '/api/local/update-command'],
     ['POST', '/api/local/stop'],
+    ['GET', '/api/briefings'],
+    ['GET', '/api/briefings/one'],
     ['POST', '/api/auth/logout'],
     ['POST', '/api/ai/chat'],
   ] as const)
@@ -239,18 +251,31 @@ it('stops only for the code the steerloom command wrote', async () => {
   expect(stopped).toBe(1)
 })
 
-it('says which version runs, to this computer only', async () => {
+it('says which version runs, to this computer only, and whose it is when asked', async () => {
+  const says = { ok: true, app: 'steerloom-local', version: '2026.1.1' }
   const own = await ask('GET', '/healthz', {})
-  expect(await own.json()).toEqual({
-    ok: true,
-    app: 'steerloom-local',
-    version: '2026.1.1',
+  expect(await own.json()).toEqual(says)
+  const asked = await ask('GET', '/healthz', {
+    'x-steerloom-challenge': QUESTION,
   })
+  expect(asked.headers.get('cache-control')).toBe('no-store')
+  expect(await asked.json()).toEqual({
+    ...says,
+    proof: proofOf(ACCESS_KEY, port, QUESTION),
+  })
+  // Something that is not such a question gets no answer to it.
+  for (const odd of ['', 'x', `${QUESTION}, ${QUESTION}`])
+    expect(
+      await (
+        await ask('GET', '/healthz', { 'x-steerloom-challenge': odd })
+      ).json(),
+    ).toEqual(says)
   const stranger = await ask('GET', '/healthz', {
     host: `rebind.example.invalid:${port}`,
+    'x-steerloom-challenge': QUESTION,
   })
   expect(stranger.status).toBe(403)
-  expect(await stranger.text()).not.toContain('2026.1.1')
+  expect(await stranger.text()).toBe('{"error":"Not allowed."}')
 })
 
 it('tells the page the organisation’s rules, never the file', async () => {
@@ -325,7 +350,7 @@ it('refuses every AI route when the organisation switched Steerloom AI off', asy
 })
 
 /** The real workspace and AI handlers, with the automatic session open. */
-async function realApp(policy?: PagePolicy) {
+async function realApp(policy?: PagePolicy): Promise<Held> {
   await new Promise<void>((done) => server.close(() => done()))
   directory = mkdtempSync(join(tmpdir(), 'steerloom-app-'))
   const secret = 'a'.repeat(64)
@@ -336,6 +361,10 @@ async function realApp(policy?: PagePolicy) {
   })
   await listen(
     [
+      briefingRoutes({
+        key: () => ACCESS_KEY,
+        workspace: workspace.briefingWorkspace,
+      }),
       workspace.handle,
       createAiHandler(
         workspace.jiraConnections,
@@ -360,10 +389,10 @@ async function realApp(policy?: PagePolicy) {
     body: new URLSearchParams({ code: secret }).toString(),
   })
   expect(opened.status).toBe(200)
-  const cookie = opened.headers.get('set-cookie')?.split(';')[0] ?? ''
-  expect(cookie).toMatch(/^flowlens_session=/)
+  const held = await heldAfter(opened)
+  expect(Object.keys(held)).toEqual(['Cookie', 'X-Steerloom-Page'])
   return {
-    cookie,
+    ...held,
     origin: `http://127.0.0.1:${port}`,
     'sec-fetch-site': 'same-origin',
     'sec-fetch-mode': 'cors',
@@ -387,6 +416,51 @@ it('opens the automatic session from the start page through the real handlers', 
       })
     ).status,
   ).toBe(403)
+})
+
+it('gives every route’s answer to the open session only: not to the access key, nor to half a session', async () => {
+  const page = await realApp()
+  const { Cookie: cookie = '', 'X-Steerloom-Page': key = '' } = page
+  /** What a route answers, without what is new in every answer. */
+  const answer = async (
+    [method, path]: (typeof ROUTES)[number],
+    headers: Record<string, string>,
+  ) => {
+    const response = await proxyRequest(`${origin}${path}`, {
+      method,
+      headers: { ...headers, origin },
+    })
+    const text = await response.text()
+    return `${method} ${path} ${response.status} ${text.replace(/nonce="[^"]+"/g, '')}`
+  }
+  // Everything somebody who is not at the page may hold.
+  const strangers: Record<string, string>[] = [
+    { 'x-steerloom-key': ACCESS_KEY },
+    // A browser sends the cookie to every program at 127.0.0.1.
+    { cookie },
+    { cookie, 'x-steerloom-page': 'b'.repeat(64) },
+    { cookie, 'x-steerloom-page': ACCESS_KEY },
+    { cookie, 'x-steerloom-key': ACCESS_KEY },
+    { cookie, 'x-steerloom-key': key },
+    { 'x-steerloom-page': key },
+    { cookie: `flowlens_session=${key}`, 'x-steerloom-page': key },
+  ]
+  for (const route of ROUTES) {
+    const nobody = await answer(route, {})
+    for (const headers of strangers) {
+      // The two briefing routes are what the access key is for.
+      if (route[1].startsWith('/api/briefings') && headers['x-steerloom-key'])
+        continue
+      expect([headers, await answer(route, headers)]).toEqual([headers, nobody])
+    }
+  }
+  // After all of that the page's own session is still open.
+  const session = await proxyRequest(`${origin}/api/auth/session`, {
+    headers: page,
+  })
+  expect(await session.json()).toMatchObject({
+    session: { user: { username: 'fictional.person' } },
+  })
 })
 
 it('refuses, in the form, a board or an AI service the organisation does not allow', async () => {
@@ -455,7 +529,7 @@ it('lists every route the server code names', () => {
   // in this file ask it too.
   const root = resolve(import.meta.dirname, '..')
   const named = new Set<string>()
-  for (const folder of ['local', 'workspace', 'ai', 'http'])
+  for (const folder of ['local', 'workspace', 'ai', 'http', 'briefing'])
     for (const file of readdirSync(join(root, folder), { recursive: true })) {
       const name = String(file)
       if (!name.endsWith('.ts') || name.endsWith('.test.ts')) continue

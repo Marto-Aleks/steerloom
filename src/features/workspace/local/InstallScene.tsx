@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { SpotIcon } from '../../../components/SpotIcon'
 import { UiIcon } from '../../../components/UiIcon'
+import { COMMAND_WINDOW } from '../../../lib/workspace/command-window'
 import {
   browserStage,
   enterPressed,
@@ -41,7 +42,7 @@ export function InstallScene({
   label: string
 }) {
   const windows = platform === 'windows'
-  const shell = windows ? 'PowerShell' : 'Terminal'
+  const { name: shell, prompt } = COMMAND_WINDOW[platform]
   const kind = scene === 0 ? 'search' : scene <= 3 ? 'terminal' : 'browser'
   const cursor = (
     <span className="lp-cursor" data-blinking={playing} aria-hidden="true" />
@@ -108,9 +109,7 @@ export function InstallScene({
                   <span key={index} className="lp-terminal__line">
                     {line.typed ? (
                       <>
-                        <span className="lp-terminal__prompt">
-                          {windows ? 'PS C:\\Users\\you> ' : 'you@mac ~ % '}
-                        </span>
+                        <span className="lp-terminal__prompt">{prompt}</span>
                         <span data-pasted={line.pasted || undefined}>
                           {line.text}
                         </span>

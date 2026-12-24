@@ -86,7 +86,6 @@
   background: var(--briefing-card-bg);
   box-shadow: var(--shadow-inner), var(--briefing-card-shadow);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 /* Text link / tertiary action: blue, semibold, arrow nudges on hover. */
@@ -233,8 +232,8 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* Copy for Teams: the button, and under it one line that says what it does,
-   then what happened. */
+/* Copy briefing: the button, and under it one line that says where the text
+   goes, then what happened. */
 .copy-brief {
   display: grid;
   grid-template-rows: minmax(var(--touch-target), auto) auto;
@@ -243,47 +242,34 @@
   gap: var(--space-1);
 }
 
-/* A neutral button with another product's glyph and a soft lift, like the
-   Google button on the entry page: easy to find, and not a second primary. */
-.copy-brief .copy-brief__button {
-  box-shadow: var(--shadow-inner), var(--shadow-level-1);
-}
-
-/* One cell for the glyph and the tick, one for the two labels, so the button
-   keeps its size when it says "Copied". */
-.copy-brief__icon,
-.copy-brief__label {
-  display: inline-grid;
-  flex: none;
-  align-items: center;
-  justify-items: start;
-}
-
-.copy-brief__icon > *,
-.copy-brief__label > * {
-  grid-area: 1 / 1;
-}
-
-.copy-brief__mark {
-  width: 20px;
-  height: 20px;
-}
-
-.copy-brief__icon > svg {
-  color: var(--status-success-text);
-}
-
-.copy-brief__button[data-copied] .copy-brief__mark,
-.copy-brief__label > [aria-hidden='true'] {
-  visibility: hidden;
-}
-
 /* It says whether the copy worked, so it keeps full text contrast on the
    header's tinted background. */
 .copy-brief__hint {
   color: var(--text-secondary);
   font-size: var(--text-caption);
   line-height: 1.5;
+}
+
+/* The briefing as a command: the window, then the button that copies it. */
+.terminal-brief .glass-modal__body {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* A look at what comes back, not the whole of it: the page shows it all. */
+.terminal-brief .terminal-brief__text {
+  max-height: 11rem;
+  margin-top: var(--space-3);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 55%, transparent);
+  mask-image: linear-gradient(#000 55%, transparent);
+}
+
+.terminal-brief__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
 }
 
 .report-hero__meta {
@@ -654,7 +640,7 @@
   margin-top: auto;
 }
 
-/* With Copy for Teams in the row, as in the briefing's header: from the
+/* With Copy briefing in the row, as in the briefing's header: from the
    top, each part one touch target tall, so the button and the questions
    share a middle line and the button's hint hangs below it. */
 .hero-signal__actions:has(> .copy-brief) {
@@ -1798,6 +1784,16 @@ span.item-key:focus-visible {
 /* Recharts puts cursor: default on its wrapper, so the surface sets its own. */
 .chart-pinnable .recharts-surface {
   cursor: pointer;
+}
+
+.chart-card__plot .recharts-surface:focus {
+  outline: none;
+}
+
+.chart-card__plot .recharts-surface:focus-visible {
+  border-radius: var(--radius-small);
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .forecast__method > summary {

@@ -5,7 +5,6 @@ import { ProxyAgent } from 'undici'
 import { outbound } from '../http/outbound'
 import { parseJiraConnectionUrl } from '../../src/lib/workspace/jira-url'
 import type { WorkspaceStore } from './store'
-import { readSecretCookie } from '../http/cookies'
 import { pendingAuthorizations } from '../http/pending-authorizations'
 
 export const ATLASSIAN_SCOPES = [
@@ -216,6 +215,8 @@ export function atlassianConnections(
     start(
       request: IncomingMessage,
       response: ServerResponse,
+      /** The session this request showed in full, if any. */
+      open: { userId: string; token: string } | undefined,
       link: string,
       project: string,
     ) {
@@ -227,10 +228,8 @@ export function atlassianConnections(
         throw new Error(
           'Jira Cloud authorization needs administrator setup on this installation.',
         )
-      const session = readSecretCookie(request, 'flowlens_session'),
-        userId = liveSession(session)
-      if (!session || !userId)
-        throw new Error('Sign into Steerloom before connecting Jira.')
+      if (!open) throw new Error('Sign into Steerloom before connecting Jira.')
+      const { userId, token: session } = open
       const parsed = parseJiraConnectionUrl(link)
       if (
         parsed.edition !== 'cloud' ||

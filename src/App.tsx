@@ -8,7 +8,12 @@ import { JiraAnalysisSetup } from './features/analysis/JiraAnalysisSetup'
 import { FigmaFileField } from './features/workspace/FigmaFileField'
 import { usePullRequests } from './features/workspace/use-pull-requests'
 import { demoCodeTrail } from './lib/workspace/demo-github'
-import { LocalEntry, type SessionEnd } from './features/workspace/LocalEntry'
+import {
+  AddAccount,
+  LocalEntry,
+  type SessionEnd,
+} from './features/workspace/LocalEntry'
+import { CrashGuard } from './components/CrashGuard'
 import { WorkspaceHome } from './features/workspace/WorkspaceHome'
 import { BoardLoadProgress } from './features/workspace/BoardLoadProgress'
 import {
@@ -17,13 +22,15 @@ import {
   type BoardLoad,
 } from './lib/workspace/board-progress'
 import { useTheme } from './hooks/useTheme'
+import { stagesChanged } from './lib/briefing/stages'
 import { suggestLocalBoardColumns } from './lib/data-source/local-transition'
 import {
+  endSession,
   getBoardSnapshot,
   getSession,
   saveDashboard,
-  workspaceRequest,
 } from './lib/workspace/api'
+import { briefCommand } from './lib/workspace/brief-command'
 import { demoSnapshot } from './lib/workspace/demo'
 import { askForFeedbackSoon } from './components/feedback-nudge'
 import { DemoCodeHint } from './features/workspace/GithubLocalNote'
@@ -36,6 +43,12 @@ import {
   type WorkspaceConnection,
   type WorkspaceSession,
 } from './lib/workspace/model'
+import {
+  accountAsked,
+  readStep,
+  recordStep,
+  type View,
+} from './lib/workspace/view-steps'
 import type { AnalysisFilters, FlowBoardSnapshot } from './types'
 
 const FlowAnalysis = lazy(() =>
@@ -43,7 +56,6 @@ const FlowAnalysis = lazy(() =>
     default: module.FlowAnalysis,
   })),
 )
-type View = 'home' | 'setup' | 'report'
 
 export default function App() {
   const { theme, toggleTheme } = useTheme()
@@ -58,6 +70,8 @@ export default function App() {
   // A session that was open on this page ended: by itself, or by Sign out.
   const [ended, setEnded] = useState<SessionEnd>(null)
   const [notice, setNotice] = useState('')
+  // /?page=signup with a workspace open: one more account on this computer.
+  const [adding, setAdding] = useState(accountAsked)
   // Pull requests from the workspace's GitHub repositories (local app only).
   const {
     pullRequests,
@@ -80,6 +94,15 @@ export default function App() {
         : undefined,
     [dashboard?.provider, snapshot],
   )
+  // `steerloom brief` for the open dashboard, by its saved name, where the
+  // server says the command works.
+  const briefCommands = useMemo(() => {
+    const saved = session?.dashboards.find(({ id }) => id === dashboard?.id)
+    if (!session?.briefCommand || !saved) return undefined
+    const flow = briefCommand(saved, session.dashboards)
+    const sprint = briefCommand(saved, session.dashboards, { sprint: true })
+    return flow && sprint ? { flow, sprint } : undefined
+  }, [session, dashboard?.id])
   const generation = useRef(0)
   // The board load in flight, so leaving a screen or opening another board
   // stops it instead of letting it finish and pull the view back.
@@ -129,6 +152,7 @@ export default function App() {
       setSnapshot(null)
       setDashboard(null)
       setView('home')
+      recordStep({ view: 'home' }, true)
       setBusy(false)
       setBoardLoad(null)
       setNotice('')
@@ -164,13 +188,23 @@ export default function App() {
     () => (asksAbout ? askForFeedbackSoon(asksAbout) : undefined),
     [asksAbout],
   )
-  const navigate = (next: View) => {
+  // How often Back or Forward was used, so a save that ends afterwards does
+  // not pull the view away again.
+  const steps = useRef(0)
+  const navigate = (
+    next: View,
+    { id = dashboard?.id, replace = false } = {},
+  ) => {
     if (next === 'home' && loading.current) {
       loading.current.abort()
       generation.current++
       setBusy(false)
       setBoardLoad(null)
     }
+    recordStep(
+      next === 'home' ? { view: next } : { view: next, dashboard: id },
+      replace,
+    )
     setView(next)
     window.scrollTo({ top: 0, behavior: 'instant' })
     window.requestAnimationFrame(() => {
@@ -186,6 +220,8 @@ export default function App() {
     configure = false,
     /** Refresh: reload from the provider, not the server's recent copy. */
     fresh = false,
+    /** Opened by itself on a return visit: Back leaves Steerloom as before. */
+    replace = false,
   ) => {
     const { version, signal } = startLoad()
     setBusy(true)
@@ -214,10 +250,7 @@ export default function App() {
             )
       if (version !== generation.current) return
       setBoardLoad(null)
-      const columns = new Set(loaded.board.columns.map((column) => column.id))
-      const mappingChanged =
-        saved.filters.selectedColumnIds.some((id) => !columns.has(id)) ||
-        saved.filters.selectedColumnIds.length === 0
+      const mappingChanged = stagesChanged(loaded, saved.filters)
       // A member cannot save a new mapping: say so before showing anything.
       if (mappingChanged && session?.workspaceRole === 'member')
         throw new Error(
@@ -240,7 +273,10 @@ export default function App() {
           'This board’s workflow changed. Review the suggested stages before continuing.',
         )
       rememberLastDashboard(session, saved.id)
-      navigate(configure || mappingChanged ? 'setup' : 'report')
+      navigate(configure || mappingChanged ? 'setup' : 'report', {
+        id: saved.id,
+        replace,
+      })
     } catch (caught) {
       if (version === generation.current) setError(message(caught))
     } finally {
@@ -309,7 +345,7 @@ export default function App() {
       }
       setSnapshot(loaded[0]!)
       setDashboard(dashboards[0]!)
-      navigate('setup')
+      navigate('setup', { id: dashboards[0]!.id })
       if (dashboards.length > 1)
         setNotice(
           `${dashboards.length} dashboards created. Configure this board first; open the others from your workspace.`,
@@ -349,13 +385,14 @@ export default function App() {
   const persistReport = async () => {
     if (!dashboard) return
     const version = generation.current
+    const step = steps.current
     setBusy(true)
     setError('')
     try {
       const result = await saveDashboard(dashboard)
       if (version !== generation.current) return
       updateSession(result.session)
-      navigate('report')
+      if (step === steps.current) navigate('report')
     } catch (caught) {
       if (version === generation.current) setError(message(caught))
     } finally {
@@ -366,15 +403,69 @@ export default function App() {
     const saved = returning.current
     if (!saved || !session || checking) return
     returning.current = null
-    void openDashboard(saved)
+    void openDashboard(saved, false, false, true)
     // Opens once, when the session first arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, checking])
+  /** The browser's Back and Forward: to the step the history now stands on. */
+  const goToStep = (state: unknown) => {
+    if (!session || adding) return
+    steps.current++
+    setError('')
+    setNotice('')
+    const step = readStep(state)
+    const saved = session.dashboards.find(({ id }) => id === step.dashboard)
+    if (step.view === 'home' || !saved) navigate('home', { replace: true })
+    else if (
+      snapshot &&
+      dashboard?.id === saved.id &&
+      !stagesChanged(snapshot, saved.filters)
+    ) {
+      loading.current?.abort()
+      setBoardLoad(null)
+      setBusy(false)
+      // As it was saved: what was changed in setup and not saved is dropped.
+      setDashboard(saved)
+      navigate(step.view, { id: saved.id })
+    } else void openDashboard(saved, step.view === 'setup')
+  }
+  const latestGoToStep = useRef(goToStep)
+  useEffect(() => {
+    latestGoToStep.current = goToStep
+  })
+  useEffect(() => {
+    const onStep = (event: PopStateEvent) => latestGoToStep.current(event.state)
+    window.addEventListener('popstate', onStep)
+    return () => window.removeEventListener('popstate', onStep)
+  }, [])
+  /** A person signed in here: nothing of the one before stays on the page. */
+  const enter = (next: WorkspaceSession) => {
+    loading.current?.abort()
+    generation.current++
+    acceptSession(next)
+    setSnapshot(null)
+    setDashboard(null)
+    setBusy(false)
+    setBoardLoad(null)
+    setError('')
+    setNotice('')
+    setEnded(null)
+    setView('home')
+    recordStep({ view: 'home' }, true)
+    stopAdding()
+  }
+  const stopAdding = () => {
+    setAdding(false)
+    if (!accountAsked()) return
+    const url = new URL(window.location.href)
+    url.searchParams.delete('page')
+    window.history.replaceState(window.history.state, '', url)
+  }
   const signOut = async () => {
     setBusy(true)
     setError('')
     try {
-      await workspaceRequest('/api/auth/logout', 'POST', {})
+      await endSession()
       loading.current?.abort()
       generation.current++
       acceptSession(null)
@@ -384,6 +475,7 @@ export default function App() {
       setBoardLoad(null)
       setNotice('')
       setView('home')
+      recordStep({ view: 'home' }, true)
     } catch (caught) {
       setError(message(caught))
     } finally {
@@ -425,17 +517,10 @@ export default function App() {
           )}
           {/* Your own computer: how to open Steerloom, or the sign-in form
               where a workspace has a password (LocalEntry). */}
-          <LocalEntry
-            ended={ended}
-            onSession={(next) => {
-              generation.current++
-              acceptSession(next)
-              setError('')
-              setEnded(null)
-              setView('home')
-            }}
-          />
+          <LocalEntry ended={ended} onSession={enter} />
         </>
+      ) : adding && !session.workspaceId ? (
+        <AddAccount onSession={enter} onCancel={stopAdding} />
       ) : session.needsWorkspaceName ? (
         <GoogleWorkspaceSetup onSession={acceptSession} />
       ) : (
@@ -468,123 +553,135 @@ export default function App() {
               : busy && (
                   <StatusMessage variant="loading">Working…</StatusMessage>
                 )}
-            {view === 'home' && (
-              <WorkspaceHome
-                session={session}
-                onSession={updateSession}
-                onOpen={openDashboard}
-                onSelectBoards={selectBoards}
-                busy={busy}
-                boardLoad={boardLoad?.source === 'select' ? boardLoad : null}
-              />
-            )}
-            {view === 'setup' && snapshot && dashboard && (
-              <>
-                <JiraAnalysisSetup
-                  snapshot={snapshot}
-                  filters={dashboard.filters}
-                  onFiltersChange={(filters) =>
-                    setDashboard({ ...dashboard, filters })
-                  }
-                  moreOptions={
-                    <div className="setup-more__dashboard">
-                      <label className="workspace-dashboard-name">
-                        Dashboard name
-                        <GlassInput
-                          value={dashboard.name}
-                          maxLength={150}
-                          onChange={(event) =>
-                            setDashboard({
-                              ...dashboard,
-                              name: event.target.value,
-                            })
-                          }
-                        />
-                      </label>
-                      {FIGMA_IN_BRIEFING &&
-                        session?.figma &&
-                        !session.workspaceId && (
-                          <FigmaFileField
-                            value={dashboard.figmaFiles ?? []}
-                            onChange={(figmaFiles) =>
+            <CrashGuard
+              key={
+                view === 'home'
+                  ? view
+                  : `${view}:${dashboard?.id}:${snapshot?.loadedAt}`
+              }
+              part="This view"
+            >
+              {view === 'home' && (
+                <WorkspaceHome
+                  session={session}
+                  onSession={updateSession}
+                  onOpen={openDashboard}
+                  onSelectBoards={selectBoards}
+                  busy={busy}
+                  boardLoad={boardLoad?.source === 'select' ? boardLoad : null}
+                />
+              )}
+              {view === 'setup' && snapshot && dashboard && (
+                <>
+                  <JiraAnalysisSetup
+                    snapshot={snapshot}
+                    filters={dashboard.filters}
+                    onFiltersChange={(filters) =>
+                      setDashboard({ ...dashboard, filters })
+                    }
+                    moreOptions={
+                      <div className="setup-more__dashboard">
+                        <label className="workspace-dashboard-name">
+                          Dashboard name
+                          <GlassInput
+                            value={dashboard.name}
+                            maxLength={150}
+                            onChange={(event) =>
                               setDashboard({
                                 ...dashboard,
-                                figmaFiles: figmaFiles.length
-                                  ? figmaFiles
-                                  : undefined,
+                                name: event.target.value,
                               })
                             }
                           />
-                        )}
-                    </div>
-                  }
-                  onBack={() => navigate('home')}
-                  onContinue={() => void persistReport()}
-                  canContinue={
-                    !busy &&
-                    dashboard.metrics.length > 0 &&
-                    dashboard.name.trim().length > 0
-                  }
-                />
-              </>
-            )}
-            {view === 'report' && snapshot && dashboard && (
-              <>
-                <Suspense
-                  fallback={
-                    <StatusMessage variant="loading">
-                      Calculating your insights…
-                    </StatusMessage>
-                  }
-                >
-                  <FlowAnalysis
-                    key={`${dashboard.id}:${snapshot.loadedAt}`}
-                    snapshot={snapshot}
-                    filters={dashboard.filters}
-                    pullRequests={demoCode?.pullRequests ?? pullRequests}
-                    branches={demoCode?.branches ?? branches}
-                    pullRequestError={demoCode ? undefined : pullRequestError}
-                    pullRequestsLoading={!demoCode && pullRequestsLoading}
-                    codeHint={
-                      // The local app connects GitHub itself; the hosted
-                      // site points there.
-                      demoCode && session.workspaceId ? (
-                        <DemoCodeHint />
-                      ) : undefined
+                        </label>
+                        {FIGMA_IN_BRIEFING &&
+                          session?.figma &&
+                          !session.workspaceId && (
+                            <FigmaFileField
+                              value={dashboard.figmaFiles ?? []}
+                              onChange={(figmaFiles) =>
+                                setDashboard({
+                                  ...dashboard,
+                                  figmaFiles: figmaFiles.length
+                                    ? figmaFiles
+                                    : undefined,
+                                })
+                              }
+                            />
+                          )}
+                      </div>
                     }
-                    refreshing={busy}
-                    onRefresh={() => void openDashboard(dashboard, false, true)}
-                    aiKeyForm={
-                      session.workspaceRole === 'member' ? undefined : (
-                        <AiKeySettings
-                          session={session}
-                          onSession={updateSession}
-                          compact
-                        />
-                      )
-                    }
-                    aiConfigurationKey={JSON.stringify(session.ai ?? null)}
-                    chatKey={dashboard.id}
-                    onAdjust={
-                      session.workspaceRole === 'member'
-                        ? undefined
-                        : () => navigate('setup')
-                    }
-                    onFiltersChange={
-                      session.workspaceRole === 'member'
-                        ? undefined
-                        : (filters) => void updateFilters(filters)
-                    }
-                    teamNotes={dashboard.teamNotes}
-                    onTeamNotesChange={
-                      session.workspaceRole === 'member'
-                        ? undefined
-                        : (notes) => void updateTeamNotes(notes)
+                    onBack={() => navigate('home')}
+                    onContinue={() => void persistReport()}
+                    canContinue={
+                      !busy &&
+                      dashboard.metrics.length > 0 &&
+                      dashboard.name.trim().length > 0
                     }
                   />
-                </Suspense>
-              </>
-            )}
+                </>
+              )}
+              {view === 'report' && snapshot && dashboard && (
+                <>
+                  <Suspense
+                    fallback={
+                      <StatusMessage variant="loading">
+                        Calculating your insights…
+                      </StatusMessage>
+                    }
+                  >
+                    <FlowAnalysis
+                      key={`${dashboard.id}:${snapshot.loadedAt}`}
+                      snapshot={snapshot}
+                      filters={dashboard.filters}
+                      pullRequests={demoCode?.pullRequests ?? pullRequests}
+                      branches={demoCode?.branches ?? branches}
+                      pullRequestError={demoCode ? undefined : pullRequestError}
+                      pullRequestsLoading={!demoCode && pullRequestsLoading}
+                      codeHint={
+                        // The local app connects GitHub itself; the hosted
+                        // site points there.
+                        demoCode && session.workspaceId ? (
+                          <DemoCodeHint />
+                        ) : undefined
+                      }
+                      briefCommands={briefCommands}
+                      refreshing={busy}
+                      onRefresh={() =>
+                        void openDashboard(dashboard, false, true)
+                      }
+                      aiKeyForm={
+                        session.workspaceRole === 'member' ? undefined : (
+                          <AiKeySettings
+                            session={session}
+                            onSession={updateSession}
+                            compact
+                          />
+                        )
+                      }
+                      aiConfigurationKey={JSON.stringify(session.ai ?? null)}
+                      chatKey={dashboard.id}
+                      onAdjust={
+                        session.workspaceRole === 'member'
+                          ? undefined
+                          : () => navigate('setup')
+                      }
+                      onFiltersChange={
+                        session.workspaceRole === 'member'
+                          ? undefined
+                          : (filters) => void updateFilters(filters)
+                      }
+                      teamNotes={dashboard.teamNotes}
+                      onTeamNotesChange={
+                        session.workspaceRole === 'member'
+                          ? undefined
+                          : (notes) => void updateTeamNotes(notes)
+                      }
+                    />
+                  </Suspense>
+                </>
+              )}
+            </CrashGuard>
           </main>
           <footer className="workspace-footer">
             <span>Steerloom</span>

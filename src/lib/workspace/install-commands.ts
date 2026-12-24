@@ -15,6 +15,14 @@ export const NPM_PACKAGE = 'steerloom'
 export const INSTALL_COMMAND = `npm install -g ${NPM_PACKAGE}`
 /** Starts Steerloom in the background and opens it in the browser. */
 export const START_COMMAND = 'steerloom'
+/** Lists the saved dashboards, by the names `steerloom brief` takes. */
+export const BOARDS_COMMAND = `${START_COMMAND} boards`
+/**
+ * Prints a briefing in the command window, from the Steerloom that is
+ * running. Alone it takes the only dashboard, or lists them to choose from;
+ * brief-command.ts adds a dashboard's name.
+ */
+export const BRIEF_COMMAND = `${START_COMMAND} brief`
 /**
  * Stops Steerloom, installs the newest version and starts it again, the same
  * command in the app and on the website. Steerloom has no install scripts,

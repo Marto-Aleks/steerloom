@@ -4,7 +4,8 @@
  * Steerloom server as its child (supervisor.ts). Started by the supervisor,
  * this file is the server.
  *
- * Words are for people (cli.ts: start, stop, status, uninstall, version).
+ * Words are for people (cli.ts: start, stop, status, boards, brief, uninstall,
+ * version).
  * Flags are what the earlier start files pass: --open, --detach, --stop,
  * and --no-supervisor to run the server directly.
  */
@@ -27,8 +28,10 @@ import {
   earlierInstall,
   removeEarlierLaunchers,
 } from './home'
+import { boardsCommand, briefCommand } from './brief'
 import { detach, runSupervisor, SUPERVISOR_ENV } from './supervisor'
-import { portOf, runningVersion, stopRunning } from './stop'
+import { addressOf, findCopy, notProven, notReplaced, portOf } from './own-copy'
+import { makeWay, stopRunning } from './stop'
 
 const script = fileURLToPath(import.meta.url)
 const appDir = dirname(script)
@@ -39,6 +42,9 @@ if (resolve(layout.home) !== process.cwd()) {
   process.chdir(layout.home)
 }
 const say = (text: string) => console.info(text)
+// What the two printing commands say about their answer: standard error, so
+// the answer alone can be piped or copied.
+const printer = { print: say, tell: (text: string) => console.error(text) }
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 /**
@@ -81,8 +87,13 @@ async function main() {
         process.exitCode = 1
         return
       }
-      const address = `http://127.0.0.1:${portOf(layout.home)}/`
-      const running = await runningVersion(layout.home)
+      const { own, other, replaced } = await makeWay(layout.home)
+      if (other) {
+        say(notReplaced(other, layout.home))
+        process.exitCode = 1
+        return
+      }
+      if (replaced) say('An earlier version was running. It was stopped.')
       detach({
         execPath: process.execPath,
         script,
@@ -90,13 +101,14 @@ async function main() {
         cwd: layout.home,
         logFile: layout.logFile,
         // A Steerloom that is running keeps its log file.
-        rotate: !running,
+        rotate: !own,
       })
       say(
-        running
-          ? `Steerloom is already running at ${address}`
-          : `Steerloom is starting at ${address}`,
+        own
+          ? `Steerloom is already running at ${addressOf(own.port)}`
+          : `Steerloom is starting at ${addressOf(portOf(layout.home))}`,
       )
+      say('Print a briefing with: steerloom brief')
       say('Stop it with: steerloom stop')
       return
     }
@@ -129,16 +141,24 @@ async function main() {
       return
     }
     case 'status': {
-      const running = await runningVersion(layout.home)
+      const { own, other } = await findCopy(layout.home)
       say(
-        running
-          ? `Steerloom ${running} is running at http://127.0.0.1:${portOf(layout.home)}/`
-          : 'Steerloom is not running. Start it with: steerloom',
+        own
+          ? `Steerloom ${own.version} is running at ${addressOf(own.port)}`
+          : other
+            ? notProven(other, layout.home)
+            : 'Steerloom is not running. Start it with: steerloom',
       )
       say(`Installed version: ${RELEASE.version}`)
       say(`Your data and settings: ${layout.home}`)
       return
     }
+    case 'boards':
+      process.exitCode = await boardsCommand(layout.home, printer)
+      return
+    case 'brief':
+      process.exitCode = await briefCommand(layout.home, command, printer)
+      return
     case 'uninstall': {
       await stopRunning(layout.home)
       const removed = removeEarlierLaunchers({
@@ -151,6 +171,7 @@ async function main() {
           '.env.local',
           'steerloom.log',
           'steerloom.log.1',
+          'steerloom-message.html',
         ])
           rmSync(join(layout.home, name), { recursive: true, force: true })
         // The folder itself goes only when it was Steerloom's own and is empty.

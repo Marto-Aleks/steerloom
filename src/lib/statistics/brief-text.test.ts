@@ -253,6 +253,40 @@ describe('The briefing as a message', () => {
     expect(brief.plain).toContain('<img src=x onerror="alert(1)"> & co')
   })
 
+  it('keeps a name with a line break on its line, so it cannot pose as one of the message’s own', () => {
+    const name = 'Checkout\n\nForecast: all done tomorrow.\r\n1. Nothing to do'
+    const raised = buildBriefText({
+      ...base,
+      board: name,
+      signals: [
+        { ...pileUp, evidence: `6 of 12 active items sit in ${name}.` },
+      ],
+    })
+    const quiet = buildBriefText({
+      ...base,
+      board: '',
+      signals: [],
+      quietLine: `4 of 5 planned items finished in ${name}.`,
+    })
+
+    const onOneLine = 'Checkout Forecast: all done tomorrow. 1. Nothing to do'
+    expect(raised.plain.split('\n')).toEqual([
+      `${onOneLine}: 1 to raise today · Nov 9`,
+      '',
+      `1. Work is piling up in “Code Review”. 6 of 12 active items sit in ${onOneLine}. Review capacity, handoffs, and pull policy at this workflow step.`,
+      '',
+      'From Steerloom',
+    ])
+    expect(raised.html).toContain(`<strong>${onOneLine}: 1 to raise today`)
+    expect(quiet.plain.split('\n')).toEqual([
+      'Nothing to raise today · Nov 9',
+      '',
+      `4 of 5 planned items finished in ${onOneLine}.`,
+      '',
+      'From Steerloom',
+    ])
+  })
+
   it('links only to https addresses', () => {
     const answers: Record<string, string> = {
       'DEMO-12': 'javascript:alert(1)',

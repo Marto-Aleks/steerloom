@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { oldNodeWarning, parseCommand, readsSystemCertificates } from './cli'
+import { briefCommand } from '../../src/lib/workspace/brief-command'
+import {
+  BOARDS_COMMAND,
+  START_COMMAND,
+} from '../../src/lib/workspace/install-commands'
+import {
+  HELP,
+  oldNodeWarning,
+  parseCommand,
+  readsSystemCertificates,
+} from './cli'
 
 describe('starting on an older Node.js', () => {
   it('warns on Node.js 20, with the version and where to get a newer one', () => {
@@ -47,5 +57,55 @@ describe('starting on an older Node.js', () => {
     expect(parseCommand([])).toEqual({ run: 'start', open: true })
     expect(parseCommand(['stop']).run).toBe('stop')
     expect(parseCommand(['version']).run).toBe('version')
+  })
+})
+
+describe('printing a briefing', () => {
+  it('reads the dashboard’s name, with or without quotation marks', () => {
+    expect(parseCommand(['boards'])).toEqual({ run: 'boards' })
+    expect(parseCommand(['brief'])).toEqual({
+      run: 'brief',
+      name: '',
+      sprint: false,
+    })
+    for (const words of [['Payments board'], ['Payments', 'board']])
+      expect(parseCommand(['brief', ...words, '--sprint'])).toEqual({
+        run: 'brief',
+        name: 'Payments board',
+        sprint: true,
+      })
+  })
+
+  it('understands every command the page shows', () => {
+    // As a terminal hands it over: the words, a quoted name as one of them.
+    const typed = (command = '') =>
+      [...command.matchAll(/"([^"]*)"|(\S+)/g)]
+        .map(([, quoted, word]) => quoted ?? word!)
+        .slice(1)
+    const board = { id: 'demo:demo-product', name: 'Payments board' }
+    expect(parseCommand(typed(START_COMMAND)).run).toBe('start')
+    expect(parseCommand(typed(BOARDS_COMMAND)).run).toBe('boards')
+    expect(parseCommand(typed(briefCommand(board, [board])))).toEqual({
+      run: 'brief',
+      name: board.name,
+      sprint: false,
+    })
+    // Two boards with one name: the id finds the right one.
+    const twin = { ...board, id: 'demo:other' }
+    expect(
+      parseCommand(typed(briefCommand(board, [board, twin], { sprint: true }))),
+    ).toEqual({ run: 'brief', name: board.id, sprint: true })
+  })
+
+  it('explains itself instead of guessing at an option it does not have', () => {
+    expect(parseCommand(['brief', 'Payments', '--titles'])).toEqual({
+      run: 'help',
+      unknown: 'brief --titles',
+    })
+    expect(HELP).toContain('steerloom boards')
+    expect(HELP).toContain('steerloom brief NAME')
+    // --no-open alone keeps Steerloom in the window: the help shows the
+    // form that does not.
+    expect(HELP).toContain('steerloom start --no-open')
   })
 })

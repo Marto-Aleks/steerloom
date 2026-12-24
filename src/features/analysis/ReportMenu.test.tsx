@@ -22,6 +22,10 @@ it('keeps report actions behind one button and closes after a choice', () => {
   fireEvent.click(screen.getByRole('menuitem', { name: 'Refresh board' }))
   expect(refresh).toHaveBeenCalledOnce()
   expect(screen.queryByRole('menu')).toBeNull()
+  // Where a dialog it opened returns the keyboard to.
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: 'Report options' }),
+  )
 })
 
 it('closes on Escape and returns focus to the button', () => {

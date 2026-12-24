@@ -1,11 +1,11 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { LocalEntry } from './LocalEntry'
+import { AddAccount, LocalEntry } from './LocalEntry'
 
-const mocks = vi.hoisted(() => ({ request: vi.fn() }))
+const mocks = vi.hoisted(() => ({ request: vi.fn(), authenticate: vi.fn() }))
 vi.mock('../../lib/workspace/api', () => ({
   workspaceRequest: mocks.request,
-  authenticate: vi.fn(),
+  authenticate: mocks.authenticate,
 }))
 afterEach(() => {
   cleanup()
@@ -14,10 +14,10 @@ afterEach(() => {
 })
 
 /** What the local server says about how this copy is opened. */
-function server(opensWith?: 'command' | 'icon') {
+function server(opensWith?: 'command' | 'icon', newAccounts = !opensWith) {
   mocks.request.mockImplementation((path: string) =>
     path === '/api/auth/providers'
-      ? Promise.resolve(opensWith ? { opensWith } : {})
+      ? Promise.resolve({ newAccounts, ...(opensWith ? { opensWith } : {}) })
       : Promise.reject(new Error('not asked in this test')),
   )
 }
@@ -102,12 +102,51 @@ it('keeps the form for a workspace with a password, and opens it on sign-in afte
   expect(screen.queryByText(/session expired/)).toBeNull()
 })
 
-it('shows the form when the address asks for it: separate accounts on a shared computer', async () => {
-  server('command')
+it('offers no new account where only an open workspace can create one', async () => {
+  // Several people with a password on one computer: the form signs them in.
+  server(undefined, false)
   window.history.replaceState(null, '', '/?page=signup')
   render(<LocalEntry ended={null} onSession={vi.fn()} />)
-  expect(await screen.findByLabelText(/Workspace name/)).toBeInTheDocument()
-  expect(screen.queryByText(/Run steerloom/)).toBeNull()
+  expect(await screen.findByLabelText(/Username/)).toBeInTheDocument()
+  expect(screen.queryByLabelText(/Workspace name/)).toBeNull()
+  expect(screen.queryByRole('button', { name: /Create/ })).toBeNull()
+  cleanup()
+  // Nobody has a password: the address changes nothing, steerloom opens it.
+  server('command')
+  render(<LocalEntry ended={null} onSession={vi.fn()} />)
+  expect(
+    await screen.findByRole('heading', { level: 2, name: /Run steerloom/ }),
+  ).toBeInTheDocument()
+  noForm()
+})
+
+it('from an open workspace, creates one more account or goes back', async () => {
+  server(undefined, true)
+  window.history.replaceState(null, '', '/?page=signup')
+  const session = { workspaceName: 'Second team' }
+  mocks.authenticate.mockResolvedValue({ session })
+  const onSession = vi.fn()
+  const onCancel = vi.fn()
+  render(<AddAccount onSession={onSession} onCancel={onCancel} />)
+  for (const [label, value] of [
+    [/Workspace name/, 'Second team'],
+    [/Username/, 'second.lead'],
+    [/Password/, 'fictional-long-password'],
+  ] as const)
+    fireEvent.change(screen.getByLabelText(label), { target: { value } })
+  // Google signs in only where no workspace is open.
+  expect(screen.queryByText(/Google/)).toBeNull()
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Back to the open workspace' }),
+  )
+  expect(onCancel).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Create workspace' }))
+  await vi.waitFor(() => expect(onSession).toHaveBeenCalledWith(session))
+  expect(mocks.authenticate).toHaveBeenCalledWith('register', {
+    username: 'second.lead',
+    password: 'fictional-long-password',
+    workspaceName: 'Second team',
+  })
 })
 
 it('falls back to the form when the local server cannot say how it is opened', async () => {

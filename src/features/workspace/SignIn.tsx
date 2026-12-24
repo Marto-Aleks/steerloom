@@ -8,10 +8,16 @@ import { EntryPage } from './entry/EntryPage'
 export function SignIn({
   onSession,
   returning = false,
+  newAccounts = true,
+  onCancel,
 }: {
   onSession: (session: WorkspaceSession) => void
   /** A session ended on this page: they have a workspace, so sign in. */
   returning?: boolean
+  /** False: this copy creates accounts only from an open workspace. */
+  newAccounts?: boolean
+  /** Opened from a workspace: back to it. Google sign-in needs none open. */
+  onCancel?: () => void
 }) {
   const [hostedAvailable, setHostedAvailable] = useState(false)
   useEffect(() => {
@@ -32,6 +38,7 @@ export function SignIn({
   // else on creating a workspace.
   const [mode, setMode] = useState<'login' | 'register'>(() =>
     returning ||
+    !newAccounts ||
     new URLSearchParams(window.location.search).get('page') === 'signin'
       ? 'login'
       : 'register',
@@ -84,7 +91,9 @@ export function SignIn({
       <p className="metadata-copy entry-card__intro">
         Starting Steerloom on your own computer opens it with no sign-in.
       </p>
-      <GoogleSignIn showPasswordAlternative />
+      {!onCancel && (
+        <GoogleSignIn showPasswordAlternative newAccounts={newAccounts} />
+      )}
       <form
         onSubmit={submit}
         className="entry-form"
@@ -143,21 +152,35 @@ export function SignIn({
               : 'Sign in'}
         </GlassButton>
       </form>
-      <p className="entry-card__switch">
-        {registering ? 'Already have an account? ' : 'New here? '}
-        <button
-          type="button"
-          className="entry-link-button"
-          disabled={busy}
-          onClick={() => {
-            setMode(registering ? 'login' : 'register')
-            setError('')
-            setPassword('')
-          }}
-        >
-          {registering ? 'Sign in' : 'Create your workspace'}
-        </button>
-      </p>
+      {newAccounts && (
+        <p className="entry-card__switch">
+          {registering ? 'Already have an account? ' : 'New here? '}
+          <button
+            type="button"
+            className="entry-link-button"
+            disabled={busy}
+            onClick={() => {
+              setMode(registering ? 'login' : 'register')
+              setError('')
+              setPassword('')
+            }}
+          >
+            {registering ? 'Sign in' : 'Create your workspace'}
+          </button>
+        </p>
+      )}
+      {onCancel && (
+        <p className="entry-card__switch">
+          <button
+            type="button"
+            className="entry-link-button"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            Back to the open workspace
+          </button>
+        </p>
+      )}
       <p className="metadata-copy entry-card__footnote">
         Your account stores your workspace and connections. Board data stays in
         memory and is never saved.

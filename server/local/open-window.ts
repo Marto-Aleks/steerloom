@@ -136,7 +136,7 @@ export function showMessage(message: string, folder: string): boolean {
   try {
     mkdirSync(folder, { recursive: true })
     const page = join(folder, 'steerloom-message.html')
-    writeFileSync(page, messagePage(message))
+    writeFileSync(page, messagePage(message), { mode: 0o600 })
     return openApp(pathToFileURL(page).href)
   } catch {
     return false

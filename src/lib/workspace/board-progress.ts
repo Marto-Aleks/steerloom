@@ -22,7 +22,7 @@ export const BOARD_PROGRESS_STEPS = [
 export const LARGE_BOARD_DETAIL =
   'Large board: loading items active in the last 12 months'
 
-const format = (value: number) => value.toLocaleString('en')
+const format = (value: number) => value.toLocaleString()
 
 /** "1,240 found" */
 export const foundDetail = (count: number) => `${format(count)} found`

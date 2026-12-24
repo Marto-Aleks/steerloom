@@ -94,7 +94,8 @@ export function ChartCard({
       </div>
       {insight ? <p className="chart-card__insight">{insight}</p> : null}
       <div
-        role="img"
+        // Not an "img": its columns and the pinned card are reached by keyboard.
+        role="figure"
         aria-label={`${title}${insight ? `: ${insight}` : ''}${description ? `. ${description}` : ''}`}
         className="chart-card__plot"
       >
@@ -106,7 +107,7 @@ export function ChartCard({
 }
 
 /**
- * A tooltip someone froze by clicking its bar: the same facts, kept in
+ * A tooltip someone froze by clicking its bar, or with Enter on it: the same facts, kept in
  * place, with the item count as a link that opens those items in the
  * tracker. Closes with its ×, Escape, or a click elsewhere on the chart.
  */

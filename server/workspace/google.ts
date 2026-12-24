@@ -1,11 +1,11 @@
 import { ProxyAgent } from 'undici'
 import { outbound } from '../http/outbound'
-import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { localEnvironment } from '../http/local-env'
 import * as oidc from 'openid-client'
+import { goOnToApp } from './page-key'
 import type { WorkspaceStore } from './store'
-import { readSecretCookie } from '../http/cookies'
+import { readSecretCookies } from '../http/cookies'
 import { pendingAuthorizations } from '../http/pending-authorizations'
 import { attemptLimiter } from '../http/rate-limit'
 
@@ -142,7 +142,9 @@ export function googleAuthFlow(
     id: string,
     response: ServerResponse,
     oldToken?: string,
-  ) => void,
+  ) => string | undefined,
+  /** False: only a Google account already linked here may sign in. */
+  newAccounts = true,
 ) {
   const pending = pendingAuthorizations<GoogleTransaction>({
     cookie: 'steerloom_google',
@@ -156,6 +158,8 @@ export function googleAuthFlow(
       request: IncomingMessage,
       response: ServerResponse,
       link: boolean,
+      /** The session this request showed in full, if any. */
+      open: { userId: string; token: string } | undefined,
     ) {
       if (
         !provider ||
@@ -166,18 +170,17 @@ export function googleAuthFlow(
       // Starts must be a deliberate same-origin POST, including for anonymous login.
       if (request.headers.origin !== provider.redirectUri.origin)
         throw new Error('Open Google sign-in from this application.')
-      const token = readSecretCookie(request, 'flowlens_session')
-      const userId = liveSession(token)
-      if (link && !userId) throw new Error('Sign in before linking Google.')
-      if (!link && userId)
-        throw new Error('Use Link Google from your workspace.')
+      if (link && !open) throw new Error('Sign in before linking Google.')
+      if (!link && open) throw new Error('Use Link Google from your workspace.')
       if (!attempts.hit(request.socket.remoteAddress ?? 'local', 20))
         throw new Error('Too many Google sign-in attempts. Try again later.')
       const tx: GoogleTransaction = {
         state: oidc.randomState(),
         nonce: oidc.randomNonce(),
         verifier: oidc.randomPKCECodeVerifier(),
-        ...(link ? { userId, sessionToken: token } : {}),
+        ...(link && open
+          ? { userId: open.userId, sessionToken: open.token }
+          : {}),
       }
       const url = await provider.authorize(tx)
       pending.begin(request, response, tx, { secure: false, state: tx.state })
@@ -201,31 +204,23 @@ export function googleAuthFlow(
           throw new Error('Invalid Google sign-in attempt.')
         if (tx.userId && liveSession(tx.sessionToken) !== tx.userId)
           throw new Error('Linking session expired.')
-        const current = liveSession(
-          readSecretCookie(request, 'flowlens_session'),
-        )
-        if (current && current !== tx.userId)
+        const signedIn = readSecretCookies(request, 'flowlens_session')
+          .map((token) => liveSession(token))
+          .filter(Boolean)
+        if (signedIn.some((userId) => userId !== tx.userId))
           throw new Error('Account changed during sign-in.')
         const identity = await provider.verify(url, tx)
         // Recheck after the network call in case the user signed out during verification.
         if (tx.userId && liveSession(tx.sessionToken) !== tx.userId)
           throw new Error('Linking session expired.')
+        if (!tx.userId && !newAccounts && !store().googleUser(identity.subject))
+          throw new Error('No account here uses this Google sign-in.')
         const id =
           tx.userId ?? store().signInGoogle(identity.subject, identity.email)
         if (tx.userId) store().linkGoogle(id, identity.subject, identity.email)
-        issueSession(id, response, tx.sessionToken)
-        // Commit a same-origin document before navigating: Strict session cookies do
-        // not reliably accompany an immediate redirect chain from accounts.google.com.
-        const nonce = randomBytes(16).toString('base64')
-        response.setHeader('Content-Type', 'text/html; charset=utf-8')
-        response.setHeader('Referrer-Policy', 'no-referrer')
-        response.setHeader(
-          'Content-Security-Policy',
-          `default-src 'none'; script-src 'nonce-${nonce}'; base-uri 'none'; frame-ancestors 'none'`,
-        )
-        response.end(
-          `<!doctype html><html lang="en"><meta charset="utf-8"><title>Steerloom</title><p>Signed in. <a href="/">Continue to your workspace</a></p><script nonce="${nonce}">location.replace('/')</script></html>`,
-        )
+        // The app opens from a page of Steerloom's own address (goOnToApp), not
+        // along the redirect from accounts.google.com.
+        goOnToApp(response, issueSession(id, response, tx.sessionToken))
       } catch {
         response.statusCode = 303
         response.setHeader('Location', '/?google=error')

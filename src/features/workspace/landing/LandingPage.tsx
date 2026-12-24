@@ -5,6 +5,7 @@ import { AssistantSection } from './AssistantSection'
 import { CapabilityShowcase } from './CapabilityShowcase'
 import { ClosingCta } from './ClosingCta'
 import { CodeSection } from './CodeSection'
+import { CommandSection } from './CommandSection'
 import { MetricsBento } from './MetricsBento'
 import { TrustSection } from './TrustSection'
 import { FilmPlayer } from './FilmPlayer'
@@ -137,6 +138,8 @@ export function LandingPage({
         <CodeSection localHref={LOCAL} demoHref={DEMO} />
 
         <AssistantSection signUpHref={SIGN_UP} />
+
+        <CommandSection localHref={LOCAL} />
 
         <TrustSection />
 

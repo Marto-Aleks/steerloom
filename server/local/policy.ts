@@ -273,8 +273,6 @@ export function policyRule(policy: Policy): OutboundRule | undefined {
     !allowed || hostAllowed(host, allowed) ? undefined : onlyAllowed(allowed)
   return (purpose, host) => {
     switch (purpose) {
-      case 'own':
-        return undefined
       case 'ai':
         return policy.ai.enabled ? listed(host, policy.ai.allowedHosts) : AI_OFF
       case 'board':

@@ -1,14 +1,17 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
-import { GlassButton, GlassPanel } from './ui'
+import { GlassButton, GlassPanel, StatusMessage } from './ui'
 
 /**
  * If a screen fails while drawing, show what happened and a way back instead
  * of a blank page. The error text is shown so people can send it with the
  * Feedback button; nothing about their board is in it beyond what the
  * browser already shows them.
+ *
+ * Around a `part` of a screen, only that part is replaced: a chart that
+ * fails leaves the briefing, and a view that fails leaves the navigation.
  */
 export class CrashGuard extends Component<
-  { children: ReactNode },
+  { children: ReactNode; part?: string },
   { error: Error | null }
 > {
   state = { error: null as Error | null }
@@ -24,6 +27,16 @@ export class CrashGuard extends Component<
   render() {
     const { error } = this.state
     if (!error) return this.props.children
+    if (this.props.part)
+      return (
+        <StatusMessage
+          variant="error"
+          title={`${this.props.part} couldn’t open`}
+        >
+          The rest still works. Send this with the Feedback button:{' '}
+          <code>{error.message || error.name}</code>
+        </StatusMessage>
+      )
     return (
       <main className="crash-guard">
         <GlassPanel className="crash-guard__panel" role="alert">

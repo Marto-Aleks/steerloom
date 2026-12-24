@@ -26,12 +26,26 @@ import { systemProxyLookupEnabled, systemProxySettings } from './system-proxy'
 import { trustSystemCertificates } from './system-certificates'
 import { testReleases, updateCheckEnabled, updateChecker } from './update-check'
 import { READY_MESSAGE, supervised } from './supervisor'
-import { outbound, setOutboundRule } from '../http/outbound'
+import { setOutboundRule } from '../http/outbound'
 import { RELEASE } from '../http/release'
 import { keepServing } from '../http/keep-serving'
 import { openApp, showMessage, startPage } from './open-window'
 import { currentCode, issueCode, useCode } from './start-code'
 import { appLayout } from './home'
+import {
+  ACCESS_KEY_FILE,
+  endAccessKey,
+  newAccessKey,
+  proofOf,
+} from './access-key'
+import {
+  addressOf,
+  findCopy,
+  notProven,
+  ownCopy,
+  type OwnCopy,
+} from './own-copy'
+import { briefingRoutes } from '../briefing/route'
 
 // Every line in the log starts with the time (log.ts).
 stampLines()
@@ -45,7 +59,7 @@ const env = localEnvironment()
 const port = Number(env.STEERLOOM_PORT || 5173)
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error('STEERLOOM_PORT must be 1–65535.')
-const url = `http://127.0.0.1:${port}/`
+const url = addressOf(port)
 const shouldOpen = process.argv.includes('--open')
 
 // The policy file, if an administrator placed one (policy.ts). Read first and
@@ -104,22 +118,29 @@ const dataDir =
 const startFile = resolve(dataDir, 'start.key')
 const startPageFile = resolve(dataDir, 'start.html')
 const stopFile = resolve(dataDir, 'stop.key')
+// The key `steerloom brief` shows (access-key.ts), and this copy's proof that
+// it is this person's (own-copy.ts). There is none until this copy listens,
+// so a second start cannot replace the running copy's key.
+const accessFile = resolve(dataDir, ACCESS_KEY_FILE)
+let accessKey = ''
 /**
  * Opens Steerloom with its automatic session: a fresh code in a start page in
  * the data folder, which only this computer user can read. The browser is
- * given the page's file address, never the code.
+ * given the page's file address, never the code. The page sends the code to
+ * this copy, or to a running one that proved it is this person's, and to
+ * nothing else that may hold the port.
  */
-const openSignedIn = () => {
+const openSignedIn = (address: string) => {
   try {
     const code = issueCode(startFile)
-    writeFileSync(startPageFile, startPage(`${url}api/auth/start`, code), {
+    writeFileSync(startPageFile, startPage(`${address}api/auth/start`, code), {
       mode: 0o600,
     })
     if (openApp(pathToFileURL(startPageFile).href)) return
   } catch {
     // No start page: open the app, which says how to open it again.
   }
-  openApp(url)
+  openApp(address)
 }
 const endStart = () => {
   useCode(startFile)
@@ -150,6 +171,11 @@ const workspace = createWorkspaceServices(
   },
 )
 const handlers: Handler[] = [
+  // What the `steerloom` command prints; the access key opens only these.
+  briefingRoutes({
+    key: () => accessKey,
+    workspace: workspace.briefingWorkspace,
+  }),
   workspace.handle,
   createAiHandler(
     workspace.jiraConnections,
@@ -195,6 +221,7 @@ const server = createServer(
     updates,
     policy: pagePolicy(policy),
     packaged: layout.packaged,
+    proof: (challenge) => proofOf(accessKey, port, challenge),
     stopCode: () => currentCode(stopFile),
     stop: () => {
       useCode(stopFile)
@@ -207,27 +234,24 @@ const server = createServer(
   }),
 )
 
-async function alreadyRunning(): Promise<boolean> {
-  try {
-    const response = await outbound('own', `${url}healthz`, {
-      signal: AbortSignal.timeout(1500),
-    })
-    const body = (await response.json()) as { app?: string }
-    return body.app === 'steerloom-local'
-  } catch {
-    return false
-  }
+/** This person's Steerloom runs already: its window opens, and no second one starts. */
+function useRunning(own: OwnCopy): never {
+  const address = addressOf(own.port)
+  console.info(`Steerloom is already running at ${address}`)
+  if (shouldOpen) openSignedIn(address)
+  process.exit(0)
 }
+// On whatever port it was started with.
+const running = await ownCopy(dataDir)
+if (running) useRunning(running)
 
 server.on('error', (error: NodeJS.ErrnoException) => {
   if (error.code !== 'EADDRINUSE') throw error
-  void alreadyRunning().then((running) => {
-    if (running) {
-      console.info(`Steerloom is already running at ${url}`)
-      if (shouldOpen) openSignedIn()
-      process.exit(0)
-    }
-    const message = `Port ${port} is used by another program. Close it, or set STEERLOOM_PORT in .env.local (sign-in with Google or Atlassian expects ${port}).`
+  void findCopy(layout.home).then(({ own, other }) => {
+    if (own) useRunning(own)
+    const message = other
+      ? notProven(other, layout.home)
+      : `Port ${port} is used by another program. Close it, or set STEERLOOM_PORT in .env.local (sign-in with Google or Atlassian expects ${port}).`
     console.error(message)
     // Started from the app icon there is no terminal: say it on screen,
     // or the browser quietly shows whatever else answers on that port.
@@ -242,15 +266,26 @@ server.listen(port, '127.0.0.1', () => {
   // app. A failed start (the port in use) still stops, as above.
   keepServing()
   updates.start()
-  // No code from an earlier run stays usable.
+  // No code and no session from an earlier run stays usable.
   endStart()
+  workspace.endSessions()
+  try {
+    accessKey = newAccessKey(accessFile, port)
+    // However this process ends, short of being killed.
+    process.on('exit', () => endAccessKey(accessFile, accessKey))
+  } catch {
+    // The app works without it; only the two commands do not.
+    console.warn(
+      'The key for "steerloom brief" could not be written, so that command is off until the next start.',
+    )
+  }
   console.info(`Steerloom is running at ${url}`)
   // For a copy set up before the npm package, whose supervisor waits for it.
   if (underSupervisor) process.send?.(READY_MESSAGE)
-  if (shouldOpen) openSignedIn()
+  if (shouldOpen) openSignedIn(url)
 })
 
-for (const signal of ['SIGINT', 'SIGTERM'] as const)
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
   process.on(signal, () => {
     server.close(() => process.exit(0))
     setTimeout(() => process.exit(0), 3000).unref()

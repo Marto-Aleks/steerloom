@@ -1,4 +1,5 @@
 import { boardFromProvider } from '../briefing/from-provider'
+import { keepPageKey, pageKeyHeader } from './page-key-store'
 import { workspaceRequestPath } from './request-path'
 import type { FlowBoardSnapshot } from '../../types'
 import {
@@ -35,6 +36,7 @@ export async function workspaceRequest<T>(
     credentials: 'same-origin',
     signal,
     headers: {
+      ...pageKeyHeader(),
       Accept: 'application/json',
       ...(method !== 'GET' ? { 'Content-Type': 'application/json' } : {}),
     },
@@ -69,15 +71,21 @@ export function getSession(signal?: AbortSignal) {
     signal,
   )
 }
-export function authenticate(
+export async function authenticate(
   mode: 'login' | 'register',
   body: { username: string; password: string; workspaceName?: string },
-) {
-  return workspaceRequest<{ session: WorkspaceSession }>(
-    `/api/auth/${mode}`,
-    'POST',
-    body,
-  )
+): Promise<{ session: WorkspaceSession }> {
+  const { session, pageKey } = await workspaceRequest<{
+    session: WorkspaceSession
+    pageKey?: string
+  }>(`/api/auth/${mode}`, 'POST', body)
+  keepPageKey(pageKey)
+  return { session }
+}
+/** Signs out, and drops this browser's half of the session. */
+export async function endSession(): Promise<void> {
+  await workspaceRequest('/api/auth/logout', 'POST', {})
+  keepPageKey()
 }
 export function saveDashboard(dashboard: SavedDashboard) {
   return workspaceRequest<{ session: WorkspaceSession }>(
@@ -108,7 +116,10 @@ export async function getBoardSnapshot(
     method: 'GET',
     credentials: 'same-origin',
     signal,
-    headers: { Accept: `${PROGRESS_CONTENT_TYPE}, application/json` },
+    headers: {
+      ...pageKeyHeader(),
+      Accept: `${PROGRESS_CONTENT_TYPE}, application/json`,
+    },
   })
   const read = await readProgressResponse<{
     payload?: unknown
