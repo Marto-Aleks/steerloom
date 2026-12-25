@@ -1,5 +1,12 @@
-import { ProxyAgent, type Dispatcher } from 'undici'
-import { outbound, refusedMessage } from '../http/outbound'
+import type { Dispatcher } from 'undici'
+import { outbound, proxySignInMessage, refusedMessage } from '../http/outbound'
+import { proxyAgent } from '../http/proxy-agent'
+import {
+  failureOfStatus,
+  isWebPage,
+  outOfService,
+  type ConnectionFailure,
+} from '../connections/failure'
 import { fetchWithRetry } from '../http/fetch-retry'
 import type {
   TrelloAction,
@@ -52,8 +59,19 @@ export interface TrelloAiCard {
   }>
 }
 
+export class TrelloError extends Error {
+  constructor(
+    message: string,
+    readonly reason?: ConnectionFailure,
+  ) {
+    super(message)
+  }
+}
+
 export class TrelloClient {
   private readonly dispatcher?: Dispatcher
+  /** Trello has answered this client: a later silence is about one request. */
+  private answered = false
   constructor(
     private readonly apiKey: string,
     private readonly token: string,
@@ -64,7 +82,7 @@ export class TrelloClient {
       try {
         const url = new URL(proxyUrl)
         if (!['http:', 'https:'].includes(url.protocol)) throw new Error()
-        this.dispatcher = new ProxyAgent(proxyUrl)
+        this.dispatcher = proxyAgent(proxyUrl)
       } catch {
         throw new Error(
           'The Trello proxy setting is invalid. Set FLOWLENS_TRELLO_PROXY to an HTTP(S) proxy URL or direct, then restart Steerloom.',
@@ -121,7 +139,7 @@ export class TrelloClient {
     onProgress?.({ ...BOARD_PROGRESS.items, detail: foundDetail(cards.length) })
     const actions: TrelloAction[] = []
     let before = ''
-    for (let page = 0; page < 20; page++) {
+    for (let page = 0; page < 25; page++) {
       onProgress?.(
         page
           ? {
@@ -133,7 +151,7 @@ export class TrelloClient {
       const batch = await this.get<TrelloAction[]>(
         `/boards/${boardId}/actions`,
         {
-          filter: 'createCard,copyCard,updateCard:idList',
+          filter: 'createCard,copyCard,updateCard:idList,updateCard:closed',
           limit: '1000',
           ...(before ? { before } : {}),
         },
@@ -168,7 +186,11 @@ export class TrelloClient {
               card: data.card ? { id: data.card.id } : undefined,
               list: data.list ? { id: data.list.id } : undefined,
               listAfter: data.listAfter ? { id: data.listAfter.id } : undefined,
-              old: data.old?.idList ? { idList: data.old.idList } : undefined,
+              old: data.old?.idList
+                ? { idList: data.old.idList }
+                : data.old?.closed === false
+                  ? { closed: false }
+                  : undefined,
             },
           })),
         }
@@ -181,7 +203,7 @@ export class TrelloClient {
       before = cursor
     }
     throw new Error(
-      'The board exceeds the 20,000-event preview limit. No partial metrics were produced.',
+      'The board exceeds the 25,000-event preview limit. No partial metrics were produced.',
     )
   }
   /**
@@ -261,7 +283,8 @@ export class TrelloClient {
         () =>
           outbound('board', url, {
             method: 'GET',
-            redirect: 'error',
+            // Not followed: it could carry the token to another site.
+            redirect: 'manual',
             dispatcher: this.dispatcher,
             headers: {
               Accept: 'application/json',
@@ -274,24 +297,55 @@ export class TrelloClient {
     } catch (error) {
       if (signal?.aborted) throw error
       const refused = refusedMessage(error)
-      if (refused) throw new Error(refused)
-      throw new Error(trelloNetworkError(error, Boolean(this.dispatcher)))
-    }
-    if (!response.ok)
-      throw new Error(
-        response.status === 401
-          ? 'Trello authorization expired or was revoked. Reconnect Trello.'
-          : response.status === 429
-            ? 'Trello rate limit reached. Wait and retry.'
-            : 'Trello could not load this resource. Check board access.',
+      if (refused) throw new TrelloError(refused, 'not-allowed')
+      throw new TrelloError(
+        proxySignInMessage(error) ??
+          trelloNetworkError(error, Boolean(this.dispatcher), this.answered),
+        this.answered ? undefined : 'unreachable',
       )
-    return (await response.json()) as T
+    }
+    const { status } = response
+    const known =
+      status === 401
+        ? 'Trello authorization expired or was revoked. Reconnect Trello.'
+        : status === 429
+          ? 'Trello rate limit reached. Wait and retry.'
+          : outOfService(response, 'Trello')
+    // Trello itself says what is wrong in plain text, never with a page.
+    const page = !known && isWebPage(response)
+    if (page || !response.ok) {
+      await response.body?.cancel().catch(() => undefined)
+      throw page
+        ? new TrelloError(
+            'Trello answered with a web page instead of data. Your network may block it.',
+            this.answered ? undefined : 'unreachable',
+          )
+        : new TrelloError(
+            known ?? 'Trello could not load this resource. Check board access.',
+            failureOfStatus(status, this.answered),
+          )
+    }
+    this.answered = true
+    try {
+      return (await response.json()) as T
+    } catch (error) {
+      if (signal?.aborted) throw error
+      throw new TrelloError(
+        error instanceof SyntaxError
+          ? 'Trello sent an answer Steerloom could not read.'
+          : trelloNetworkError(error, Boolean(this.dispatcher), true),
+      )
+    }
   }
 }
+
+const STOPPED_HALF_WAY =
+  'Trello stopped answering half way. Try again in a few minutes.'
 
 export function trelloNetworkError(
   error: unknown,
   usingProxy: boolean,
+  answered = false,
 ): string {
   const codes = new Set<string>()
   let current = error
@@ -324,7 +378,9 @@ export function trelloNetworkError(
       'UND_ERR_BODY_TIMEOUT',
     ].some((code) => codes.has(code))
   )
-    return 'The Trello request timed out. Check your network, VPN, or configured proxy, then retry.'
+    return answered
+      ? STOPPED_HALF_WAY
+      : 'The Trello request timed out. Check your network, VPN, or configured proxy, then retry.'
   if (
     [
       'SELF_SIGNED_CERT_IN_CHAIN',
@@ -335,5 +391,7 @@ export function trelloNetworkError(
     ].some((code) => codes.has(code))
   )
     return 'The local server could not verify the TLS certificate for Trello or its proxy. Ask your network administrator for the approved certificate setup; keep TLS verification enabled.'
-  return 'Could not reach Trello. Check your network, VPN, or proxy. FLOWLENS_TRELLO_PROXY can override the installation proxy; restart Steerloom after changing it.'
+  return answered
+    ? STOPPED_HALF_WAY
+    : 'Could not reach Trello. Check your network, VPN, or proxy. FLOWLENS_TRELLO_PROXY can override the installation proxy; restart Steerloom after changing it.'
 }

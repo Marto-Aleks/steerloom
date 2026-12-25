@@ -1,6 +1,7 @@
 import { AskAiTag } from '../../components/AskAiTag'
 import type { CSSProperties } from 'react'
 import type { ThroughputForecastResult } from '../../lib/statistics/forecast'
+import { nextItems } from '../../lib/briefing/brief-facts'
 import { formatForecastDay as formatDay } from '../../lib/briefing/format'
 import { stagger, useCountUpOncePerSession } from './motion'
 
@@ -86,9 +87,7 @@ export function ForecastPanel({
         {finishCurrentWork && (
           <p className="forecast__chance">
             <strong>{finishCurrentWork.withinTwoWeeksPercent}%</strong> chance
-            all {finishCurrentWork.items} active{' '}
-            {finishCurrentWork.items === 1 ? 'item finishes' : 'items finish'}{' '}
-            within 14 days
+            that {nextItems(finishCurrentWork.items)} finished within 14 days
           </p>
         )}
       </div>

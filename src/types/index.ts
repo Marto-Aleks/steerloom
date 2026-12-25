@@ -80,6 +80,8 @@ export interface FlowIssue {
   /** The source reports ownership for this item, so a missing assignee means unowned. */
   ownerKnown?: boolean
   archived?: boolean
+  /** Trello: when an archived card was archived, where its history says so. */
+  archivedAt?: string
   /** Jira resolution name, such as "Done" or "Won't Do" (Azure Boards: "Removed"). */
   resolution?: string
   /** Set for items that are parts or containers of other work. */

@@ -23,6 +23,8 @@ export const BOARDS_COMMAND = `${START_COMMAND} boards`
  * brief-command.ts adds a dashboard's name.
  */
 export const BRIEF_COMMAND = `${START_COMMAND} brief`
+/** The same for the weekly status, the message for stakeholders. */
+export const WEEK_COMMAND = `${BRIEF_COMMAND} --week`
 /**
  * Stops Steerloom, installs the newest version and starts it again, the same
  * command in the app and on the website. Steerloom has no install scripts,

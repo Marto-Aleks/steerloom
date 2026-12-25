@@ -189,4 +189,21 @@ describe('a board as the server read it', () => {
     expect(snapshot.board.name).toBe('Roadmap')
     expect(Date.parse(snapshot.loadedAt)).toBeGreaterThanOrEqual(before)
   })
+
+  it('goes by the time the server read the board, when it says it', async () => {
+    const readAt = new Date(Date.now() - 9 * 60_000).toISOString()
+    const from = (given: unknown) =>
+      boardFromProvider(
+        { id: 'c_1', provider: 'jira' },
+        '42',
+        jiraPayload({ issues: [], changes: [] }),
+        { readAt: given },
+      )
+    expect((await from(readAt)).loadedAt).toBe(readAt)
+    // Nothing that is not a time takes its place.
+    for (const odd of [undefined, 'just now', 5, {}])
+      expect(Date.now() - Date.parse((await from(odd)).loadedAt)).toBeLessThan(
+        60_000,
+      )
+  })
 })

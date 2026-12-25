@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { win32 } from 'node:path'
+import { SIMPLE_NAMES } from '../http/no-proxy'
 
 /*
  * The proxy the computer's own network settings use. Browsers follow these
@@ -49,21 +50,42 @@ export function parseWindowsProxy(output: string): string {
  * web page instead of passing them on.
  */
 export function parseScutilBypass(output: string): string {
-  const block = /ExceptionsList\s*:\s*<array>\s*\{([^}]*)\}/.exec(output)?.[1]
-  if (!block) return ''
-  return [...block.matchAll(/^\s*\d+\s*:\s*(\S+)\s*$/gm)]
-    .map((match) => match[1]!)
+  const block =
+    /ExceptionsList\s*:\s*<array>\s*\{([^}]*)\}/.exec(output)?.[1] ?? ''
+  return [
+    ...[...block.matchAll(/^\s*\d+\s*:\s*(\S+)\s*$/gm)].map(
+      (match) => match[1]!,
+    ),
+    ...(/^\s*ExcludeSimpleHostnames\s*:\s*1\s*$/m.test(output)
+      ? [SIMPLE_NAMES]
+      : []),
+  ].join(',')
+}
+
+/** Windows: ProxyOverride, "a;b;<local>", with or without spaces. */
+export function parseWindowsBypass(output: string): string {
+  const list = /ProxyOverride[ \t]+REG_SZ[ \t]+(.+)/i.exec(output)?.[1] ?? ''
+  return list
+    .split(/[;\s]+/)
+    .filter(Boolean)
     .join(',')
 }
 
-/** Windows: ProxyOverride, "a;b;<local>"; <local> has no NO_PROXY form. */
-export function parseWindowsBypass(output: string): string {
-  const list = /ProxyOverride\s+REG_SZ\s+(\S+)/i.exec(output)?.[1] ?? ''
-  return list
-    .split(';')
-    .map((entry) => entry.trim())
-    .filter((entry) => entry && entry.toLowerCase() !== '<local>')
+/**
+ * The computer's own exceptions count beside those named by hand: adding one
+ * address must not send all the others through the proxy.
+ */
+export function addExceptions(
+  bypass: string,
+  environment: NodeJS.ProcessEnv = process.env,
+): void {
+  const all = [environment.NO_PROXY || environment.no_proxy, bypass]
+    .filter(Boolean)
     .join(',')
+  if (!all) return
+  environment.NO_PROXY = all
+  // Part of what reads the list looks at this name first.
+  if (environment.no_proxy) environment.no_proxy = all
 }
 
 /**

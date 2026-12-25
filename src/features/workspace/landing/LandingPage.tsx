@@ -7,6 +7,7 @@ import { ClosingCta } from './ClosingCta'
 import { CodeSection } from './CodeSection'
 import { CommandSection } from './CommandSection'
 import { MetricsBento } from './MetricsBento'
+import { TeamsSection } from './TeamsSection'
 import { TrustSection } from './TrustSection'
 import { FilmPlayer } from './FilmPlayer'
 import { HeroFilm, HeroRibbon } from './HeroFilm'
@@ -130,6 +131,8 @@ export function LandingPage({
         </section>
 
         <FilmPlayer opener={filmOpener} onClose={closeFilm} />
+
+        <TeamsSection localHref={LOCAL} demoHref={`${DEMO}&team=all`} />
 
         <CapabilityShowcase />
 

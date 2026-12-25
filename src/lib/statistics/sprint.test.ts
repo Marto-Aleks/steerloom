@@ -11,6 +11,7 @@ import {
   chanceStarted,
   comparisonMoment,
   confidentAtLeast,
+  doneItems,
   ordinal,
   pointsAt,
   rankSprintItems,
@@ -21,13 +22,16 @@ import {
   sprintDescopePrompt,
   sprintGoalPrompt,
   sprintHistoryPrompt,
+  sprintLeftOut,
   shownSprintLink,
   sizeRows,
   sprintChart,
+  sprintOutlook,
   sprintSinceLine,
   sprintSinceText,
   sprintTodayPrompt,
   type SprintItemView,
+  type SprintRef,
   type SprintSinceView,
 } from './sprint'
 
@@ -506,6 +510,8 @@ describe('how long a sprint is, from the dates Jira holds', () => {
       })!.active!
     }
     expect(running(2 * 3_600_000)).toMatchObject({ day: 1, days: 28 })
+    // Started in Jira two days before the day it is planned for.
+    expect(running(-2 * DAY)).toMatchObject({ day: 1, days: 28 })
     expect(running(27.5 * DAY)).toMatchObject({ day: 28, days: 28 })
     expect(running(28 * DAY)).toMatchObject({ day: 28, days: 28 })
   })
@@ -612,6 +618,21 @@ describe('unfinished work leaves a sprint in three ways', () => {
     expect(ai.finishedPoints).toBeGreaterThan(0)
   })
 
+  it('tells it of what Jira sent back to the backlog with the sprint’s end', () => {
+    const told = (items = base.sprints!.items) =>
+      toAiSprintContext(
+        buildSprintBriefing({ ...base, sprints: { ...base.sprints!, items } })!,
+      )!.lastSprints.at(-1)
+    expect(told()).toMatchObject({ backToBacklog: 0, carriedOver: 1 })
+    // It was open to the end, and no later sprint took it.
+    const sentBack = base.sprints!.items.map((item) =>
+      item.issueId === idOf('SHOP-231')
+        ? { ...item, sprintIds: [last.id], sprintChanges: [joined] }
+        : item,
+    )
+    expect(told(sentBack)).toMatchObject({ backToBacklog: 1, carriedOver: 0 })
+  })
+
   it('does not call finished work carried over, wherever it went next', () => {
     // An earlier sprint where everything finished carries nothing over.
     const clean = briefing.history.find(
@@ -701,7 +722,7 @@ describe('what a lead must not miss in the running sprint', () => {
             : sprint,
         ),
       )!
-    const late = endedAt(2 * DAY + 3_600_000)
+    const late = endedAt(2 * DAY + 1_800_000)
     const active = late.active!
     expect(active.endedDaysAgo).toBe(2)
     expect(active.sample).toBe(0)
@@ -714,8 +735,70 @@ describe('what a lead must not miss in the running sprint', () => {
       ),
     ).toBe(true)
     expect(toAiSprintContext(late)!.running!.forecast).toBeUndefined()
-    // A few hours past the end is still its last day.
-    expect(endedAt(3 * 3_600_000).active!.endedDaysAgo).toBeUndefined()
+  })
+
+  it('says on the reader’s calendar when it ends and since when it has', () => {
+    const day = (dayOfMonth: number, hour: number) =>
+      new Date(2026, 10, dayOfMonth, hour)
+    /** Two weeks from Wednesday at five to Wednesday at five. */
+    const readAt = (now: Date, start = day(4, 17), end = day(18, 17)) =>
+      buildSprintBriefing(
+        withSprints(scrumDemoSnapshot(now), (sprint) =>
+          sprint.state === 'active'
+            ? {
+                ...sprint,
+                startAt: start.toISOString(),
+                activatedAt: start.toISOString(),
+                endAt: end.toISOString(),
+              }
+            : sprint,
+        ),
+      )!
+    const said = (...when: Parameters<typeof readAt>) => {
+      const { active } = readAt(...when)
+      return [active!.ends, sprintOutlook(active!).text.split('done ')[1]]
+    }
+    expect(said(day(17, 16))).toEqual([undefined, 'in the 1 day left'])
+    // Its last day begins at five the day before.
+    expect(said(day(17, 20))).toEqual(['tomorrow', 'by tomorrow’s end'])
+    expect(said(day(18, 9))).toEqual(['today', 'by today’s end'])
+    // An hour past the end is still the day it ends.
+    expect(said(day(18, 18))).toEqual(['today', 'by today’s end'])
+    expect(readAt(day(18, 18)).active!.endedDaysAgo).toBeUndefined()
+    // The next morning it has ended, and nothing is forecast for a day past.
+    const nextMorning = readAt(day(19, 9))
+    expect(nextMorning.active).toMatchObject({ endedDaysAgo: 1, sample: 0 })
+    expect(nextMorning.active).not.toHaveProperty('ends')
+    expect(toAiSprintContext(nextMorning)!.running!.daysLeft).toBe(0)
+
+    // Begun at ten and ending at five: a part of a day more than two weeks.
+    const longer = [day(4, 10), day(18, 17)] as const
+    expect(said(day(17, 9), ...longer)).toEqual([
+      undefined,
+      'in the 2 days left',
+    ])
+    expect(said(day(18, 9), ...longer)).toEqual(['today', 'by today’s end'])
+    const lastMorning = readAt(day(18, 9), ...longer)
+    expect(lastMorning.active).toMatchObject({ day: 14, days: 15 })
+    expect(toAiSprintContext(lastMorning)!.running!.daysLeft).toBe(0)
+    // Ending at midnight is ending with the day before.
+    const nights = [day(4, 0), day(18, 0)] as const
+    expect(said(day(17, 9), ...nights)).toEqual(['today', 'by today’s end'])
+    expect(readAt(day(18, 9), ...nights).active!.endedDaysAgo).toBe(1)
+  })
+
+  it('says “yesterday” of a sprint that was completed yesterday afternoon', () => {
+    const readAt = new Date(2026, 10, 18, 9)
+    const done = new Date(2026, 10, 17, 17).toISOString()
+    expect(
+      buildSprintBriefing(
+        withSprints(scrumDemoSnapshot(readAt), (sprint) =>
+          sprint.state === 'active'
+            ? { ...sprint, state: 'closed', endAt: done, completedAt: done }
+            : sprint,
+        ),
+      )!.lastSprint!.endedDaysAgo,
+    ).toBe(1)
   })
 
   it('gives each running sprint its own view when a board runs two', () => {
@@ -885,6 +968,30 @@ describe('since yesterday: the same sprint as the board stood a day ago', () => 
     )
   })
 
+  it('says that work was closed as Won’t Do, not that time ran out for it', () => {
+    const snapshot = scrumDemoSnapshot(NOW)
+    const idOf = (key: string) =>
+      snapshot.issues.find((issue) => issue.key === key)!.id
+    const { since } = buildSprintBriefing({
+      ...snapshot,
+      issues: snapshot.issues.map((issue) =>
+        issue.key === 'SHOP-243' ? { ...issue, resolution: 'Won’t Do' } : issue,
+      ),
+      transitions: [
+        ...snapshot.transitions,
+        {
+          issueId: idOf('SHOP-243'),
+          statusId: 'done',
+          enteredAt: new Date(NOW.getTime() - 3 * HOUR).toISOString(),
+        },
+      ],
+    })!.active!
+    // Yesterday it was open, and one of the ten.
+    expect(sprintSinceText(since!)).toBe(
+      '10 likely, now 7. SHOP-243 removed; SHOP-248 and SHOP-251 are no longer likely.',
+    )
+  })
+
   it('names a change of column when that is all that moved', () => {
     const text = sprintSinceText(afterMoves(['SHOP-244', 'review', 2]).since!)
     expect(text).toContain('SHOP-244 moved to Review')
@@ -922,6 +1029,43 @@ describe('since yesterday: the same sprint as the board stood a day ago', () => 
     expect(since!.added.map((ref) => ref.key)).toEqual(['SHOP-251'])
     expect(since!.removed).toEqual([])
     expect(sprintSinceText(since!)).toContain('SHOP-251 added')
+  })
+
+  it('counts as finished what came into the sprint since yesterday and is done', () => {
+    const snapshot = scrumDemoSnapshot(NOW)
+    const data = snapshot.sprints!
+    const sprintId = data.sprints.find(({ state }) => state === 'active')!.id
+    const [early, late] = ['SHOP-251', 'SHOP-248'].map(
+      (key) => snapshot.issues.find((issue) => issue.key === key)!.id,
+    )
+    const hours = (ago: number) =>
+      new Date(NOW.getTime() - ago * HOUR).toISOString()
+    const { since } = buildSprintBriefing({
+      ...snapshot,
+      transitions: [
+        ...snapshot.transitions.filter(({ issueId }) => issueId !== early),
+        // One was done three days before it was added.
+        { issueId: early!, statusId: 'todo', enteredAt: hours(96) },
+        { issueId: early!, statusId: 'done', enteredAt: hours(72) },
+        { issueId: late!, statusId: 'done', enteredAt: hours(2) },
+      ],
+      sprints: {
+        ...data,
+        items: data.items.map((item) =>
+          item.issueId === early || item.issueId === late
+            ? {
+                ...item,
+                sprintChanges: [{ at: hours(5), from: [], to: [sprintId] }],
+              }
+            : item,
+        ),
+      },
+    })!.active!
+    expect(since!.added.map(({ key }) => key).sort()).toEqual([
+      'SHOP-248',
+      'SHOP-251',
+    ])
+    expect(since!.finished.map(({ key }) => key)).toEqual(['SHOP-248'])
   })
 
   it('counts what is done when there is no forecast, and has no yesterday on day one', () => {
@@ -1127,9 +1271,9 @@ describe('what counts as started, finished and reliable', () => {
 
     // In a closed sprint: in its last column, but not finished.
     const last = before.history.at(-1)!
-    const key = last.finished.find((ref) =>
-      last.planned.some((planned) => planned.key === ref.key),
-    )!.key
+    const { key } = last.finished
+      .filter((ref) => last.planned.some((planned) => planned.key === ref.key))
+      .at(-1)!
     const after = buildSprintBriefing(cancelled(base, key))!
     const closed = after.history.at(-1)!
     expect(closed.finishedPlanned).toBe(last.finishedPlanned - 1)
@@ -1138,6 +1282,230 @@ describe('what counts as started, finished and reliable', () => {
     expect(after.active!.finishedRecently).toBe(
       before.active!.finishedRecently - 1,
     )
+  })
+
+  it('knows dropped work by its status or its column as well', () => {
+    const base = scrumDemoSnapshot(NOW)
+    const { columns, statuses } = base.board
+    /** With "Cancelled" beside Done, or in a column of its own behind it. */
+    const board = (
+      name?: string,
+      category: 'done' | 'in-progress' = 'done',
+    ): FlowBoardSnapshot => ({
+      ...base,
+      board: {
+        ...base.board,
+        columns: name
+          ? [...columns, { id: 'col-out', name, statusIds: ['out'] }]
+          : columns.map((column) =>
+              column.id === 'col-done'
+                ? { ...column, statusIds: ['done', 'out'] }
+                : column,
+            ),
+        statuses: [
+          ...statuses,
+          { id: 'out', name: name ?? 'Cancelled', category },
+        ],
+      },
+    })
+    const count = (snapshot: FlowBoardSnapshot) => {
+      const { active, history } = buildSprintBriefing(snapshot)!
+      return {
+        done: active!.items.filter(({ stage }) => stage === 'done').length,
+        items: active!.items.length,
+        removed: active!.removed.length,
+        earlier: history.map(({ finished }) => finished.length),
+        finished: doneItems(snapshot, []).length,
+      }
+    }
+    const before = count(base)
+    const out = {
+      ...before,
+      items: before.items - 1,
+      removed: before.removed + 1,
+    }
+    expect(before.done).toBeGreaterThan(0)
+    for (const name of [undefined, 'Won’t do', 'Cancelled']) {
+      expect(count(board(name))).toEqual(before)
+      expect(count(moved(board(name), 'SHOP-248', 'out'))).toEqual(out)
+    }
+    // A stage called Rejected in which work goes on is neither.
+    expect(
+      count(moved(board('Rejected', 'in-progress'), 'SHOP-248', 'out')),
+    ).toEqual(before)
+  })
+
+  it('says of an ended sprint what was dropped in it, not what was dropped later', () => {
+    const base = scrumDemoSnapshot(NOW)
+    const last = buildSprintBriefing(base)!.history.at(-1)!
+    const keys = (refs: SprintRef[]) => refs.map(({ key }) => key).sort()
+    /** What was open and what had left at its end, with that item dropped. */
+    const without = (key: string, snapshot = base) => {
+      const { open, takenOut } = buildSprintBriefing({
+        ...snapshot,
+        issues: snapshot.issues.map((issue) =>
+          issue.key === key ? { ...issue, resolution: 'Won’t Do' } : issue,
+        ),
+      })!.history.at(-1)!
+      return { open: keys(open), takenOut: keys(takenOut) }
+    }
+    const before = {
+      open: keys(last.notFinished),
+      takenOut: keys(last.removed),
+    }
+    expect(before.open.length).toBeGreaterThan(0)
+    expect(without('none')).toEqual(before)
+
+    const inPlan = new Set(last.planned.map(({ key }) => key))
+    const { key } = last.finished.filter((ref) => inPlan.has(ref.key)).at(-1)!
+    const taken = [...before.takenOut, key].sort()
+    expect(without(key)).toEqual({ ...before, takenOut: taken })
+    // Closed in a column before the last one.
+    const id = idOf(base, key)
+    const resolved = {
+      ...base,
+      board: {
+        ...base.board,
+        columns: [
+          ...base.board.columns.slice(0, -1),
+          { id: 'col-resolved', name: 'Resolved', statusIds: ['resolved'] },
+          ...base.board.columns.slice(-1),
+        ],
+        statuses: [
+          ...base.board.statuses,
+          { id: 'resolved', name: 'Resolved', category: 'done' as const },
+        ],
+      },
+      transitions: base.transitions.map((move) =>
+        move.issueId === id && move.statusId === 'done'
+          ? { ...move, statusId: 'resolved' }
+          : move,
+      ),
+    }
+    expect(without(key, resolved)).toEqual({ ...before, takenOut: taken })
+    // One that came in after the start was not in the plan.
+    const added = last.finished.find((ref) => !inPlan.has(ref.key))!
+    expect(without(added.key)).toEqual(before)
+    // Open when that sprint ended, and closed in the next one.
+    const [open] = last.carriedOver
+    expect(without(open!.key, moved(base, open!.key, 'done'))).toEqual(before)
+  })
+
+  it('does not call dropped work carried over, nor a part of the next plan', () => {
+    const base = scrumDemoSnapshot(NOW)
+    const { history, planning } = buildSprintBriefing(base)!
+    const last = history.at(-1)!
+    const keys = (refs: SprintRef[]) => refs.map(({ key }) => key)
+    /** Moved to a status Cancelled, which is in no column, at that moment. */
+    const dropped = (key: string, at: string): FlowBoardSnapshot => ({
+      ...base,
+      board: {
+        ...base.board,
+        statuses: [
+          ...base.board.statuses,
+          { id: 'cancelled', name: 'Cancelled', category: 'done' },
+        ],
+      },
+      transitions: [
+        ...base.transitions.filter(
+          (move) =>
+            move.issueId !== idOf(base, key) ||
+            move.enteredAt.localeCompare(at) < 0,
+        ),
+        { issueId: idOf(base, key), statusId: 'cancelled', enteredAt: at },
+      ],
+    })
+    const [{ key }] = last.carriedOver as [SprintRef]
+    const end = Date.parse(last.sprint.completedAt!)
+    const briefing = buildSprintBriefing(
+      dropped(key, new Date(end - 86_400_000).toISOString()),
+    )!
+    const after = briefing.history.at(-1)!
+    expect(keys(after.carriedOver)).toEqual(
+      keys(last.carriedOver).filter((other) => other !== key),
+    )
+    expect(keys(sprintLeftOut(after))).toEqual(
+      expect.arrayContaining([...keys(sprintLeftOut(last)), key]),
+    )
+    // Steerloom AI is told the same as the page says.
+    expect(toAiSprintContext(briefing)!.lastSprints.at(-1)).toMatchObject({
+      backToBacklog: sprintLeftOut(last).length + 1,
+      carriedOver: last.carriedOver.length - 1,
+    })
+
+    const [queued] = planning!.items
+    const next = buildSprintBriefing(
+      dropped(queued!.key, new Date(NOW.getTime() - 86_400_000).toISOString()),
+    )!.planning!
+    expect(keys(next.items)).toEqual(
+      keys(planning!.items).filter((other) => other !== queued!.key),
+    )
+    expect(next.planned).toBe(planning!.planned - (queued!.points ?? 0))
+  })
+
+  it('leaves out of a sprint what was dropped before it, though Jira carried it along', () => {
+    const base = scrumDemoSnapshot(NOW)
+    /** Both sprints, with that item closed as Won't Do at that moment. */
+    const counts = (key?: string, at = 0) => {
+      const id = key && idOf(base, key)
+      const { active, history } = buildSprintBriefing({
+        ...base,
+        issues: base.issues.map((issue) =>
+          issue.id === id ? { ...issue, resolution: 'Won’t Do' } : issue,
+        ),
+        transitions: id
+          ? [
+              ...base.transitions.filter(
+                ({ issueId, enteredAt }) =>
+                  issueId !== id || Date.parse(enteredAt) < at,
+              ),
+              {
+                issueId: id,
+                statusId: 'done',
+                enteredAt: new Date(at).toISOString(),
+              },
+            ]
+          : base.transitions,
+      })!
+      const last = history.at(-1)!
+      return {
+        running: {
+          planned: active!.planned.length,
+          items: active!.items.length,
+          removed: active!.removed.length,
+        },
+        ended: {
+          planned: last.planned.length,
+          open: last.open.length,
+          added: last.added.length,
+          takenOut: last.takenOut.length,
+        },
+      }
+    }
+    const { active, history } = buildSprintBriefing(base)!
+    const { running, ended } = counts()
+    const start = Date.parse(active!.sprint.startAt!)
+    const open = active!.items.find(
+      ({ added, stage }) => !added && stage !== 'done',
+    )!
+    expect(counts(open.key, start - DAY).running).toEqual({
+      ...running,
+      planned: running.planned - 1,
+      items: running.items - 1,
+    })
+    // Dropped while the sprint runs, it was taken out of it.
+    expect(counts(open.key, NOW.getTime() - HOUR).running).toEqual({
+      ...running,
+      items: running.items - 1,
+      removed: running.removed + 1,
+    })
+    const last = history.at(-1)!
+    const inPlan = new Set(last.planned.map(({ key }) => key))
+    const { key } = last.finished.filter((ref) => inPlan.has(ref.key)).at(-1)!
+    expect(counts(key, Date.parse(last.sprint.startAt!) - DAY).ended).toEqual({
+      ...ended,
+      planned: ended.planned - 1,
+    })
   })
 
   it('says how close the forecast came at this point of the last sprints', () => {

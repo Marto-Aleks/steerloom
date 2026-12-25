@@ -293,7 +293,10 @@ export function createAiHandler(
       console.info(statsLine(config, stats, status))
       return stats
     }
-    const reply = (status: number, answer: Record<string, unknown>) => {
+    const reply = (answered: number, answer: Record<string, unknown>) => {
+      // To the page, 401 means that its own session ended. A key the AI
+      // service or the board refused is something else.
+      const status = answered === 401 ? 502 : answered
       if (flushTimer) clearTimeout(flushTimer)
       flushText()
       // An AI service that refused Steerloom's tools: said with every answer.

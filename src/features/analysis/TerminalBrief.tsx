@@ -58,7 +58,9 @@ export function TerminalBrief({
             ? 'The browser blocked the clipboard. Select the command and copy it.'
             : state === 'copied'
               ? `Paste it into ${name} and press ${platform === 'windows' ? 'Enter' : 'Return'}.`
-              : ''}
+              : subject === 'sprint'
+                ? 'For the weekly status, type --week instead of --sprint.'
+                : 'For the weekly status, add --week.'}
         </span>
       </div>
     </GlassModal>

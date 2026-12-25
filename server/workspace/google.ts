@@ -1,5 +1,6 @@
-import { ProxyAgent } from 'undici'
+import type { ProxyAgent } from 'undici'
 import { outbound } from '../http/outbound'
+import { proxyAgent } from '../http/proxy-agent'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { localEnvironment } from '../http/local-env'
 import * as oidc from 'openid-client'
@@ -87,7 +88,7 @@ export function loadGoogleProvider(
       try {
         const proxy = new URL(env.STEERLOOM_GOOGLE_PROXY.trim())
         if (!['http:', 'https:'].includes(proxy.protocol)) return null
-        dispatcher = new ProxyAgent(proxy.href)
+        dispatcher = proxyAgent(proxy.href)
       } catch {
         return null
       }

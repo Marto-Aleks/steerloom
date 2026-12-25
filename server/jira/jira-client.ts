@@ -1,5 +1,12 @@
-import { ProxyAgent, type Dispatcher } from 'undici'
-import { outbound, refusedMessage } from '../http/outbound'
+import type { Dispatcher } from 'undici'
+import { outbound, proxySignInMessage, refusedMessage } from '../http/outbound'
+import { proxyAgent } from '../http/proxy-agent'
+import {
+  failureOfStatus,
+  isWebPage,
+  outOfService,
+  type ConnectionFailure,
+} from '../connections/failure'
 import { fetchWithRetry } from '../http/fetch-retry'
 import { bypassesProxy } from '../http/no-proxy'
 import type {
@@ -246,9 +253,11 @@ const AI_SEARCH_FIELDS = AI_OVERVIEW_FIELDS
 /**
  * Why a Jira request failed, when the person can fix it in the connect form:
  * a company API gateway in front of Jira wants its own key (or refused the
- * one given), or Jira itself refused the personal access token.
+ * one given), or Jira itself refused the personal access token. Or why every
+ * other board of the connection would fail as well (ConnectionFailure).
  */
 export type JiraFailureReason =
+  | ConnectionFailure
   | 'gateway-key-required'
   | 'gateway-key-rejected'
   | 'jira-token-rejected'
@@ -279,6 +288,12 @@ export const GATEWAY_KEY_REJECTED =
   'The API gateway in front of Jira did not accept this gateway key. Check it, or ask the team that runs Jira access for a new one.'
 export const NOT_JIRA_DATA =
   'Your company network answered with a web page instead of Jira data, and this computer sends no traffic through a company proxy. If colleagues reach this Jira, check that your company’s proxy tool is installed and running on this computer (IT can install it), or use the company VPN. Some companies instead give an API gateway key: add it if you have one.'
+const STOPPED_HALF_WAY =
+  'Jira stopped answering half way. Try again in a few minutes.'
+const REDIRECTED =
+  'Jira redirected the API request to another page. Check the Jira link.'
+const NOT_JIRA_CLOUD =
+  'Jira Cloud answered with a web page instead of data. Your network may block it. If not, check the Jira link and try again.'
 export const PROXY_NOT_JIRA_DATA =
   'Your computer’s proxy answered with a web page instead of Jira data. If Jira opens in your browser, add its address to NO_PROXY in .env.local (for example NO_PROXY=jira.example.com) and restart Steerloom.'
 export const HOSTED_CANNOT_REACH =
@@ -300,6 +315,8 @@ export class JiraClient {
   private readonly root: string
   private readonly headers: Record<string, string>
   private readonly dispatcher: Dispatcher | undefined
+  /** Jira has answered this client: a later silence is about one request. */
+  private answered = false
   /** Requests go through a proxy, which may answer in Jira's place. */
   private readonly viaProxy: boolean
 
@@ -317,7 +334,7 @@ export class JiraClient {
     this.viaProxy = Boolean(config.proxyUrl) && !bypassesProxy(config.baseUrl)
     this.dispatcher =
       config.dispatcher ??
-      (this.viaProxy ? new ProxyAgent(config.proxyUrl) : undefined)
+      (this.viaProxy ? proxyAgent(config.proxyUrl) : undefined)
   }
 
   async listBoards(
@@ -979,7 +996,13 @@ export class JiraClient {
           if (
             done === 0 &&
             caught instanceof JiraUpstreamError &&
-            [400, 403, 404, 405].includes(caught.status)
+            ([400, 403, 404, 405].includes(caught.status) ||
+              // It fails on this one request; an outage (502 to 504) is one
+              // of all of Jira, or of the way there.
+              (caught.status >= 500 &&
+                ![502, 503, 504].includes(caught.status)) ||
+              // Something on the way answers this one request in Jira's place.
+              [NOT_JIRA_CLOUD, REDIRECTED].includes(caught.message))
           )
             return null
           throw caught
@@ -1211,7 +1234,7 @@ export class JiraClient {
       if (signal?.aborted) throw caught
       // Refused by the organisation's rules: nothing was sent.
       const refused = refusedMessage(caught)
-      if (refused) throw new JiraUpstreamError(403, refused)
+      if (refused) throw new JiraUpstreamError(403, refused, 'not-allowed')
       const error =
         caught && typeof caught === 'object'
           ? (caught as { name?: string; cause?: { code?: string } })
@@ -1229,18 +1252,29 @@ export class JiraClient {
           'jira-not-reachable-hosted',
         )
       const message =
-        code === 'ENOTFOUND'
-          ? 'The server could not resolve Jira. Check the installation’s network or proxy settings.'
+        proxySignInMessage(caught) ??
+        (code === 'ENOTFOUND'
+          ? 'Jira’s address was not found. Check your VPN or network, or the proxy settings.'
           : code === 'ECONNREFUSED'
-            ? 'The Jira connection was refused. Check that the installation’s proxy or VPN is running.'
+            ? 'The connection to Jira was refused. Check that your VPN or proxy is running.'
             : timedOut
-              ? 'Jira did not respond in time. Check your VPN and try again.'
-              : 'The server could not connect to Jira. Check the installation’s VPN, proxy, and certificate settings.'
-      throw new JiraUpstreamError(502, message)
+              ? this.answered
+                ? STOPPED_HALF_WAY
+                : 'Jira did not respond in time. Check your VPN and try again.'
+              : 'Jira could not be reached. Check your VPN, proxy and certificate settings.')
+      throw new JiraUpstreamError(
+        502,
+        message,
+        this.answered ? undefined : 'unreachable',
+      )
     }
 
     // Jira marks its own answers; a gateway or sign-in page does not.
     const fromJira = JIRA_HEADERS.some((name) => response.headers.has(name))
+    // What answers in Jira's place does so for every board of the connection.
+    const { answered } = this
+    const elsewhere = answered ? undefined : 'unreachable'
+    this.answered ||= response.ok
     if (this.config.hosted && !fromJira && !response.ok)
       throw new JiraUpstreamError(
         502,
@@ -1251,11 +1285,24 @@ export class JiraClient {
       throw new JiraUpstreamError(
         502,
         this.config.apiKey || this.config.cloud
-          ? 'Jira redirected the API request to another page. Check the Jira link.'
+          ? REDIRECTED
           : 'Jira redirected the API request to a sign-in page. Check the Jira link. If your company puts Jira behind an API gateway, add its key in the API gateway key field.',
         this.config.apiKey || this.config.cloud
-          ? undefined
+          ? elsewhere
           : 'gateway-key-required',
+      )
+    // Atlassian's own refusals are data too, but for a rejected sign-in.
+    if (
+      this.config.cloud &&
+      !fromJira &&
+      response.status !== 401 &&
+      isWebPage(response)
+    )
+      // A refusal keeps its status: what can be read another way still is.
+      throw new JiraUpstreamError(
+        response.ok ? 502 : response.status,
+        NOT_JIRA_CLOUD,
+        elsewhere,
       )
     if (!response.ok && !this.config.cloud) {
       if ((response.status === 401 || response.status === 403) && !fromJira)
@@ -1295,6 +1342,7 @@ export class JiraClient {
             ? 'Jira Cloud did not accept this email and API token. Check both and reconnect.'
             : 'Jira Cloud access expired or was revoked. Reconnect with Atlassian from Workspace.'
           : upstreamMessage(response.status),
+        failureOfStatus(response.status, answered),
       )
     }
     const text = await cappedText(response, BOARD_RESPONSE_BYTES).catch(
@@ -1304,7 +1352,9 @@ export class JiraClient {
             502,
             'Jira sent more data than this report can safely load. Narrow the project scope.',
           )
-        throw error
+        // The caller gave up, or Jira broke off in the middle of its answer.
+        if (signal?.aborted) throw error
+        throw new JiraUpstreamError(502, STOPPED_HALF_WAY)
       },
     )
     try {
@@ -1318,14 +1368,12 @@ export class JiraClient {
           'jira-not-reachable-hosted',
         )
       if (this.viaProxy && !this.config.cloud && !this.config.dispatcher)
-        throw new JiraUpstreamError(502, PROXY_NOT_JIRA_DATA)
+        throw new JiraUpstreamError(502, PROXY_NOT_JIRA_DATA, elsewhere)
       throw new JiraUpstreamError(
         502,
-        this.config.cloud
-          ? 'Jira Cloud answered with a web page instead of data. Check the Jira link and try again.'
-          : NOT_JIRA_DATA,
+        this.config.cloud ? NOT_JIRA_CLOUD : NOT_JIRA_DATA,
         this.config.cloud || this.config.apiKey
-          ? undefined
+          ? elsewhere
           : 'gateway-key-required',
       )
     }
@@ -1858,7 +1906,9 @@ function upstreamMessage(status: number): string {
     return 'Your Jira account cannot access this project or board.'
   if (status === 404) return 'The Jira project or board was not found.'
   if (status === 429) return 'Jira is busy. Wait briefly and try again.'
-  return 'Jira returned an unexpected response.'
+  return (
+    outOfService({ status }, 'Jira') ?? 'Jira returned an unexpected response.'
+  )
 }
 
 function chunk<T>(items: T[], size: number): T[][] {

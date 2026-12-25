@@ -16,10 +16,8 @@ import {
   type GuidePlatform,
 } from './install-guide'
 
-/** The sample briefing's last weeks: finished items a week, for the bars. */
-const SAMPLE_WEEKS = [2, 4, 3, 5, 4, 6, 5, 7]
-const SAMPLE_LIKELY = 4
-const SAMPLE_OPEN = 9
+/** What the first of the made-up teams has to raise. */
+const RAISED = 3
 
 /**
  * One scene of the install walkthrough: the search for the command window,
@@ -140,41 +138,38 @@ export function InstallScene({
 
 /**
  * The end of the walkthrough: Steerloom opens ready to use, the pointer picks
- * the sample report, and its briefing comes up: the headline number counts
- * up, the weeks rise, and the one thing worth a look shows in orange.
+ * the demo, and the opening screen comes up with its made-up teams: which one
+ * needs you first, its number counting up, and the other two beside it.
  */
 function Browser({ phase, still }: { phase: number; still: boolean }) {
   const stage = browserStage(phase, still)
-  if (stage === 'briefing') {
-    const likely = headlineCount(phase, SAMPLE_LIKELY, still)
-    const tallest = Math.max(...SAMPLE_WEEKS)
+  if (stage === 'teams')
     return (
-      <div className="lp-browser lp-brief">
+      <div className="lp-browser lp-teams">
         <p className="lp-browser__brand">
-          Steerloom <span>Sample report</span>
+          Steerloom <span>Demo data</span>
         </p>
-        <div className="lp-brief__hero">
-          <strong>
-            {likely}
-            <small> of {SAMPLE_OPEN}</small>
-          </strong>
-          <span>likely done this week</span>
+        <strong>Product delivery needs you first</strong>
+        <div className="lp-teams__cards">
+          <div className="lp-teams__card">
+            <span>Product delivery</span>
+            <p>
+              <strong>{headlineCount(phase, RAISED, still)}</strong> to raise
+              today
+            </p>
+            <em>Newly late: 2</em>
+          </div>
+          <div className="lp-teams__card">
+            <span>Shop team</span>
+            <p>Sprint 24 may not land</p>
+          </div>
+          <div className="lp-teams__card">
+            <span>Platform</span>
+            <p>Nothing to raise</p>
+          </div>
         </div>
-        <div className="lp-brief__weeks">
-          {SAMPLE_WEEKS.map((count, index) => (
-            <i
-              key={index}
-              style={{
-                height: `${(count / tallest) * 100}%`,
-                animationDelay: `${index * 70}ms`,
-              }}
-            />
-          ))}
-        </div>
-        <p className="lp-brief__signal">2 items waiting in Review</p>
       </div>
     )
-  }
   return (
     <div className="lp-browser" data-stage={stage}>
       <p className="lp-browser__brand">
@@ -189,7 +184,7 @@ function Browser({ phase, still }: { phase: number; still: boolean }) {
         </span>
         <span className="lp-browser__pick">
           <SpotIcon name="briefing" size={40} />
-          Try the sample report
+          Explore the demo
           <span className="lp-pointer">
             <UiIcon icon={MousePointer2} size={22} />
           </span>

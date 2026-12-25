@@ -112,13 +112,45 @@ it('says what is done, and the day, when there is too little history to forecast
   })
 })
 
+it('says that a sprint holds no items instead of counting “0 of 0”', () => {
+  const briefing = running()
+  const active = { ...briefing.active!, items: [], likely: 0 }
+  const message = (change: Partial<typeof active>) =>
+    plain({ ...briefing, active: { ...active, ...change }, signals: [] })
+  for (const sample of [active.sample, 0])
+    expect(message({ sample })).toContain(
+      `\n0 items in this sprint on day ${active.day} of ${active.days}.\n`,
+    )
+  expect(message({ endedDaysAgo: 2 })).toContain(
+    'is still open in Jira. 0 items in this sprint. ',
+  )
+  const { lastSprint } = buildSprintBriefing(
+    board((sprint) =>
+      sprint.state === 'active'
+        ? {
+            ...sprint,
+            state: 'closed',
+            completedAt: new Date(NOW.getTime() - DAY).toISOString(),
+          }
+        : sprint,
+    ),
+  )!
+  const empty = {
+    ...lastSprint!,
+    view: { ...lastSprint!.view, planned: [], finishedPlanned: 0 },
+  }
+  expect(plain({ ...briefing, active: undefined, lastSprint: empty })).toMatch(
+    /\nNo items were planned in Sprint \d+\.\n/,
+  )
+})
+
 it('asks to complete a sprint that is past its end date', () => {
   const briefing = buildSprintBriefing(
     board((sprint) =>
       sprint.state === 'active'
         ? {
             ...sprint,
-            endAt: new Date(NOW.getTime() - 2 * DAY - 3_600_000).toISOString(),
+            endAt: new Date(NOW.getTime() - 2 * DAY - 1_800_000).toISOString(),
           }
         : sprint,
     ),

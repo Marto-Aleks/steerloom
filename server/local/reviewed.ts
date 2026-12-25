@@ -115,16 +115,9 @@ export const SERVER_MODULES: Record<string, 'any' | string[]> = {
   // Connection settings (a proxy, a certificate). Requests: http/outbound.ts only.
   undici: [
     'server/ai/client.ts',
-    'server/azure-devops/client.ts',
-    'server/figma/client.ts',
-    'server/github/client.ts',
     'server/hosted/public-network.ts',
     'server/http/outbound.ts',
-    'server/jira/jira-client.ts',
-    'server/local/update-check.ts',
-    'server/trello/client.ts',
-    'server/workspace/atlassian.ts',
-    'server/workspace/google.ts',
+    'server/http/proxy-agent.ts',
   ],
 }
 
@@ -151,8 +144,8 @@ export const OWN_ADDRESS_FILE = 'server/local/own-copy.ts'
  * The access key `steerloom boards` and `steerloom brief` show
  * (server/local/access-key.ts): every file that uses something of it.
  * One file lets a request in with it: route.ts, two routes that read a saved
- * dashboard's briefing. No setting, no credential and no AI answers to it,
- * and the app in the browser never has it.
+ * dashboard's briefing and weekly status. No setting, no credential and no AI
+ * answers to it, and the app in the browser never has it.
  */
 export const ACCESS_KEY_USES: Record<string, string[]> = {
   // Lets a request in.
@@ -388,9 +381,32 @@ export const BUILT_ADDRESSES: Record<string, string> = {
 }
 
 /**
+ * What a browser tells a page when the person comes back to it, or the
+ * computer comes back online, and every file that listens for one of these.
+ * None may start a board read: the person did nothing.
+ */
+export const WAKE_UPS = {
+  events: [
+    'focus',
+    'focusin',
+    'online',
+    'pageshow',
+    'resume',
+    'visibilitychange',
+  ],
+  heardIn: {
+    // Asks this computer's Steerloom whether a newer version was found.
+    'src/features/workspace/UpdateNotice.tsx': ['online'],
+    // Looks at the clock: an all-clear of an earlier day then names that day.
+    'src/hooks/useToday.ts': ['visibilitychange', 'focus'],
+  } as Record<string, string[]>,
+} as const
+
+/**
  * Every timer in the shipped code, by file. None starts a board read or an AI
  * question: each waits inside something the person asked for, updates what
- * is on screen, or asks Steerloom's own releases for the newest version.
+ * is on screen, drops a board from memory, or asks Steerloom's own releases
+ * for the newest version.
  */
 export const TIMERS: Record<
   string,
@@ -403,6 +419,10 @@ export const TIMERS: Record<
   'server/ai/vite-plugin.ts': {
     setTimeout: 1,
     what: 'Gathers the words of an answer for a moment before sending them to the page.',
+  },
+  'server/connections/index.ts': {
+    setTimeout: 1,
+    what: 'Drops a board from memory ten minutes after it was read. Sends nothing.',
   },
   'server/http/fetch-retry.ts': {
     setTimeout: 2,
@@ -459,6 +479,10 @@ export const TIMERS: Record<
   'src/features/workspace/UpdateNotice.tsx': {
     setInterval: 1,
     what: 'Re-reads, hourly, what this computer’s Steerloom knows about a newer version.',
+  },
+  'src/features/workspace/use-team-cards.ts': {
+    setTimeout: 2,
+    what: 'How long the opening screen waits for what it has already asked: for a slow board, before the others are put in order, and for GitHub, before a card is shown without the pull requests.',
   },
   'src/features/workspace/WorkspaceHome.tsx': {
     setTimeout: 3,
@@ -539,7 +563,7 @@ export const LOG_WRITERS: Record<string, string> = {
   'server/ai/vite-plugin.ts':
     'One line per AI answer: the outcome, the model’s name, seconds, and counts of model calls, board reads and tokens.',
   'server/briefing/service.ts':
-    'One line per briefing printed with `steerloom brief`: the count of items, seconds.',
+    'One line per briefing or weekly status printed with `steerloom brief`: the count of items, seconds.',
   'server/connections/index.ts':
     'One line per board read: the provider, counts of items and changes, seconds. A read that failed: the kind of error.',
   'server/github/workspace-github.ts':
@@ -555,8 +579,9 @@ export const LOG_WRITERS: Record<string, string> = {
 }
 
 /**
- * Board content the server keeps in its memory between requests, and nowhere
- * else: the chat of the open briefing. The file that holds it imports no code
+ * The chat of the open briefing, which the server keeps in its memory between
+ * requests and nowhere else. (The other board content it holds is its copy of
+ * a board it read, for ten minutes: connections/index.ts.) The file that holds it imports no code
  * at all, so it can reach no file, no other computer and no other program.
  * Only the first file below creates the store, and of what is kept it can
  * only forget or move a chat; only the second reads one, to answer the page.
@@ -576,7 +601,7 @@ export const BROWSER_STORAGE: Record<
 > = {
   'src/App.tsx': {
     where: 'localStorage',
-    holds: 'Which saved dashboard was open last: its id.',
+    holds: 'Hosted site: which saved dashboard was open last: its id.',
   },
   'src/components/feedback-nudge.ts': {
     where: 'localStorage',

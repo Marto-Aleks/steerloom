@@ -8,8 +8,15 @@ export interface ReportMenuItem {
   disabled?: boolean
 }
 
-/** One quiet "More" (ellipsis) button holding the report's secondary actions. */
-export function ReportMenu({ items }: { items: ReportMenuItem[] }) {
+/** One quiet "More" (ellipsis) button holding a view's secondary actions. */
+export function ReportMenu({
+  items,
+  label = 'Report options',
+}: {
+  items: ReportMenuItem[]
+  /** Names the button where a page has several: "Options for Checkout". */
+  label?: string
+}) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -43,7 +50,7 @@ export function ReportMenu({ items }: { items: ReportMenuItem[] }) {
         ref={buttonRef}
         type="button"
         className="report-menu__button"
-        aria-label="Report options"
+        aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}

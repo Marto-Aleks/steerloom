@@ -131,30 +131,30 @@ export function terminalFrame(
 }
 
 /*
- * The browser at the end: Steerloom opens ready to use, the sample report is
- * chosen, and the briefing comes up with its headline number.
+ * The browser at the end: Steerloom opens ready to use, the demo is chosen,
+ * and its three teams come up, the first with its number.
  */
 const POINT_AT = 14
 const PRESS_AT = 22
-const BRIEFING_AT = 26
+const TEAMS_AT = 26
 
-export type BrowserStage = 'choose' | 'pointing' | 'pressed' | 'briefing'
+export type BrowserStage = 'choose' | 'pointing' | 'pressed' | 'teams'
 
 export function browserStage(phase: number, still = false): BrowserStage {
-  if (still || phase >= BRIEFING_AT) return 'briefing'
+  if (still || phase >= TEAMS_AT) return 'teams'
   if (phase >= PRESS_AT) return 'pressed'
   if (phase >= POINT_AT) return 'pointing'
   return 'choose'
 }
 
-/** The briefing's headline number counts up as it appears. */
+/** The first team's number counts up as it appears. */
 export function headlineCount(
   phase: number,
   target: number,
   still = false,
 ): number {
   if (still) return target
-  return Math.max(0, Math.min(target, Math.floor((phase - BRIEFING_AT) / 3)))
+  return Math.max(0, Math.min(target, Math.floor((phase - TEAMS_AT) / 3)))
 }
 
 /** What a scene shows, in words: the image's name for screen readers. */
@@ -166,5 +166,5 @@ export function sceneLabel(scene: number, platform: GuidePlatform): string {
     return `Demonstration: in ${shell}, the command ${block.command} answers ${block.output
       .filter(Boolean)
       .join('. ')}`
-  return 'Demonstration: the browser opens Steerloom, ready to use, and the sample report shows its briefing.'
+  return 'Demonstration: the browser opens Steerloom, ready to use, and the demo shows three made-up teams, the one that needs you first at the front.'
 }

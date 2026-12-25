@@ -27,6 +27,7 @@ import { buildFocusNowSummary } from '../statistics/focus-now'
 import { forecastThroughput } from '../statistics/forecast'
 import { backtestForecast } from '../statistics/forecast-backtest'
 import { pullRequestInsight } from '../statistics/pull-requests'
+import { flowChanges } from '../statistics/since'
 import {
   filterBoardSnapshot,
   resolveExitPeriod,
@@ -54,6 +55,11 @@ import { describeTrend, isPartialWeek } from './format'
 export function computeReport(
   snapshot: FlowBoardSnapshot,
   filters: AnalysisFilters,
+  /**
+   * `forecastCheck: false` leaves out the forecast's own record, which only
+   * Steerloom AI is given: more than half of the time a large board takes.
+   */
+  { forecastCheck: checked = true }: { forecastCheck?: boolean } = {},
 ) {
   const loadedAt = new Date(snapshot.loadedAt)
   const reportNow = Number.isFinite(loadedAt.getTime()) ? loadedAt : new Date()
@@ -113,6 +119,9 @@ export function computeReport(
     ...filters,
     windowDays: null,
   })
+  const everFinished =
+    calculateBoardMetrics(workInProgressSnapshot, filters.selectedColumnIds)
+      ?.cycleTimes ?? []
   // Where finished work in this period spent its time, per measured stage.
   const timeShares = stageTimeShares(scopedSnapshot, filters.selectedColumnIds)
   const focusNow = buildFocusNowSummary({
@@ -121,6 +130,7 @@ export function computeReport(
     metrics,
     windowDays: filters.windowDays,
     timeShares,
+    finishedBefore: everFinished.length > 0,
   })
   const agingWork = collectAgingWork(
     workInProgressSnapshot,
@@ -136,19 +146,25 @@ export function computeReport(
   // The forecast samples its own recent window (last 8 weeks), independent of
   // the selected report period, so it always reflects the latest pace.
   const forecast = forecastThroughput({
-    completedExits:
-      calculateBoardMetrics(
-        workInProgressSnapshot,
-        filters.selectedColumnIds,
-      )?.cycleTimes.map(({ cycleEnd }) => cycleEnd) ?? [],
+    completedExits: everFinished.map(({ cycleEnd }) => cycleEnd),
     asOf: reportNow.toISOString(),
     currentWorkInProgress: agingWork.length,
     historyStart: earliestTransition(workInProgressSnapshot),
   })
+  // What changed since the last working day and over the week, and whether the
+  // team is at risk. The page, the opening screen and the messages all say
+  // it, so it is worked out once.
+  const changes = flowChanges(snapshot, filters, {
+    everFinished,
+    finishedCount: metrics.workItemCount,
+    active: agingWork,
+    limit: metrics.percentile85CycleTime,
+    forecast,
+  })
   // Would that forecast have been right on this board? The same forecast,
   // made again at earlier dates and checked against what happened next.
   const forecastCheck =
-    'forecast' in forecast
+    checked && 'forecast' in forecast
       ? backtestForecast(
           workInProgressSnapshot,
           filters.selectedColumnIds,
@@ -174,6 +190,8 @@ export function computeReport(
     reenteredCount: focusNow.reenteredWorkInProgress.length,
     comparison: periodComparison,
     dataQuality: dataQuality.status,
+    dateLater: changes.dateLater,
+    still: changes.stillSince !== undefined,
   })
   const isLate = (item: (typeof agingWork)[number]) =>
     agingBaselineState(
@@ -248,6 +266,8 @@ export function computeReport(
     beyondLimit,
     forecast,
     forecastCheck,
+    everFinished,
+    changes,
     dataQuality,
     flagged,
     briefing,

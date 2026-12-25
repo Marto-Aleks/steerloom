@@ -124,7 +124,7 @@ export function GithubSettings({
       const linked = (saved?.checks ?? []).reduce((n, c) => n + c.linked, 0)
       setNotice(
         linked
-          ? 'Saved. The token works and every repository was found. Dashboards show pull requests from the next load.'
+          ? 'Saved. The token works and every repository was found. Your briefings now show pull requests.'
           : 'Saved, but no pull request in the last year names an item key, so nothing will show yet. See below.',
       )
       onSession(result.session)

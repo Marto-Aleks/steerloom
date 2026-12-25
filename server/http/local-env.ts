@@ -31,3 +31,15 @@ export function localEnvironment(
     if (value !== undefined) merged[key] = value
   return merged
 }
+
+/**
+ * A proxy and its exceptions named in .env.local count like those named in
+ * the terminal, also for what reads the process environment alone.
+ */
+export function nameProxies(
+  settings: Record<string, string>,
+  environment: NodeJS.ProcessEnv = process.env,
+): void {
+  for (const name of ['HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY'])
+    if (settings[name] && !environment[name]) environment[name] = settings[name]
+}

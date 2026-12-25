@@ -1,15 +1,15 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { demoCodeTrail } from '../../lib/workspace/demo-github'
 import { track } from '../../lib/usage/track'
 import { askForFeedbackSoon } from '../../components/feedback-nudge'
 import { Wordmark } from '../../components/Wordmark'
 import { SegmentedControl, StatusMessage } from '../../components/ui'
-import { DEMO_FILTERS, demoSnapshot } from '../../lib/workspace/demo'
+import type { TeamCard } from '../../lib/briefing/team-order'
+import { focusHeading } from '../../lib/focus-heading'
 import {
-  SCRUM_DEMO_FILTERS,
-  scrumDemoCode,
-  scrumDemoSnapshot,
-} from '../../lib/workspace/demo-scrum'
+  madeUpBoard,
+  madeUpCode,
+  madeUpDashboards,
+} from '../../lib/workspace/made-up-teams'
 import { DemoCodeHint } from './GithubLocalNote'
 import type { AiReplay } from '../analysis/AiChatPanel'
 import {
@@ -22,11 +22,13 @@ import kanbanAnswers from '../analysis/demo-ai-answers.json'
 import scrumAnswers from '../analysis/demo-ai-answers-scrum.json'
 
 /*
- * The demo without an account: steerloom.app/?demo=1 opens two fictional
- * teams, a Kanban team (the default) and a Scrum team (?team=scrum), the
- * same dashboards real boards get. Everything is computed in the browser;
- * nothing is saved. Steerloom AI replays answers it gave on each board (see
- * demo-ai.ts); asking anything else invites people to sign up.
+ * The demo without an account: steerloom.app/?demo=1 opens a fictional
+ * Kanban team, the same dashboard a real board gets. ?team=scrum opens a
+ * Scrum team, ?team=calm one that is on track, and ?team=all the screen a
+ * person's own computer opens on, with all three. Everything is computed in
+ * the browser; nothing is saved. Steerloom AI replays answers it gave on two
+ * of the boards (see demo-ai.ts); asking anything else invites people to
+ * sign up.
  */
 
 const FlowAnalysis = lazy(() =>
@@ -34,31 +36,60 @@ const FlowAnalysis = lazy(() =>
     default: module.FlowAnalysis,
   })),
 )
+const DemoTeams = lazy(() =>
+  import('./DemoTeams').then((module) => ({ default: module.DemoTeams })),
+)
 
 const SIGN_UP = '/?hosted=1&page=signup'
 
-const teams = {
-  kanban: (() => {
-    const snapshot = demoSnapshot('demo-product')
-    return {
-      snapshot,
-      filters: DEMO_FILTERS,
-      code: demoCodeTrail(snapshot),
-      replay: demoAiReplay('kanban', snapshot.loadedAt, kanbanAnswers),
-      note: 'a fictional product team',
-    }
-  })(),
-  scrum: (() => {
-    const snapshot = scrumDemoSnapshot()
-    return {
-      snapshot,
-      filters: SCRUM_DEMO_FILTERS,
-      code: scrumDemoCode(snapshot),
-      replay: demoAiReplay('scrum', snapshot.loadedAt, scrumAnswers),
-      note: 'a fictional Scrum team',
-    }
-  })(),
+type Team = DemoTeam | 'calm'
+type View = Team | 'all'
+
+const TEAMS: Record<
+  Team,
+  { boardId: string; note: string; answers?: unknown }
+> = {
+  kanban: {
+    boardId: 'demo-product',
+    note: 'a fictional product team',
+    answers: kanbanAnswers,
+  },
+  scrum: {
+    boardId: 'demo-scrum',
+    note: 'a fictional Scrum team',
+    answers: scrumAnswers,
+  },
+  calm: { boardId: 'demo-calm', note: 'a fictional team that is on track' },
 }
+const teamNames = Object.keys(TEAMS) as Team[]
+
+const VIEWS: Array<{ value: View; label: string }> = [
+  { value: 'all', label: 'All teams' },
+  { value: 'kanban', label: 'Kanban' },
+  { value: 'scrum', label: 'Scrum' },
+  { value: 'calm', label: 'Calm' },
+]
+
+/** One team's dashboard, calculated when it is first opened. */
+function openTeam(team: Team) {
+  const { boardId, note, answers } = TEAMS[team]
+  const { name, filters } = madeUpDashboards().find(
+    (dashboard) => dashboard.boardId === boardId,
+  )!
+  const snapshot = madeUpBoard(boardId)
+  return {
+    name,
+    note,
+    filters,
+    snapshot,
+    code: madeUpCode(snapshot),
+    replay:
+      team !== 'calm' && answers
+        ? demoAiReplay(team, snapshot.loadedAt, answers)
+        : undefined,
+  }
+}
+const opened: Partial<Record<Team, ReturnType<typeof openTeam>>> = {}
 
 /** Recorded answers, when there are any for this team's questions. */
 function demoAiReplay(
@@ -81,28 +112,48 @@ function demoAiReplay(
     : undefined
 }
 
-const teamFromUrl = (): DemoTeam =>
-  new URLSearchParams(window.location.search).get('team') === 'scrum'
-    ? 'scrum'
-    : 'kanban'
+const viewFromUrl = (): View => {
+  const asked = new URLSearchParams(window.location.search).get('team')
+  return VIEWS.find(({ value }) => value === asked)?.value ?? 'kanban'
+}
+
+/** After a card opened a briefing: go on at its heading, once it is there. */
+function AtHeading() {
+  useEffect(() => focusHeading(), [])
+  return null
+}
 
 export function OpenDemo() {
-  const [team, setTeam] = useState<DemoTeam>(teamFromUrl)
+  const [view, setView] = useState<View>(viewFromUrl)
+  /** What the card spoke about, when a briefing was opened from one. */
+  const [shows, setShows] = useState<TeamCard['shows']>()
   useEffect(() => track('demo_opened'), [])
   useEffect(() => {
-    if (team === 'scrum') track('demo_scrum_opened')
-  }, [team])
+    if (view === 'scrum') track('demo_scrum_opened')
+  }, [view])
   // Loomy asks whether it looks useful: once per browser, after a while.
   useEffect(() => askForFeedbackSoon('demo'), [])
-  const choose = (next: DemoTeam) => {
-    setTeam(next)
+  // Back from a briefing opened on a card returns to the cards.
+  useEffect(() => {
+    const back = () => {
+      setShows(undefined)
+      setView(viewFromUrl())
+      focusHeading()
+    }
+    window.addEventListener('popstate', back)
+    return () => window.removeEventListener('popstate', back)
+  }, [])
+  const choose = (next: View, from?: TeamCard['shows']) => {
+    setShows(from)
+    setView(next)
     // The address says which team, so it can be shared.
     const url = new URL(window.location.href)
-    if (next === 'scrum') url.searchParams.set('team', 'scrum')
-    else url.searchParams.delete('team')
-    window.history.replaceState(null, '', url)
+    if (next === 'kanban') url.searchParams.delete('team')
+    else url.searchParams.set('team', next)
+    if (from) window.history.pushState(null, '', url)
+    else window.history.replaceState(null, '', url)
   }
-  const shown = teams[team]
+  const shown = view === 'all' ? undefined : (opened[view] ??= openTeam(view))
   return (
     <div className="app-shell workspace-app">
       <div className="ambient-canvas" aria-hidden="true">
@@ -120,17 +171,21 @@ export function OpenDemo() {
           <SegmentedControl
             label="Demo team"
             className="open-demo__teams"
-            options={[
-              { value: 'kanban', label: 'Kanban team' },
-              { value: 'scrum', label: 'Scrum team' },
-            ]}
-            value={team}
+            options={VIEWS}
+            value={view}
             onChange={choose}
           />
           <p className="open-demo__note">
-            <strong>Demo</strong> · {shown.note}. Nothing you do here is saved.
+            <strong>Demo</strong> ·{' '}
+            {shown?.note ?? 'what opens first on your own computer'}. Nothing
+            you do here is saved.
           </p>
-          <a className="glass-button" data-variant="primary" href={SIGN_UP}>
+          {/* Among the teams the first card has the one main button. */}
+          <a
+            className="glass-button"
+            data-variant={shown ? 'primary' : 'secondary'}
+            href={SIGN_UP}
+          >
             Try it with your board
           </a>
         </header>
@@ -138,20 +193,37 @@ export function OpenDemo() {
           <Suspense
             fallback={
               <StatusMessage variant="loading">
-                Calculating the demo briefing…
+                {shown
+                  ? 'Calculating the demo briefing…'
+                  : 'Calculating the demo teams…'}
               </StatusMessage>
             }
           >
-            <FlowAnalysis
-              key={team}
-              snapshot={shown.snapshot}
-              filters={shown.filters}
-              aiChat={Boolean(shown.replay)}
-              aiReplay={shown.replay}
-              pullRequests={shown.code.pullRequests}
-              branches={shown.code.branches}
-              codeHint={<DemoCodeHint />}
-            />
+            {shown && shows && <AtHeading />}
+            {shown ? (
+              <FlowAnalysis
+                key={view}
+                snapshot={shown.snapshot}
+                filters={shown.filters}
+                name={shown.name}
+                startsOn={shows}
+                aiChat={Boolean(shown.replay)}
+                aiReplay={shown.replay}
+                pullRequests={shown.code?.pullRequests}
+                branches={shown.code?.branches}
+                codeHint={<DemoCodeHint />}
+              />
+            ) : (
+              <DemoTeams
+                onOpen={(boardId, from) => {
+                  choose(
+                    teamNames.find((team) => TEAMS[team].boardId === boardId)!,
+                    from,
+                  )
+                  window.scrollTo({ top: 0 })
+                }}
+              />
+            )}
           </Suspense>
         </main>
       </div>

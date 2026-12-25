@@ -1,19 +1,25 @@
 import type { BriefFact } from '../statistics/brief-text'
 import type { FlowPeriodComparison } from '../statistics/flow-evidence'
 import type { ThroughputForecastResult } from '../statistics/forecast'
-import { formatNumber, messageDay } from './format'
+import type { FlowSince } from '../statistics/since'
+import { formatNumber } from './format'
+import { forecastDay, sinceText } from './since-text'
 
 /*
  * What a copied brief says under its signals: when the current work could
- * finish, and how the team is trending. They are the numbers of the
- * briefing's own cards ("When current work could finish", "How the team is
- * trending"), one sentence each. A line with nothing to say is left out.
+ * finish, how the team is trending and what changed since the last working
+ * day. They are the numbers of the briefing's own cards ("When current work
+ * could finish", "How the team is trending", "Since Friday"), one sentence
+ * each. A line with nothing to say is left out.
  */
 export function briefFacts({
   forecast,
   throughputPerWeek,
   typicalDays,
   comparison,
+  since,
+  stillSince,
+  readAt,
 }: {
   forecast: ThroughputForecastResult
   /** Items finished per week over the period; null without a fixed period. */
@@ -21,26 +27,48 @@ export function briefFacts({
   /** The median cycle time; null while nothing has finished. */
   typicalDays: number | null
   comparison?: FlowPeriodComparison | null
+  since?: FlowSince
+  /** The last move, on a board where nothing has moved for a week. */
+  stillSince?: number
+  /** When the board was read. */
+  readAt: Date
 }): BriefFact[] {
   return [
-    forecastFact(forecast),
+    forecastFact(forecast, readAt),
     flowFact(throughputPerWeek, typicalDays, comparison ?? null),
+    since
+      ? {
+          label: `Since ${since.comparedWith}`,
+          text: sinceText(since, readAt, stillSince),
+        }
+      : null,
   ].filter((fact): fact is BriefFact => fact !== null)
 }
 
-/** The forecast card's headline: the 85% date, always with its confidence. */
-function forecastFact(result: ThroughputForecastResult): BriefFact | null {
+/**
+ * The forecast card's headline: the 85% date, always with its confidence. The
+ * forecast counts finished items, whichever they are, so it says "the next 9
+ * items" and never promises the nine in progress by name.
+ */
+function forecastFact(
+  result: ThroughputForecastResult,
+  readAt: Date,
+): BriefFact | null {
   if ('unavailable' in result) return null
   const work = result.forecast.finishCurrentWork
   if (!work) return null
-  const one = work.items === 1
+  const next = nextItems(work.items)
   return {
     label: 'Forecast',
     text: work.p85
-      ? `85% likely that ${one ? 'the active item is' : `all ${work.items} active items are`} finished by ${messageDay(new Date(`${work.p85}T12:00:00`), true)}.`
-      : `At the current pace, ${one ? 'the active item is' : `the ${work.items} active items are`} not likely to finish within a year.`,
+      ? `85% likely that ${next} finished by ${forecastDay(work.p85, readAt, true)}.`
+      : `At the current pace, ${next} not likely to be finished within a year.`,
   }
 }
+
+/** "the next 9 items are", as many as are in progress now. */
+export const nextItems = (count: number) =>
+  count === 1 ? 'the next item is' : `the next ${count} items are`
 
 /**
  * Throughput and typical time, each with its change against the previous

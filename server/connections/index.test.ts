@@ -4,6 +4,7 @@ import { TrelloClient } from '../trello/client'
 import { AzureDevOpsClient } from '../azure-devops/client'
 import {
   boardReader,
+  boardsInMemory,
   forgetBoards,
   jiraConnection,
   readBoards,
@@ -220,6 +221,36 @@ describe('saved Jira connections', () => {
 })
 
 describe('recent boards', () => {
+  it('says when a board was read, also when it comes from memory', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-24T10:00:00.000Z') })
+    try {
+      vi.spyOn(console, 'info').mockImplementation(() => undefined)
+      const history = vi
+        .spyOn(TrelloClient.prototype, 'history')
+        .mockResolvedValue({ cards: [], actions: [] } as never)
+      const secret = {
+        provider: 'trello' as const,
+        name: 'Fictional Trello',
+        apiKey: 'fictional-key',
+        token: 'fictional-token',
+      }
+      const read = (fresh = false) =>
+        readBoards('c-read-at', secret, runtime, 'b1', signal, undefined, fresh)
+      expect(await read()).toMatchObject({ readAt: '2026-12-24T10:00:00.000Z' })
+      // Nine minutes later the same copy is given: still read at ten.
+      vi.setSystemTime(new Date('2026-12-24T10:09:00.000Z'))
+      expect(await read()).toMatchObject({ readAt: '2026-12-24T10:00:00.000Z' })
+      expect(history).toHaveBeenCalledTimes(1)
+      expect(await read(true)).toMatchObject({
+        readAt: '2026-12-24T10:09:00.000Z',
+      })
+      expect(history).toHaveBeenCalledTimes(2)
+    } finally {
+      forgetBoards('c-read-at')
+      vi.useRealTimers()
+    }
+  })
+
   it('serves a board loaded minutes ago from memory, unless asked to refresh', async () => {
     const load = vi
       .spyOn(JiraClient.prototype, 'loadBoard')
@@ -249,6 +280,90 @@ describe('recent boards', () => {
     forgetBoards(id)
     await readBoards(id, secret, runtime, '7', signal)
     expect(load).toHaveBeenCalledTimes(3)
+  })
+
+  describe('leave memory', () => {
+    const jira = {
+      provider: 'jira' as const,
+      jiraEdition: 'data-center' as const,
+      name: 'Fictional',
+      baseUrl: 'https://jira.example.invalid',
+      projectKey: 'DEMO',
+      token: 'fictional-pat',
+    }
+    afterEach(() => vi.useRealTimers())
+
+    it('ten minutes after the read, though nobody asks for the board again', async () => {
+      vi.useFakeTimers()
+      vi.spyOn(JiraClient.prototype, 'loadBoard').mockResolvedValue({
+        board: { id: '7' },
+      } as never)
+      const others = boardsInMemory()
+      const id = `conn-${Math.random()}`
+      await readBoards(id, jira, runtime, '7', signal)
+      vi.advanceTimersByTime(6 * 60_000)
+      // A refresh starts the ten minutes again.
+      await readBoards(id, jira, runtime, '7', signal, undefined, true)
+      vi.advanceTimersByTime(10 * 60_000 - 1)
+      expect(boardsInMemory()).toBe(others + 1)
+      vi.advanceTimersByTime(1)
+      expect(boardsInMemory()).toBe(others)
+    })
+
+    it('only for a newer read: a slow one never replaces a refresh', async () => {
+      vi.useFakeTimers()
+      const arrive: Array<(payload: never) => void> = []
+      const load = vi
+        .spyOn(JiraClient.prototype, 'loadBoard')
+        .mockImplementation(
+          () => new Promise((resolve) => arrive.push(resolve)) as never,
+        )
+      const id = `conn-${Math.random()}`
+      const slow = readBoards(id, jira, runtime, '7', signal)
+      vi.advanceTimersByTime(1000)
+      const refresh = readBoards(
+        id,
+        jira,
+        runtime,
+        '7',
+        signal,
+        undefined,
+        true,
+      )
+      arrive[1]!({ board: { id: '7', name: 'After' } } as never)
+      await refresh
+      arrive[0]!({ board: { id: '7', name: 'Before' } } as never)
+      await slow
+      const kept = await readBoards(id, jira, runtime, '7', signal)
+      expect(kept).toMatchObject({
+        payload: { board: { id: '7', name: 'After' } },
+      })
+      expect(load).toHaveBeenCalledTimes(2)
+    })
+
+    it('when their connection is removed, also a board still being read', async () => {
+      let arrive: (payload: never) => void = () => undefined
+      const load = vi
+        .spyOn(JiraClient.prototype, 'loadBoard')
+        .mockImplementation(
+          () => new Promise((resolve) => (arrive = resolve)) as never,
+        )
+      const others = boardsInMemory()
+      const [id, kept] = [`conn-${Math.random()}`, `conn-${Math.random()}`]
+      const read = readBoards(id, jira, runtime, '7', signal)
+      const finish = arrive
+      const other = readBoards(kept, jira, runtime, '7', signal)
+      forgetBoards(id)
+      finish({ board: { id: '7' } } as never)
+      arrive({ board: { id: '7' } } as never)
+      await Promise.all([read, other])
+      // Only the connection that is still there keeps its board.
+      expect(boardsInMemory()).toBe(others + 1)
+      const again = readBoards(id, jira, runtime, '7', signal)
+      expect(load).toHaveBeenCalledTimes(3)
+      arrive({ board: { id: '7' } } as never)
+      await again
+    })
   })
 
   it('leaves one line per read in the log: counts and time, never content', async () => {

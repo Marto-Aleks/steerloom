@@ -6,11 +6,12 @@ import {
 import { calculateBoardMetrics } from '.'
 import {
   boardJourneys,
+  isCancelledResolution,
   orderedEventsByIssue,
-  stageZoneLookup,
   type IssueJourney,
 } from './journey'
 import { filterBoardSnapshot, inTypeScope } from './snapshot-filter'
+import { workEnds } from './work-ends'
 
 export type DataQualityStatus = 'ready' | 'warning' | 'blocked'
 
@@ -204,10 +205,7 @@ export function assessDataQuality(
     selectedStatusIds.size > 0
       ? boardJourneys(snapshot, filters.selectedColumnIds)
       : new Map<string, IssueJourney>()
-  const zoneOf =
-    selectedStatusIds.size > 0
-      ? stageZoneLookup(snapshot.board, filters.selectedColumnIds)
-      : () => 'before' as const
+  const endOf = workEnds(snapshot, filters.selectedColumnIds)
   const events = orderedEventsByIssue(snapshot)
 
   uniqueIssues.forEach((issue) => {
@@ -219,11 +217,14 @@ export function assessDataQuality(
     if (!journey || journey.outcome === 'never-entered') {
       neverEnteredCount += 1
       // Done without ever passing the measured stages: the board skipped them.
-      const history = events.get(issue.id) ?? []
-      const done = history.find((event) => zoneOf(event.statusId) === 'after')
-      if (done && zoneOf(history.at(-1)!.statusId) === 'after') {
-        if (inPeriod(done.time)) skippedStageCount += 1
-      }
+      // Closed as Won't Do or a duplicate, there was no work to pass them.
+      const end = endOf(events.get(issue.id) ?? [])
+      if (
+        end &&
+        !isCancelledResolution(issue.resolution) &&
+        inPeriod(end.came.time)
+      )
+        skippedStageCount += 1
       return
     }
     if (journey.reopened) reopenedCount += 1

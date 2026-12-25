@@ -234,7 +234,7 @@ function later(daysAfter: number) {
 
 function days(value: number) {
   const rounded = value.toLocaleString(undefined, { maximumFractionDigits: 1 })
-  return `${rounded} ${value === 1 ? 'day' : 'days'}`
+  return `${rounded} ${rounded === '1' ? 'day' : 'days'}`
 }
 
 function multiple(value: number) {

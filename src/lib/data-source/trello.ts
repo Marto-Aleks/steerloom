@@ -23,7 +23,8 @@ export interface TrelloAction {
     card?: { id: string }
     list?: { id: string }
     listAfter?: { id: string }
-    old?: { idList?: string }
+    /** What the change replaced; `closed: false` when the card was archived. */
+    old?: { idList?: string; closed?: boolean }
   }
 }
 export interface TrelloBoardHistory {
@@ -98,6 +99,7 @@ export function normalizeTrelloBoard(
       issueTypeName: 'Card',
       createdAt: creation.date,
       archived: card.closed,
+      ...(card.closed ? archivedAt(events) : {}),
       browseUrl: card.shortUrl?.startsWith('https://trello.com/c/')
         ? card.shortUrl
         : undefined,
@@ -123,6 +125,14 @@ export function normalizeTrelloBoard(
         ]
       : [],
   }
+}
+
+/** When an archived card was archived, the last time if more than once. */
+function archivedAt(events: TrelloAction[]): { archivedAt?: string } {
+  const [last] = events
+    .filter(({ data }) => data.old?.closed === false)
+    .slice(-1)
+  return last ? { archivedAt: last.date } : {}
 }
 
 /** The first member on a card owns it; no member means nobody does. */

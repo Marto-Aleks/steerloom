@@ -6,6 +6,8 @@
  * with no rule set, nothing is refused.
  *
  * A refused request is never sent: the rule is asked before the network is.
+ * And one that a proxy on the way turns back, because it wants a sign-in of
+ * its own, fails here with words that say so.
  *
  * A guard test (local/safety-rules.test.ts) fails when shipped server code
  * reaches the network any other way, so a new request cannot skip the rule.
@@ -50,6 +52,20 @@ export class OutboundRefused extends Error {
   }
 }
 
+/**
+ * The network's proxy asks for a sign-in of its own, which Steerloom does not
+ * give. Its message is written for the person.
+ */
+export class ProxySignInRequired extends Error {
+  constructor(host: string, cause?: unknown) {
+    super(
+      `Your network’s proxy asks for a sign-in, which Steerloom does not support. Ask IT for a proxy without one, or for an exception for ${host}.`,
+      { cause },
+    )
+    this.name = 'ProxySignInRequired'
+  }
+}
+
 let rule: OutboundRule | undefined
 
 /** Sets the rule for every later request; undefined lifts it. Set once, at start. */
@@ -85,6 +101,21 @@ export function refusedMessage(caught: unknown): string | undefined {
   return caught instanceof OutboundRefused ? caught.message : undefined
 }
 
+/** What to tell the person when a proxy wants a sign-in; otherwise undefined. */
+export function proxySignInMessage(caught: unknown): string | undefined {
+  return caught instanceof ProxySignInRequired ? caught.message : undefined
+}
+
+/** undici says it in words only: "Proxy response (407) !== 200 when …". */
+function proxyWantsSignIn(caught: unknown): boolean {
+  let current = caught
+  for (let depth = 0; depth < 5 && current instanceof Error; depth += 1) {
+    if (/^Proxy response \(407\)/.test(current.message)) return true
+    current = current.cause
+  }
+  return false
+}
+
 type Send = typeof fetch
 
 /** Sends a request, unless the rule refuses its purpose and host. */
@@ -97,5 +128,11 @@ export async function outbound(
   const host = hostOf(address)
   const reason = rule?.(purpose, host)
   if (reason) throw new OutboundRefused(reason, purpose, host)
-  return fetch(address, init)
+  try {
+    return await fetch(address, init)
+  } catch (caught) {
+    throw proxyWantsSignIn(caught)
+      ? new ProxySignInRequired(host, caught)
+      : caught
+  }
 }

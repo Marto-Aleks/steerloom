@@ -2,6 +2,8 @@ import { parseJiraConnectionUrl } from '../../lib/workspace/jira-url'
 import { parseAzureDevOpsUrl } from '../../lib/workspace/azure-devops-url'
 import { GoogleSignIn } from './GoogleSignIn'
 import {
+  lazy,
+  Suspense,
   useEffect,
   useEffectEvent,
   useRef,
@@ -41,11 +43,26 @@ import { ProviderIcon } from './ProviderIcon'
 import { AiProviderMarks } from './AiProviderMarks'
 import { BoardLoadProgress } from './BoardLoadProgress'
 import type { BoardLoad } from '../../lib/workspace/board-progress'
+import type { TeamCard } from '../../lib/briefing/team-order'
+import { focusHeading } from '../../lib/focus-heading'
+import { madeUpDashboards } from '../../lib/workspace/made-up-teams'
+import { TeamsHeader, TeamsTrouble } from './TeamsHeader'
+import type { TeamCards as Cards } from './use-team-cards'
+
+// The cards bring the calculation with them: loaded when there is one to show.
+const TeamCards = lazy(() =>
+  import('./TeamCards').then((module) => ({ default: module.TeamCards })),
+)
 
 interface Props {
   session: WorkspaceSession
   onSession: (session: WorkspaceSession) => void
-  onOpen: (dashboard: SavedDashboard, configure?: boolean) => Promise<void>
+  onOpen: (
+    dashboard: SavedDashboard,
+    configure?: boolean,
+    /** What the card spoke about: the briefing opens on the same view. */
+    shows?: TeamCard['shows'],
+  ) => Promise<void>
   onSelectBoards: (
     connection: WorkspaceConnection,
     boards: WorkspaceBoard[],
@@ -54,6 +71,8 @@ interface Props {
   busy: boolean
   /** Boards being loaded after a selection here, with live progress. */
   boardLoad?: BoardLoad | null
+  /** On a person's own computer: how each team stands. */
+  cards?: Cards
 }
 
 /** The page with the one-command install for running Steerloom locally. */
@@ -74,6 +93,7 @@ export function WorkspaceHome({
   onSelectBoards,
   busy: parentBusy,
   boardLoad = null,
+  cards,
 }: Props) {
   const [provider, setProvider] = useState<
     'jira' | 'trello' | 'azure-devops' | null
@@ -450,6 +470,8 @@ export function WorkspaceHome({
         setBoards([])
         setSelected([])
       }
+      // It went away, and with it the button that was pressed.
+      focusHeading('connections-title')
     } catch (caught) {
       setError(message(caught))
     } finally {
@@ -472,6 +494,8 @@ export function WorkspaceHome({
         {},
       )
       onSession(result.session)
+      // Its card went away, and with it the button that was pressed.
+      focusHeading()
     } catch (caught) {
       setError(message(caught))
     } finally {
@@ -494,26 +518,39 @@ export function WorkspaceHome({
       setError(message(caught))
     }
   }
-  const demo = (boardId: string) =>
-    onOpen(
-      {
-        id: `demo:${boardId}`,
-        name:
-          boardId === 'demo-product'
-            ? 'Product delivery · Demo'
-            : 'Platform delivery · Demo',
-        connectionId: 'demo',
-        provider: 'demo',
-        boardId,
-        filters: {
-          selectedColumnIds: ['stage-1', 'stage-2'],
-          windowDays: 30,
-          ticketTypes: [],
-        },
-        metrics: defaultMetrics,
-      },
-      true,
-    )
+  const missingMadeUp = madeUpDashboards().filter(
+    ({ id }) => !session.dashboards.some((saved) => saved.id === id),
+  )
+  /**
+   * The made-up teams. On a person's own computer all of them are saved, so
+   * this screen shows what it does; the hosted site sets up the first one.
+   */
+  const exploreDemo = async () => {
+    if (!cards) return onOpen(madeUpDashboards()[0]!, true)
+    setBusy(true)
+    setError('')
+    let saved: WorkspaceSession | undefined
+    try {
+      for (const dashboard of missingMadeUp)
+        saved = (
+          await workspaceRequest<{ session: WorkspaceSession }>(
+            '/api/workspace/dashboards',
+            'PUT',
+            dashboard,
+          )
+        ).session
+    } catch (caught) {
+      setError(message(caught))
+    } finally {
+      setBusy(false)
+      if (saved) {
+        // All at once, so the cards are read and put in order together.
+        onSession(saved)
+        setAddOpen(false)
+        focusHeading()
+      }
+    }
+  }
   const hasDashboards = session.dashboards.length > 0
   // What the organisation's policy file allows here, if one is in force.
   const policy = useLocalPolicy()
@@ -542,7 +579,12 @@ export function WorkspaceHome({
       {error && !provider && !connectionId && !hasDashboards && (
         <StatusMessage variant="error">{error}</StatusMessage>
       )}
-      {hasDashboards ? (
+      {hasDashboards && cards ? (
+        <>
+          <TeamsHeader cards={cards} />
+          <TeamsTrouble cards={cards} />
+        </>
+      ) : hasDashboards ? (
         <header className="home-hero">
           <div className="home-hero__copy">
             <h1 id="workspace-title" className="page-title home-title">
@@ -630,7 +672,7 @@ export function WorkspaceHome({
                     type="button"
                     className="home-link"
                     disabled={working}
-                    onClick={() => void demo('demo-product')}
+                    onClick={() => void exploreDemo()}
                   >
                     Explore the demo <span aria-hidden="true">→</span>
                   </button>
@@ -674,7 +716,43 @@ export function WorkspaceHome({
         <StatusMessage variant="error">{error}</StatusMessage>
       )}
       {notice && <StatusMessage variant="info">{notice}</StatusMessage>}
-      {hasDashboards && (
+      {hasDashboards && cards && (
+        <Suspense fallback={null}>
+          <TeamCards
+            cards={cards}
+            working={working}
+            onOpen={(dashboard, shows) => void onOpen(dashboard, false, shows)}
+            edit={
+              editing
+                ? {
+                    onAdjust: (dashboard) => void onOpen(dashboard, true),
+                    onRemove: (dashboard) => void removeDashboard(dashboard),
+                  }
+                : undefined
+            }
+          >
+            {editing && session.dashboards.length < 3 && (
+              <AddBoardTile disabled={working} onClick={revealConnect} />
+            )}
+          </TeamCards>
+          {editing && (
+            <MoreTeams
+              connect={
+                session.dashboards.length < 3 ? undefined : revealConnect
+              }
+              madeUp={
+                missingMadeUp.length > 0 &&
+                missingMadeUp.length < madeUpDashboards().length &&
+                session.dashboards.every(({ provider }) => provider === 'demo')
+                  ? () => void exploreDemo()
+                  : undefined
+              }
+              disabled={working}
+            />
+          )}
+        </Suspense>
+      )}
+      {hasDashboards && !cards && (
         <section aria-labelledby="dashboards-title" className="home-section">
           <h2 id="dashboards-title" className="visually-hidden">
             Your dashboards
@@ -693,21 +771,11 @@ export function WorkspaceHome({
               />
             ))}
             {editing && (
-              <button
-                type="button"
-                className="home-card home-card--add su-enter"
+              <AddBoardTile
                 style={enter(session.dashboards.length)}
                 disabled={working}
                 onClick={revealConnect}
-              >
-                <span aria-hidden="true" className="home-card__plus">
-                  <UiIcon icon={Plus} />
-                </span>
-                <strong>Connect another board</strong>
-                <span className="metadata-copy">
-                  Each board gets its own briefing.
-                </span>
-              </button>
+              />
             )}
           </div>
         </section>
@@ -777,7 +845,9 @@ export function WorkspaceHome({
                 Connect another board
               </span>
               <span className="metadata-copy">
-                Read-only. Jira, Trello, Azure DevOps or the demo board.
+                {!cards || missingMadeUp.length > 0
+                  ? 'Read-only. Jira, Trello, Azure DevOps or the demo.'
+                  : 'Read-only. Jira, Trello or Azure DevOps.'}
               </span>
             </span>
             <UiIcon icon={ChevronDown} className="home-add__chevron" />
@@ -842,25 +912,29 @@ export function WorkspaceHome({
                   Connect Azure DevOps
                 </GlassButton>
               </div>
-              <div className="home-provider home-provider--demo">
-                <div className="home-provider__heading">
-                  <ProviderIcon provider="demo" small />
-                  <div>
-                    <h3>Demo board</h3>
-                    <p className="metadata-copy">Fictional sample data</p>
+              {(!cards || missingMadeUp.length > 0) && (
+                <div className="home-provider home-provider--demo">
+                  <div className="home-provider__heading">
+                    <ProviderIcon provider="demo" small />
+                    <div>
+                      <h3>{cards ? 'Demo teams' : 'Demo board'}</h3>
+                      <p className="metadata-copy">Fictional sample data</p>
+                    </div>
                   </div>
+                  <p className="body-copy">
+                    {cards
+                      ? 'Three made-up teams: see their cards and briefings before you connect a board.'
+                      : 'See a full briefing before you connect a board.'}
+                  </p>
+                  <GlassButton
+                    size="compact"
+                    disabled={working}
+                    onClick={() => void exploreDemo()}
+                  >
+                    Explore the demo
+                  </GlassButton>
                 </div>
-                <p className="body-copy">
-                  See a full briefing before you connect a board.
-                </p>
-                <GlassButton
-                  size="compact"
-                  disabled={working}
-                  onClick={() => void demo('demo-product')}
-                >
-                  Explore the demo
-                </GlassButton>
-              </div>
+              )}
             </div>
           </section>
         </details>
@@ -1684,6 +1758,59 @@ function JourneyShowcase({
         </div>
       </div>
     </section>
+  )
+}
+
+function AddBoardTile({
+  style,
+  disabled,
+  onClick,
+}: {
+  style?: CSSProperties
+  disabled: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      className="home-card home-card--add su-enter"
+      style={style}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <span aria-hidden="true" className="home-card__plus">
+        <UiIcon icon={Plus} />
+      </span>
+      <strong>Connect another board</strong>
+      <span className="metadata-copy">Each board gets its own briefing.</span>
+    </button>
+  )
+}
+
+/** Under a full row of cards: what else can be added, quietly. */
+function MoreTeams({
+  connect,
+  madeUp,
+  disabled,
+}: {
+  connect?: () => void
+  madeUp?: () => void
+  disabled: boolean
+}) {
+  if (!connect && !madeUp) return null
+  return (
+    <div className="team-more">
+      {connect && (
+        <GlassButton variant="quiet" disabled={disabled} onClick={connect}>
+          <UiIcon icon={Plus} size={16} /> Connect another board
+        </GlassButton>
+      )}
+      {madeUp && (
+        <GlassButton variant="quiet" disabled={disabled} onClick={madeUp}>
+          <UiIcon icon={Plus} size={16} /> Add the other made-up teams
+        </GlassButton>
+      )}
+    </div>
   )
 }
 

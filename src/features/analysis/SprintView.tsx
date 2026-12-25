@@ -14,6 +14,7 @@ import {
   rankSprintItems,
   SPRINT_PACE_WORDS,
   SPRINT_QUESTION_LABELS,
+  sprintDayText,
   sprintDescopePrompt,
   sprintGoalPrompt,
   sprintHistoryPrompt,
@@ -82,16 +83,19 @@ export function SprintView({
   onAsk: Ask
   /** The code behind the sprint, from GitHub, when connected. */
   code?: ReactNode
-  /** "Copy briefing" for the sprint on screen, beside its questions. */
+  /** The messages to send: for the sprint on screen, and the weekly status. */
   copy?: ReactNode
 }) {
   if (briefing.unavailable === 'permission')
     return (
-      <StatusMessage variant="info" title="Connect Jira again to see sprints">
-        This connection is older than the Sprint tab. Connect this Jira project
-        again from the workspace page: Steerloom updates the connection you
-        have, and nothing is duplicated.
-      </StatusMessage>
+      <div className="sprint-view">
+        <StatusMessage variant="info" title="Connect Jira again to see sprints">
+          This connection is older than the Sprint tab. Connect this Jira
+          project again from the workspace page: Steerloom updates the
+          connection you have, and nothing is duplicated.
+        </StatusMessage>
+        {copy}
+      </div>
     )
   const {
     active,
@@ -130,6 +134,7 @@ export function SprintView({
             <section className="work-stages sprint-none sl-rise">
               <p className="code-review__headline">No sprint is running</p>
               <p className="code-review__sub">Start one in Jira and refresh.</p>
+              {copy && <div className="hero-signal__actions">{copy}</div>}
             </section>
           )}
         </div>
@@ -232,12 +237,12 @@ function SprintHero({
   // above it says so only when it does not.
   const when = ended
     ? `${ended} ${ended === 1 ? 'day' : 'days'} ago · still open in Jira`
-    : `Day ${active.day} of ${active.days}${
+    : `D${sprintDayText(active).slice(1)}${
         !sprint.endAt || forecast
           ? ''
           : left > 0
             ? ` · ${left} ${left === 1 ? 'day' : 'days'} left`
-            : ' · last day'
+            : ` · ends ${active.ends ?? 'today'}`
       }`
   // The list: what needs a decision, the items that could still land with
   // help apart from those unlikely to land at all; a chosen group otherwise.
@@ -305,9 +310,9 @@ function SprintHero({
         <p className="sprint-hero__basis">
           {ended
             ? 'Nothing is forecast after the end date. Complete the sprint in Jira.'
-            : `No forecast yet: ${active.finishedRecently} ${active.finishedRecently === 1 ? 'item' : 'items'} finished in the last 90 days, and it needs 5.`}
+            : `No forecast yet: ${active.finishedRecently} ${active.finishedRecently === 1 ? 'item' : 'items'} with a known start finished in the last 90 days, and it needs 5.`}
         </p>
-      ) : active.record ? (
+      ) : forecast && active.record ? (
         <p className="sprint-hero__basis">
           {recordText(active.record.within, active.record.sprints)}
         </p>
@@ -596,7 +601,7 @@ function LastSprintHero({
       id: 'left',
       label: 'left out',
       items: left.map((ref) =>
-        item(ref, 'sprint-left', 'Not finished, not in a later sprint'),
+        item(ref, 'sprint-left', 'Not finished, not carried over'),
       ),
     },
   ].filter((group) => group.items.length)
@@ -632,10 +637,19 @@ function LastSprintHero({
         </p>
       </div>
       <h2 id="sprint-hero-title" className="hero-signal__title">
-        <span className="hero-signal__number">{view.finishedPlanned}</span>{' '}
-        <span className="hero-signal__unit">
-          of {view.planned.length} planned {word} finished in {view.sprint.name}
-        </span>
+        {view.planned.length > 0 ? (
+          <>
+            <span className="hero-signal__number">{view.finishedPlanned}</span>{' '}
+            <span className="hero-signal__unit">
+              of {view.planned.length} planned {word} finished in{' '}
+              {view.sprint.name}
+            </span>
+          </>
+        ) : (
+          <span className="hero-signal__unit">
+            No items were planned in {view.sprint.name}
+          </span>
+        )}
       </h2>
       {added > 0 && (
         <p className="sprint-hero__basis">

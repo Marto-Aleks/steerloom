@@ -7,8 +7,7 @@ import { uniqueIssuesByIdentity } from '../issue-identity'
 import { findDelayedWorkInProgress } from '.'
 import { issueJourney, orderedEventsByIssue, stageZoneLookup } from './journey'
 import {
-  PILE_UP_MINIMUM,
-  PILE_UP_SHARE,
+  isPileUp,
   stageTimeShares,
   startFinishBalance,
   startsOutrunFinishes,
@@ -86,6 +85,8 @@ interface FocusNowInput {
   windowDays: number | null
   /** Share of finished items' time per measured column id; computed from the snapshot when absent. */
   timeShares?: Map<string, number>
+  /** Items finished before the period, so a period without any is news. */
+  finishedBefore?: boolean
 }
 
 export interface CurrentWorkItem {
@@ -249,6 +250,7 @@ export function buildFocusNowSummary({
   metrics,
   windowDays,
   timeShares,
+  finishedBefore,
 }: FocusNowInput): FocusNowSummary {
   const delayedWorkInProgress = findDelayedWorkInProgress(
     snapshot,
@@ -261,11 +263,21 @@ export function buildFocusNowSummary({
     signals.push({
       id: 'insufficient-history',
       severity: 'warning',
-      title: 'No usual limit yet',
-      evidence:
-        'No finished items match this scope, so aging work cannot be compared with a usual limit (P85). Treat today’s view as incomplete.',
-      action:
-        'Review current work and confirm the measured stages and period. Collect completed history before interpreting service levels.',
+      ...(finishedBefore && windowDays
+        ? {
+            title: `Nothing finished in the last ${windowDays} days`,
+            evidence:
+              'Items finished before that, but none since, so there is no usual limit (P85) to compare today’s work with.',
+            action:
+              'Ask what holds the work up, and check that the measured stages still fit the board.',
+          }
+        : {
+            title: 'No usual limit yet',
+            evidence:
+              'No finished items match this scope, so aging work cannot be compared with a usual limit (P85). Treat today’s view as incomplete.',
+            action:
+              'Review current work and confirm the measured stages and period. Collect completed history before interpreting service levels.',
+          }),
     })
 
   if (delayedWorkInProgress.length) {
@@ -517,9 +529,9 @@ function unownedWork(currentWork: CurrentWorkItem[]): CurrentWorkItem[] {
 }
 
 /**
- * The measured stage where finished work spent most of its time, when enough
- * active items sit there now. Null when time is spread out, when nothing has
- * finished yet, or when the stage is slow but not holding a pile today.
+ * The measured stage where finished work spent most of its time, when a pile
+ * of active items sits there now. Null when time is spread out, when nothing
+ * has finished yet, or when the stage is slow but holds no more than usual.
  */
 function pileUpColumn(
   snapshot: FlowBoardSnapshot,
@@ -530,12 +542,13 @@ function pileUpColumn(
   const slowest = [...timeShares.entries()]
     .filter(([id]) => selectedColumnIds.includes(id))
     .sort((left, right) => right[1] - left[1])[0]
-  if (!slowest || slowest[1] < PILE_UP_SHARE) return null
-  const column = snapshot.board.columns.find(({ id }) => id === slowest[0])
-  if (!column) return null
+  const column = snapshot.board.columns.find(({ id }) => id === slowest?.[0])
+  if (!slowest || !column) return null
+  const [, timeShare] = slowest
   const count = currentWork.filter((item) => item.column === column.name).length
-  if (count < PILE_UP_MINIMUM) return null
-  return { column: column.name, share: slowest[1], count }
+  return isPileUp({ timeShare, count, active: currentWork.length })
+    ? { column: column.name, share: timeShare, count }
+    : null
 }
 
 function throughputDropSignal(
@@ -598,7 +611,7 @@ function formatCount(count: number, singular: string) {
 
 function formatDayCount(days: number) {
   const value = days.toLocaleString(undefined, { maximumFractionDigits: 1 })
-  return `${value} ${days === 1 ? 'day' : 'days'}`
+  return `${value} ${value === '1' ? 'day' : 'days'}`
 }
 
 function formatMultiple(value: number) {

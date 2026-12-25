@@ -344,6 +344,21 @@ try {
       brief.printed.endsWith('\nFrom Steerloom'),
     `Unexpected: ${brief.code} ${brief.text}`,
   )
+  // The weekly status. A made-up team's says so, whatever its name here.
+  const week = await steerloom('brief', 'SAMPLE', '--week')
+  check(
+    week.code === 0 &&
+      week.printed.startsWith(`${SAMPLE} · Demo: week to `) &&
+      week.printed.includes('\nIn progress: ') &&
+      week.printed.includes('\nNeeded from you: ') &&
+      week.printed.endsWith('\nFrom Steerloom'),
+    `Unexpected: ${week.code} ${week.text}`,
+  )
+  const both = await steerloom('brief', 'SAMPLE', '--week', '--sprint')
+  check(
+    both.code === 1 && !both.printed,
+    `Unexpected: ${both.code} ${both.text}`,
+  )
   const unknownBoard = await steerloom('brief', 'Nothing by this name')
   check(
     unknownBoard.code === 3 && !unknownBoard.printed,

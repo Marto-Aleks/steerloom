@@ -57,25 +57,69 @@ export function previousExitPeriod(period: ExitPeriod): ExitPeriod {
   }
 }
 
+/**
+ * Whether an item was archived already at an earlier moment. When its history
+ * does not say since when, one that moved after that moment was not.
+ */
+export function archivedBy(
+  { archived, archivedAt }: Pick<FlowIssue, 'archived' | 'archivedAt'>,
+  moment: number,
+  movedLater: boolean,
+): boolean {
+  if (!archived) return false
+  const since = Date.parse(archivedAt ?? '')
+  return Number.isFinite(since) ? since < moment : !movedLater
+}
+
+/**
+ * The board as it stood at an earlier moment. Nothing says when a resolution
+ * was set, so an item that was open then and moved since had none yet.
+ */
 export function snapshotAtTime(
   snapshot: FlowBoardSnapshot,
   endExclusive: string,
 ): FlowBoardSnapshot {
   const end = Date.parse(endExclusive)
   if (!Number.isFinite(end)) return snapshot
-  const issues = snapshot.issues.filter((issue) => {
+  const existing = snapshot.issues.filter((issue) => {
     const created = Date.parse(issue.createdAt)
     return !Number.isFinite(created) || created < end
   })
-  const issueIds = new Set(issues.map((issue) => issue.id))
+  const issueIds = new Set(existing.map((issue) => issue.id))
+  const movedSince = new Set<string>()
+  const last = new Map<string, { time: number; statusId: string }>()
+  const transitions = snapshot.transitions.filter((transition) => {
+    const { issueId, statusId } = transition
+    const time = Date.parse(transition.enteredAt)
+    if (time >= end) movedSince.add(issueId)
+    if (!issueIds.has(issueId) || !(time < end)) return false
+    if (!(time < (last.get(issueId)?.time ?? Number.NEGATIVE_INFINITY)))
+      last.set(issueId, { time, statusId })
+    return true
+  })
+  const closed = new Set(
+    snapshot.board.statuses
+      .filter(({ category }) => category === 'done')
+      .map(({ id }) => id),
+  )
   return {
     ...snapshot,
-    issues,
-    transitions: snapshot.transitions.filter(
-      (transition) =>
-        issueIds.has(transition.issueId) &&
-        Date.parse(transition.enteredAt) < end,
-    ),
+    issues: existing.map((issue) => {
+      const { resolution, ...then } = issue
+      const moved = movedSince.has(issue.id)
+      const unresolved =
+        resolution !== undefined &&
+        moved &&
+        !closed.has(last.get(issue.id)?.statusId ?? '')
+      const restored = issue.archived && !archivedBy(issue, end, moved)
+      return unresolved || restored
+        ? {
+            ...(unresolved ? then : issue),
+            ...(restored ? { archived: false } : {}),
+          }
+        : issue
+    }),
+    transitions,
     loadedAt: endExclusive,
   }
 }

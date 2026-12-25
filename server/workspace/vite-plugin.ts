@@ -4,6 +4,7 @@ import {
   SESSION_LIFETIME as sessionLifetime,
 } from './sessions'
 import {
+  AtlassianSignInError,
   atlassianConnections,
   loadAtlassianProvider,
   type AtlassianProvider,
@@ -48,6 +49,7 @@ import {
   type JiraServerConnection,
 } from '../jira/config'
 import { loadTrelloProxy } from '../trello/config'
+import { TrelloError } from '../trello/client'
 import { goOnToApp, pageKeys } from './page-key'
 import { WorkspaceStore } from './store'
 import type { BoardReader } from '../ai/board-reader'
@@ -756,10 +758,13 @@ export function createWorkspaceServices(
   }
 }
 
-/** A machine-readable reason the connect form can act on, when there is one. */
+/** A machine-readable reason the page can act on, when there is one. */
 function failureReason(caught: unknown): { reason?: string } {
   const reason =
-    caught instanceof JiraUpstreamError || caught instanceof AzureDevOpsError
+    caught instanceof JiraUpstreamError ||
+    caught instanceof AtlassianSignInError ||
+    caught instanceof AzureDevOpsError ||
+    caught instanceof TrelloError
       ? caught.reason
       : caught instanceof AiModelRequiredError ||
           caught instanceof GithubError ||

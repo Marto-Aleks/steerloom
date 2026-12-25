@@ -1,6 +1,7 @@
 import { oneLine, visibleText } from '../../src/lib/briefing/visible-text'
 import { comparableName as plain } from '../../src/lib/workspace/brief-command'
 import { ACCESS_KEY_HEADER } from './access-key'
+import type { BriefRequest } from './cli'
 import {
   askThisComputer,
   findCopy,
@@ -21,7 +22,8 @@ import {
 /** What the command ended with, for people who use it in their own scripts. */
 export const EXIT = {
   ok: 0,
-  /** The running copy does not take the key, or answers something else. */
+  /** The running copy does not take the key, or answers something else;
+      or the command asks for two things at once. */
   refused: 1,
   notRunning: 2,
   /** No dashboard, or no sprint, that fits what was asked. */
@@ -66,18 +68,23 @@ export async function boardsCommand(
 
 export async function briefCommand(
   home: string,
-  { name, sprint }: { name: string; sprint: boolean },
+  { name, sprint, week }: BriefRequest,
   { print, tell }: Printer,
   ask: Ask = askThisComputer,
 ): Promise<number> {
+  if (sprint && week) {
+    tell('Use --week or --sprint, not both.')
+    return EXIT.refused
+  }
   const found = await dashboards(home, tell, ask)
   if (typeof found === 'number') return found
   const { entries, own } = found
   const matches = name ? matching(entries, name) : entries
   if (matches.length !== 1) {
+    const which = sprint ? ' --sprint' : week ? ' --week' : ''
     tell(
       !name
-        ? 'Which dashboard? Name one of these: steerloom brief <name>'
+        ? `Which dashboard? Name one of these: steerloom brief <name>${which}`
         : matches.length
           ? `More than one dashboard fits "${oneLine(name)}":`
           : `No dashboard is called "${oneLine(name)}". These are saved:`,
@@ -103,7 +110,7 @@ export async function briefCommand(
     )
     return EXIT.unread
   }
-  const { flow, sprints: messages, notes, error } = answer.body
+  const { flow, sprints: messages, week: weekly, notes, error } = answer.body
   if (answer.status !== 200 || typeof flow !== 'string') {
     tell(
       typeof error === 'string'
@@ -113,6 +120,17 @@ export async function briefCommand(
     return EXIT.unread
   }
   for (const note of texts(notes)) tell(`Note: ${visibleText(note)}`)
+  if (week) {
+    // Updated while it was running: the copy that answers is the one before.
+    if (typeof weekly !== 'string') {
+      tell(
+        'The Steerloom that is running does not know --week yet. Restart it with: steerloom stop, then steerloom',
+      )
+      return EXIT.refused
+    }
+    print(visibleText(weekly))
+    return EXIT.ok
+  }
   const sprints = texts(messages)
   if (sprint && !sprints.length) {
     tell(

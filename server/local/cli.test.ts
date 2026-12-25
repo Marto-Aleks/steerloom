@@ -67,13 +67,22 @@ describe('printing a briefing', () => {
       run: 'brief',
       name: '',
       sprint: false,
+      week: false,
     })
-    for (const words of [['Payments board'], ['Payments', 'board']])
+    for (const words of [['Payments board'], ['Payments', 'board']]) {
       expect(parseCommand(['brief', ...words, '--sprint'])).toEqual({
         run: 'brief',
         name: 'Payments board',
         sprint: true,
+        week: false,
       })
+      expect(parseCommand(['brief', '--week', ...words])).toEqual({
+        run: 'brief',
+        name: 'Payments board',
+        sprint: false,
+        week: true,
+      })
+    }
   })
 
   it('understands every command the page shows', () => {
@@ -89,12 +98,13 @@ describe('printing a briefing', () => {
       run: 'brief',
       name: board.name,
       sprint: false,
+      week: false,
     })
     // Two boards with one name: the id finds the right one.
     const twin = { ...board, id: 'demo:other' }
     expect(
-      parseCommand(typed(briefCommand(board, [board, twin], { sprint: true }))),
-    ).toEqual({ run: 'brief', name: board.id, sprint: true })
+      parseCommand(typed(briefCommand(board, [board, twin], 'sprint'))),
+    ).toEqual({ run: 'brief', name: board.id, sprint: true, week: false })
   })
 
   it('explains itself instead of guessing at an option it does not have', () => {
@@ -104,6 +114,7 @@ describe('printing a briefing', () => {
     })
     expect(HELP).toContain('steerloom boards')
     expect(HELP).toContain('steerloom brief NAME')
+    expect(HELP).toContain('--week')
     // --no-open alone keeps Steerloom in the window: the help shows the
     // form that does not.
     expect(HELP).toContain('steerloom start --no-open')

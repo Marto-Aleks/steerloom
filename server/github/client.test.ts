@@ -364,4 +364,78 @@ describe('GithubClient', () => {
     await expect(client().verify()).rejects.toThrow('could not be reached')
     expect(mocks.fetch).toHaveBeenCalledTimes(3)
   })
+
+  it('says in plain words why GitHub gave no pull requests', async () => {
+    const saying = (text: string) =>
+      expect(client().verify()).rejects.toMatchObject({
+        constructor: GithubError,
+        message: expect.stringContaining(text) as string,
+      })
+    // Off the VPN, or with the proxy stopped: once is enough.
+    for (const code of ['ENOTFOUND', 'ECONNREFUSED']) {
+      mocks.fetch.mockReset()
+      mocks.fetch.mockRejectedValue(
+        new TypeError('fetch failed', { cause: { code } }),
+      )
+      await saying('GitHub could not be reached. Check your network or VPN')
+      expect(mocks.fetch).toHaveBeenCalledTimes(1)
+    }
+    const page = (status: number) =>
+      new Response('<html>Blocked</html>', {
+        status,
+        headers: { 'Content-Type': 'text/html' },
+      })
+    for (const status of [200, 302, 403, 404]) {
+      mocks.fetch.mockImplementation(() => Promise.resolve(page(status)))
+      await saying('a web page instead of data. Your network may block it')
+      expect(mocks.fetch.mock.lastCall![1]).toMatchObject({
+        redirect: 'manual',
+      })
+    }
+    // GitHub's own page for what went wrong at its end.
+    mocks.fetch.mockImplementation(() => Promise.resolve(page(500)))
+    await saying('GitHub is not available right now. Try again in a few')
+    // It breaks off in the middle of its answer.
+    mocks.fetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'Content-Type': 'application/json' }),
+      text: () => Promise.reject(new TypeError('terminated')),
+    } as unknown as Response)
+    await saying('GitHub stopped answering half way')
+  })
+
+  it('does not send people to the address while GitHub is out of service', async () => {
+    vi.useFakeTimers()
+    mocks.fetch.mockImplementation(() =>
+      Promise.resolve(
+        new Response('<html>Unicorn</html>', {
+          status: 503,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      ),
+    )
+    const said = client()
+      .verify()
+      .catch((caught: unknown) => caught)
+    await vi.advanceTimersByTimeAsync(30_000)
+    vi.useRealTimers()
+    expect(await said).toMatchObject({
+      message: 'GitHub is not available right now. Try again in a few minutes.',
+    })
+  })
+
+  it('does not call a read that was given up a failure of GitHub', async () => {
+    const left = new AbortController()
+    left.abort()
+    mocks.fetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'Content-Type': 'application/json' }),
+      text: () => Promise.reject(new DOMException('left', 'AbortError')),
+    } as unknown as Response)
+    await expect(client().verify(left.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+  })
 })

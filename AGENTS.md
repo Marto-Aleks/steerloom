@@ -38,18 +38,29 @@
   (`server/briefing`): in memory, for that one answer. The hosted server
   calculates nothing.
 - Never persist or log imported board rows, provider responses or chat
-  conversations. One exception, in memory only: the own-computer server holds
-  the open dashboard's chat while it runs (`server/ai/kept-chat.ts`: one per
-  session, at most eight hours, never in a file, the log or browser storage).
-  The hosted server keeps no chat.
+  conversations. In memory only, there are three exceptions: the server's copy
+  of a board it read, for ten minutes (`server/connections/index.ts`); on a
+  person's own computer, the open dashboard's chat while Steerloom runs
+  (`server/ai/kept-chat.ts`: one per session, at most eight hours, never in a
+  file, the log or browser storage); and, in the page, each card's figures and
+  weekly status (up to four item titles), never its board. The hosted server
+  keeps no chat.
 - The own-computer server's access key (`server/local/access-key.ts`) opens the
   two routes in `server/briefing/route.ts` and nothing else. Never accept it on
   a route that changes something, returns a credential or asks an AI service,
   and never give it to the page. The commands ask the running copy through
   `server/local/own-copy.ts` only, and show it a key or a code only once it
   has proved that it uses this person's data folder.
-- What the page and `steerloom brief` say comes from one place,
-  `src/lib/briefing/message.ts`: no item titles, no people's names.
+- What the cards, the briefing, the weekly status and `steerloom brief` say
+  comes from one place, `src/lib/briefing/message.ts`: no item titles, no
+  people's names. One exception: the weekly status copied in the page names up
+  to three finished items by title and gives the title of the item it asks
+  about (`titles` in `src/lib/briefing/week-status.ts`); in Terminal it never
+  does. Below the title, text typed on a board never starts a line of a
+  message: a number or a fixed label does. The weekly status goes to people who
+  do not know the board, so item titles and a sprint's name stand in quotation
+  marks there that they cannot close, and never become a link
+  (`quotedName` and `withoutLinks` in `src/lib/briefing/visible-text.ts`).
 - The hosted server must keep membership checks on every workspace read,
   mutation, provider callback and token refresh. It runs as exactly one
   instance (disk-backed sessions).
@@ -72,9 +83,13 @@ The package:
    (`server/http/own-request.ts`);
 5. sends every request to another computer through `outbound()` in
    `server/http/outbound.ts`, to hosts on the reviewed list or named by the
-   person; the policy file (`server/local/policy.ts`) is enforced there;
+   person; the policy file (`server/local/policy.ts`) is enforced there. A
+   proxy agent is made in `server/http/proxy-agent.ts` only, which asks a proxy
+   that hangs up once instead of without an end;
 6. sends only when the person acts; the one timer that sends is the update
-   check;
+   check. Opening Steerloom is such an act: it reads the saved boards once. The
+   page coming back into view, into focus or online is not, and never starts a
+   board read;
 7. stores no board content: the stored fields, the files written and the
    files that write log lines are all listed.
 

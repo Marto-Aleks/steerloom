@@ -45,15 +45,24 @@ const issue = {
   },
 }
 describe('Cloud delivery evidence', () => {
-  it('falls back to complete per-issue changelog pages when bulk history is unavailable', async () => {
+  /** What a company's filter answers in the place of Jira. */
+  const blocked = () =>
+    new Response('<!doctype html><title>Blocked</title>', {
+      status: 403,
+      headers: { 'Content-Type': 'text/html' },
+    })
+  const readsEachItem = async (unavailable: () => Response, type?: string) => {
     mocks.fetch.mockImplementation(async (input: string) => {
       const url = new URL(input)
       const path = url.pathname.replace('/ex/jira/fictional-cloud-id', '')
-      if (path === '/rest/api/3/changelog/bulkfetch')
-        return Response.json({ errorMessages: ['Not found'] }, { status: 404 })
+      if (
+        path === '/rest/api/3/changelog/bulkfetch' ||
+        path === '/rest/agile/1.0/board/1/sprint'
+      )
+        return unavailable()
       if (path === '/rest/agile/1.0/board')
         return Response.json({
-          values: [{ id: 1, name: 'Fictional board' }],
+          values: [{ id: 1, name: 'Fictional board', type }],
           isLast: true,
         })
       if (path.endsWith('/configuration'))
@@ -144,6 +153,17 @@ describe('Cloud delivery evidence', () => {
         String(call[0]).includes('/rest/api/2/search'),
       ),
     ).toBe(false)
+    return result
+  }
+  it('falls back to complete per-issue changelog pages when bulk history is unavailable', () =>
+    readsEachItem(() =>
+      Response.json({ errorMessages: ['Not found'] }, { status: 404 }),
+    ))
+  it('does so too where a company’s filter lets no more than reading through', () =>
+    readsEachItem(blocked))
+  it('reads the board without its sprints where a filter keeps those back', async () => {
+    const { sprints } = await readsEachItem(blocked, 'scrum')
+    expect(sprints).toMatchObject({ sprints: [], unavailable: 'permission' })
   })
   it('loads only recent activity on very large boards and says so', async () => {
     const boardQueries: string[] = []
@@ -216,6 +236,83 @@ describe('Cloud delivery evidence', () => {
     // Counts and stage names only: no keys, summaries or credentials.
     expect(JSON.stringify(events)).not.toMatch(/DEMO-|fictional-server-token/)
   })
+
+  it.each([
+    [
+      'a page with 200',
+      () =>
+        new Response('<html>Blocked</html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+    ],
+    [
+      'the way to a page',
+      () => new Response(null, { status: 302, headers: { Location: '/x' } }),
+    ],
+    [
+      'a page with 500',
+      () =>
+        new Response('<html>Cannot handle this</html>', {
+          status: 500,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+    ],
+    ['501', () => Response.json({}, { status: 501 })],
+  ])(
+    'reads the history item by item when the network answers the bulk request with %s',
+    async (_, blocked) => {
+      const read: string[] = []
+      mocks.fetch.mockImplementation(async (input: string) => {
+        const path = new URL(input).pathname.replace(
+          '/ex/jira/fictional-cloud-id',
+          '',
+        )
+        if (path === '/rest/agile/1.0/board')
+          return Response.json({
+            values: [{ id: 1, name: 'Fictional board' }],
+            isLast: true,
+          })
+        if (path.endsWith('/configuration'))
+          return Response.json({
+            id: 1,
+            name: 'Fictional board',
+            columnConfig: {
+              columns: [{ name: 'Done', statuses: [{ id: 'done' }] }],
+            },
+          })
+        if (path === '/rest/api/3/status')
+          return Response.json([{ id: 'done', name: 'Done' }])
+        if (path === '/rest/api/3/changelog/bulkfetch') return blocked()
+        if (path.endsWith('/changelog')) {
+          read.push(path)
+          return Response.json({
+            startAt: 0,
+            maxResults: 100,
+            total: 1,
+            isLast: true,
+            values: [
+              {
+                created: '2026-10-02T00:00:00Z',
+                items: [
+                  {
+                    field: 'status',
+                    fieldId: 'status',
+                    from: 'todo',
+                    to: 'done',
+                  },
+                ],
+              },
+            ],
+          })
+        }
+        return Response.json({ issues: [issue], isLast: true })
+      })
+      const result = await client().loadBoard('DEMO', '1')
+      expect(read.length).toBeGreaterThan(0)
+      expect(result.changes).toHaveLength(1)
+    },
+  )
 
   it('reads status history in bulk, across pages, in one call per 1,000 items', async () => {
     const bulkBodies: Array<Record<string, unknown>> = []

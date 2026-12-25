@@ -7,10 +7,11 @@ import { answerCardText, type AnswerCard } from '../lib/ai/answer-card'
  */
 import { demoCodeTrail } from '../lib/workspace/demo-github'
 import { demoSnapshot } from '../lib/workspace/demo'
-import { defaultMetrics } from '../lib/workspace/model'
+import { madeUpDashboards } from '../lib/workspace/made-up-teams'
+import { answerBoard, TEAM_CONNECTIONS, teamDashboards } from './review-teams'
 import type { SavedDashboard, WorkspaceSession } from '../lib/workspace/model'
 
-export type ReviewScenario = 'new' | 'connected' | 'briefings'
+export type ReviewScenario = 'new' | 'connected' | 'teams' | 'briefings'
 
 export const REVIEW_SCENARIOS: ReadonlyArray<{
   id: ReviewScenario
@@ -28,9 +29,14 @@ export const REVIEW_SCENARIOS: ReadonlyArray<{
     body: 'One board connected, no briefing built yet.',
   },
   {
+    id: 'teams',
+    title: 'Opening screen',
+    body: 'Three fictional teams, read one after the other. Add &case=one, &case=many or &case=offline.',
+  },
+  {
     id: 'briefings',
     title: 'Briefings ready',
-    body: 'Two sample briefings and an AI key, ready to open.',
+    body: 'The made-up teams and an AI key, ready to open.',
   },
 ]
 
@@ -46,24 +52,8 @@ export function readReviewScenario(
     : null
 }
 
-const demoDashboard = (
-  boardId: string,
-  name: string,
-  reviewMode: SavedDashboard['reviewMode'],
-): SavedDashboard => ({
-  id: `demo:${boardId}`,
-  name,
-  connectionId: 'demo',
-  provider: 'demo',
-  boardId,
-  filters: {
-    selectedColumnIds: ['stage-1', 'stage-2'],
-    windowDays: 90,
-    ticketTypes: [],
-  },
-  metrics: defaultMetrics,
-  reviewMode,
-})
+/** Which variant of a scenario the address asks for. */
+const reviewCase = () => new URLSearchParams(window.location.search).get('case')
 
 function startingSession(scenario: ReviewScenario): WorkspaceSession {
   return {
@@ -73,26 +63,23 @@ function startingSession(scenario: ReviewScenario): WorkspaceSession {
     connections:
       scenario === 'new'
         ? []
-        : [
-            {
-              id: 'review-jira',
-              name: 'Company Jira',
-              provider: 'jira',
-              jiraEdition: 'cloud',
-              projectKey: 'SHOP',
-            },
-          ],
+        : scenario === 'teams'
+          ? TEAM_CONNECTIONS
+          : [
+              {
+                id: 'review-jira',
+                name: 'Company Jira',
+                provider: 'jira',
+                jiraEdition: 'cloud',
+                projectKey: 'SHOP',
+              },
+            ],
     dashboards:
       scenario === 'briefings'
-        ? [
-            demoDashboard('demo-product', 'Product delivery · Demo', 'daily'),
-            demoDashboard(
-              'demo-platform',
-              'Platform delivery · Demo',
-              'weekly',
-            ),
-          ]
-        : [],
+        ? madeUpDashboards()
+        : scenario === 'teams'
+          ? teamDashboards(reviewCase())
+          : [],
     ...(scenario === 'briefings'
       ? {
           ai: { provider: 'anthropic' as const, model: 'claude-sonnet-5-5' },
@@ -263,7 +250,10 @@ export function installReviewApi(scenario: ReviewScenario) {
           { id: '102', name: 'Platform team' },
         ],
       })
-    if (path.endsWith('/snapshot')) return unavailable('Loading a real board')
+    if (path.endsWith('/snapshot'))
+      return scenario === 'teams'
+        ? answerBoard(path.split('/').at(-2)!, reviewCase(), init?.signal)
+        : unavailable('Loading a real board')
     if (path.startsWith('/api/workspace/connections') && method === 'DELETE') {
       session = { ...session, connections: [] }
       return answer(200, { session })

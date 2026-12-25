@@ -165,8 +165,9 @@ operator-configured endpoint; the Render template does not enable one.
 
 ## 7. Share with testers
 
-- **Demo link, no account:** `https://steerloom.app/?demo=1` opens the sample
-  dashboard from fictional data computed in the browser. The AI buttons invite
+- **Demo link, no account:** `https://steerloom.app/?demo=1` opens a made-up
+  team's briefing, computed in the browser; `&team=all` opens three teams side
+  by side, as they first show on a person's own computer. The AI buttons invite
   people to create an account. The landing page links to it as "See the live demo".
 - **Feedback:** every hosted page has a **Feedback** pill (bottom left). Notes
   are emailed through Resend when `STEERLOOM_RESEND_API_KEY` (a sending-only

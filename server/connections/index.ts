@@ -280,7 +280,8 @@ function loadCounts(payload: object): { items: number; changes: number } {
  * Lists boards, or loads one board's history when `boardId` is given.
  * `onProgress` hears the board load's steps (counts and stage names only).
  * Each load leaves one line in the log: the provider, counts and the time it
- * took. A board served from memory was not read again and leaves none.
+ * took. A board served from memory was not read again and leaves none; its
+ * `readAt` says when it was.
  */
 export async function readBoards(
   id: string,
@@ -297,11 +298,17 @@ export async function readBoards(
   const cached = fresh ? undefined : recentBoards.get(key)
   if (cached && cached.at > Date.now() - BOARD_CACHE_MS) {
     onProgress?.(BOARD_PROGRESS.done)
-    return { provider: secret.provider, payload: cached.payload }
+    return {
+      provider: secret.provider,
+      payload: cached.payload,
+      readAt: new Date(cached.at).toISOString(),
+    }
   }
   const started = Date.now()
   const took = () => `${((Date.now() - started) / 1000).toFixed(1)} s`
+  const read = { connectionId: id, forgotten: false }
   let loaded: Awaited<ReturnType<typeof loadBoard>>
+  underway.add(read)
   try {
     loaded = await loadBoard(id, secret, runtime, boardId, signal, onProgress)
   } catch (caught) {
@@ -311,32 +318,63 @@ export async function readBoards(
         : `[board] read ${secret.provider} failed · ${took()} · ${errorKind(caught)}`,
     )
     throw caught
+  } finally {
+    underway.delete(read)
   }
   const { items, changes } = loadCounts(loaded.payload)
   console.info(
     `[board] read ${secret.provider} · ${plural(items, 'item')} · ${plural(changes, 'change')} · ${took()}`,
   )
-  recentBoards.delete(key)
-  recentBoards.set(key, { payload: loaded.payload, at: Date.now() })
-  while (recentBoards.size > BOARD_CACHE_ENTRIES)
-    recentBoards.delete(recentBoards.keys().next().value!)
-  return loaded
+  const at = Date.now()
+  if (!read.forgotten) keepBoard(key, loaded.payload, started, at)
+  return { ...loaded, readAt: new Date(at).toISOString() }
 }
 
 /**
  * Boards loaded in the last few minutes, by connection and board. Opening a
  * dashboard twice, or two people opening the same board, costs one load.
- * Refresh bypasses it. Payloads only: no credentials.
+ * Refresh bypasses it. Payloads only: no credentials. Each leaves memory when
+ * its ten minutes are over, whether or not anyone asks for it again.
  */
 const BOARD_CACHE_MS = 10 * 60_000
 const BOARD_CACHE_ENTRIES = 20
-const recentBoards = new Map<string, { payload: unknown; at: number }>()
+const recentBoards = new Map<
+  string,
+  { payload: unknown; at: number; started: number; expiry: NodeJS.Timeout }
+>()
+/** Reads that have not finished: forgetting a connection covers them too. */
+const underway = new Set<{ connectionId: string; forgotten: boolean }>()
 
-/** Drops cached boards of a connection, e.g. when it is disconnected. */
+function keepBoard(key: string, payload: unknown, started: number, at: number) {
+  // A slow read never replaces what a Refresh, started later, brought.
+  if ((recentBoards.get(key)?.started ?? 0) > started) return
+  dropBoard(key)
+  const expiry = setTimeout(() => dropBoard(key), BOARD_CACHE_MS)
+  // Never a reason for the program to stay open.
+  expiry.unref()
+  recentBoards.set(key, { payload, at, started, expiry })
+  while (recentBoards.size > BOARD_CACHE_ENTRIES)
+    dropBoard(recentBoards.keys().next().value!)
+}
+
+function dropBoard(key: string) {
+  clearTimeout(recentBoards.get(key)?.expiry)
+  recentBoards.delete(key)
+}
+
+/**
+ * Drops a connection's boards, e.g. when it is disconnected: the ones in
+ * memory, and the ones still being read, which are not kept when they arrive.
+ */
 export function forgetBoards(connectionId: string) {
   for (const key of [...recentBoards.keys()])
-    if (key.startsWith(`${connectionId}:`)) recentBoards.delete(key)
+    if (key.startsWith(`${connectionId}:`)) dropBoard(key)
+  for (const read of underway)
+    if (read.connectionId === connectionId) read.forgotten = true
 }
+
+/** How many boards are in memory now. */
+export const boardsInMemory = () => recentBoards.size
 
 async function listBoards(
   id: string,

@@ -1089,6 +1089,30 @@ it('still asks before a board read that comes with a code trail read', async () 
   expect(bodies).toHaveLength(1)
 })
 
+it('does not end the page’s session when the AI service refuses the key', async () => {
+  const board = fakeBoard()
+  const refused = { status: 401, body: { error: { message: 'Invalid key.' } } }
+  const { agent } = model('https://api.openai.com', '/v1/chat/completions', [
+    refused,
+    refused,
+  ])
+  await serve('openai', agent, board.reader)
+  const { port } = server!.address() as AddressInfo
+  const response = await fetch(`http://127.0.0.1:${port}/api/ai/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      context,
+      messages: [{ role: 'user', content: 'What waits the longest?' }],
+    }),
+  })
+  // 401 is how Steerloom says that the session is over.
+  expect(response.status).toBe(502)
+  expect(await response.json()).toMatchObject({
+    error: 'The AI provider says: Invalid key.',
+  })
+})
+
 it('says so plainly when the model declines to answer', async () => {
   const board = fakeBoard()
   const declined = [

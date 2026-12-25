@@ -69,7 +69,8 @@ const snapshot: FlowBoardSnapshot = {
       statusId: 'progress',
       enteredAt: '2026-09-04T09:00:00Z',
     },
-    // F finished: 1 day in progress, 8 in review, so review takes 89% of time.
+    // F finished: 3.5 days in progress and 5.5 in review, so review takes 61%
+    // of the time and holds 80% of the work.
     {
       issueId: 'issue-F',
       statusId: 'progress',
@@ -78,7 +79,7 @@ const snapshot: FlowBoardSnapshot = {
     {
       issueId: 'issue-F',
       statusId: 'review',
-      enteredAt: '2026-08-02T09:00:00Z',
+      enteredAt: '2026-08-04T21:00:00Z',
     },
     {
       issueId: 'issue-F',
@@ -133,6 +134,32 @@ describe('Focus now summary', () => {
     expect(summary.delayedWorkInProgress).toEqual([])
     expect(summary.reenteredWorkInProgress).toHaveLength(1)
   })
+
+  it('says one day, not “1 days”, when that is what a figure rounds to', () => {
+    const [late] = buildFocusNowSummary({
+      snapshot,
+      selectedColumnIds: ['progress-column', 'review-column'],
+      metrics: { ...metrics, percentile85CycleTime: 1.04 },
+      windowDays: 30,
+    }).signals.filter(({ id }) => id === 'delayed-wip')
+    expect(late!.title).toMatch(/ items past the usual 1 day$/)
+    expect(late!.evidence).toContain('were done within 1 day, so')
+  })
+
+  it('says that nothing finished in the period, where items finished before it', () => {
+    const title = (finishedBefore: boolean, windowDays: number | null) =>
+      buildFocusNowSummary({
+        snapshot,
+        selectedColumnIds: ['progress-column', 'review-column'],
+        metrics: { ...metrics, workItemCount: 0, percentile85CycleTime: null },
+        windowDays,
+        finishedBefore,
+      }).signals.find(({ id }) => id === 'insufficient-history')?.title
+    expect(title(true, 30)).toBe('Nothing finished in the last 30 days')
+    expect(title(false, 30)).toBe('No usual limit yet')
+    expect(title(false, null)).toBe('No usual limit yet')
+  })
+
   it('ranks late work first, then work in progress now, then patterns, then information', () => {
     const summary = buildFocusNowSummary({
       snapshot,
@@ -164,7 +191,7 @@ describe('Focus now summary', () => {
       'Work is piling up in “Code Review”',
     )
     expect(byId('wip-concentration')?.evidence).toBe(
-      'Finished items spent 89% of their time in Code Review, and 4 of 5 active items sit there now.',
+      'Finished items spent 61% of their time in Code Review, and 4 of 5 active items sit there now.',
     )
     expect(byId('wip-concentration')?.meta).toBe('4 items in Code Review')
     expect(byId('throughput-drop')?.evidence).toContain(
@@ -238,7 +265,7 @@ describe('Focus now summary', () => {
   })
 
   it('does not call a slow stage a pile-up when few active items sit there', () => {
-    // Review takes 89% of finished time, but only A and B are in it now.
+    // Review takes 61% of finished time, but only A and B are in it now.
     const thinSnapshot: FlowBoardSnapshot = {
       ...snapshot,
       issues: snapshot.issues.filter(({ key }) =>

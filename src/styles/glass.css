@@ -320,6 +320,27 @@
   visibility: hidden;
 }
 
+/* Quiet: no tile behind the icon. The tick is green instead. */
+.glass-button.copy-button[data-variant='quiet'] {
+  gap: var(--space-2);
+  padding-inline: var(--space-2) var(--space-3);
+  box-shadow: none;
+}
+
+.copy-button[data-variant='quiet'] .copy-button__tile {
+  --tile: 20px;
+  background: none;
+  color: inherit;
+}
+
+.copy-button[data-variant='quiet'] .copy-button__tile::before {
+  content: none;
+}
+
+.copy-button[data-variant='quiet'][data-copied] {
+  color: var(--status-success-text);
+}
+
 /* Less motion: the tile and the words still change, nothing moves. */
 @media (prefers-reduced-motion: reduce) {
   .copy-button__tile > svg {

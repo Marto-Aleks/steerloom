@@ -216,6 +216,7 @@ export function HeroSignal({
   items,
   activeCount,
   limitDays,
+  atRisk = true,
   onAsk,
   onShowAll,
   shown = 6,
@@ -225,6 +226,11 @@ export function HeroSignal({
   items: WorkInProgressAgePoint[]
   activeCount: number
   limitDays: number | null
+  /**
+   * The team has much more late work than usual. Without that, late items are
+   * aging, as the team's card on the opening screen says too.
+   */
+  atRisk?: boolean
   onAsk: (prompt: string, fallback?: string, label?: string) => void
   /** Opens the full list of active work, when it is shown. */
   onShowAll?: () => void
@@ -233,7 +239,7 @@ export function HeroSignal({
   /** How many at most, when the box is tall enough for them. */
   most?: number
 }) {
-  const status = statusOf(signal)
+  const status = atRisk ? statusOf(signal) : 'aging'
   const count = useCountUpOncePerSession(items.length, { delay: 120 })
   const oldest = [...items]
     .sort(

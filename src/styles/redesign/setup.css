@@ -88,7 +88,8 @@
   gap: var(--space-1);
   border: 0;
   padding: 0;
-  color: var(--accent);
+  /* It stands on the page's gradient and on tinted messages too. */
+  color: var(--status-info-text);
   background: none;
   font: inherit;
   font-weight: var(--font-weight-semibold);
@@ -1074,6 +1075,190 @@
 .home-card--add:disabled {
   cursor: not-allowed;
   opacity: 0.46;
+}
+
+/* The opening screen: one card per team. Until the last board is read the
+   cards are alike; then the team that needs its lead most stands first and
+   larger. */
+/* Straight on the page's gradient a translucent tint turns grey. */
+.home > .status-message {
+  align-items: center;
+  background:
+    linear-gradient(var(--message-surface), var(--message-surface)),
+    var(--surface-raised);
+}
+
+.teams-progress {
+  max-width: 34rem;
+  margin-top: var(--space-3);
+}
+
+.team-grid {
+  /* Positions inside it are what the cards glide from. */
+  position: relative;
+  display: grid;
+  gap: var(--space-4);
+}
+
+@media (min-width: 44rem) {
+  .team-grid:not([data-teams='1']) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .team-grid[data-teams='1'] {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .team-grid:is([data-teams='3'], [data-teams='4']) > .team-card[data-hero] {
+    grid-column: span 2;
+  }
+}
+
+@media (min-width: 64rem) {
+  .team-grid[data-teams='2'][data-led] {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  }
+
+  .team-grid:is([data-teams='3'], [data-teams='4']) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .team-grid[data-teams='3'][data-led] {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .team-grid:not([data-teams='4']) > .team-card[data-hero] {
+    grid-column: auto;
+  }
+}
+
+.team-card {
+  position: relative;
+  container-type: inline-size;
+}
+
+/* As tall as a card with its figures, so nothing jumps when they come. */
+.team-card:is(:not([data-empty]), [aria-busy='true']) {
+  min-height: 24rem;
+}
+
+/* An open menu lies over the next card. */
+.team-card:has([aria-expanded='true']) {
+  z-index: 1;
+}
+
+.team-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
+}
+
+.team-card__head .home-card__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.team-card__head .status-badge {
+  flex: none;
+}
+
+/* Buttons without an edge keep their touch size; what is seen of them ends
+   where the card's text ends. */
+.team-card :is(.report-menu, .copy-button) {
+  margin-right: calc(var(--space-3) * -1);
+}
+
+.team-card__note {
+  margin: calc(var(--space-3) * -1) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+  font-weight: var(--font-weight-medium);
+}
+
+.team-card .home-card__metric {
+  min-height: calc(var(--text-title) * 1.1);
+  align-items: baseline;
+}
+
+/* Said in the place of the number when there is none. */
+.team-card__quiet {
+  font-family: var(--font-display);
+  font-size: calc(var(--text-body) * 1.5);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--tracking-title);
+  line-height: 1.2;
+}
+
+.team-card[data-empty] .team-card__quiet {
+  color: var(--text-secondary);
+}
+
+.team-card .home-card__line {
+  font-size: var(--text-body);
+  overflow-wrap: anywhere;
+}
+
+.team-card[data-hero] .home-card__line {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* The figures below the line stand on one level across a row of cards. */
+.team-card .since {
+  margin-top: auto;
+  border-top: 1px solid var(--separator-soft);
+  padding-top: var(--space-4);
+}
+
+.team-card .since__row :is(dt, dd) {
+  font-size: calc(var(--text-body) * 0.98);
+}
+
+.team-card .home-card__actions {
+  margin-top: 0;
+}
+
+.team-card[data-empty] .home-card__actions {
+  margin-top: auto;
+}
+
+/* A card as wide as two: its three figures stand side by side, so none is
+   far from its name. */
+@container (min-width: 34rem) {
+  .team-card .since__rows {
+    /* The last one can hold two dates: it never breaks. */
+    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(max-content, 1fr);
+    gap: var(--space-4);
+  }
+
+  .team-card .since__row {
+    flex-direction: column-reverse;
+    justify-content: end;
+    gap: 0;
+  }
+
+  .team-card .since__row dd {
+    font-family: var(--font-display);
+    font-size: calc(var(--text-body) * 1.5);
+    text-align: left;
+  }
+}
+
+/* Only when the clipboard was blocked: under the button it speaks of. */
+.team-card__said {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+  text-align: right;
+}
+
+.team-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: calc(var(--space-4) * -1);
 }
 
 /* Quiet sections: connections and settings. */

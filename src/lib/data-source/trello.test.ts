@@ -159,6 +159,35 @@ describe('Trello normalized board history', () => {
       summarizeBoardSelection(snapshot, ['active']).workInProgressItemCount,
     ).toBe(0)
   })
+  it('says when an archived card was archived, the last time', () => {
+    const input = payload()
+    const archivedOn = (id: string, date: string) => ({
+      id,
+      type: 'updateCard',
+      date,
+      data: { card: { id: 'card1' }, old: { closed: false } },
+    })
+    const restored = {
+      ...archivedOn('a5', '2026-07-07T12:00:00Z'),
+      data: { card: { id: 'card1' }, old: { closed: true } },
+    }
+    input.actions.push(
+      archivedOn('a6', '2026-07-08T12:00:00Z'),
+      archivedOn('a4', '2026-07-06T12:00:00Z'),
+      restored,
+    )
+    const [open] = normalizeTrelloBoard(input, '2026-07-10T12:00:00Z').issues
+    // Restored since: it is not archived now, whatever its history says.
+    expect(open).not.toHaveProperty('archivedAt')
+    input.cards[0]!.closed = true
+    const snapshot = normalizeTrelloBoard(input, '2026-07-10T12:00:00Z')
+    expect(snapshot.issues[0]).toMatchObject({
+      archived: true,
+      archivedAt: '2026-07-08T12:00:00Z',
+    })
+    // Archiving is not a move between lists.
+    expect(snapshot.transitions).toHaveLength(3)
+  })
   it('generates a consistent fictional demo with no future events', () => {
     const now = new Date('2026-10-13T12:00:00Z')
     const snapshot = demoSnapshot('demo-product', now)

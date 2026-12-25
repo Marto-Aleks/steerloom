@@ -172,6 +172,24 @@ it('splits what needs a decision into what could still land and what is unlikely
   ).not.toBeInTheDocument()
 })
 
+it('does not call a sprint without items on track', () => {
+  const briefing = buildSprintBriefing(scrumDemoSnapshot(NOW))!
+  const active = { ...briefing.active!, items: [], likely: 0 }
+  render(
+    <SprintView
+      briefing={{ ...briefing, active, signals: [] }}
+      onAsk={vi.fn()}
+    />,
+  )
+  const hero = screen.getByRole('article', { name: '0 items in this sprint' })
+  expect(within(hero).getByText('Sprint so far')).toBeInTheDocument()
+  expect(
+    within(hero).getByText('Day 10 of 14 · 4 days left'),
+  ).toBeInTheDocument()
+  // Nothing is forecast, so how good the forecasts were says nothing either.
+  expect(within(hero).queryByText(/forecast/i)).not.toBeInTheDocument()
+})
+
 it('leads with how the last sprint ended when none is running', () => {
   const base = scrumDemoSnapshot(NOW)
   const running = base.sprints!.sprints.find((s) => s.state === 'active')!
@@ -205,6 +223,85 @@ it('leads with how the last sprint ended when none is running', () => {
   expect(
     screen.getByRole('heading', { level: 2, name: 'Next planning' }),
   ).toBeInTheDocument()
+
+  // Cancelled, it is not carried over, though Jira moved it on like the rest.
+  const last = briefing.lastSprint!
+  cleanup()
+  render(
+    <SprintView
+      briefing={{
+        ...briefing,
+        lastSprint: { ...last, view: { ...last.view, carriedOver: [] } },
+      }}
+      onAsk={vi.fn()}
+    />,
+  )
+  expect(
+    within(screen.getByRole('list', { name: 'Not finished' })).getByRole(
+      'listitem',
+    ),
+  ).toHaveTextContent('Not finished, not carried over · 8 pts')
+
+  // A sprint nothing was planned in is not "0 of 0".
+  cleanup()
+  render(
+    <SprintView
+      briefing={{
+        ...briefing,
+        lastSprint: {
+          ...last,
+          view: {
+            ...last.view,
+            planned: [],
+            finished: [],
+            notFinished: [],
+            added: [],
+            removed: [],
+            movedOn: [],
+            carriedOver: [],
+            finishedPlanned: 0,
+          },
+        },
+      }}
+      onAsk={vi.fn()}
+    />,
+  )
+  expect(
+    screen.getByRole('article', { name: 'No items were planned in Sprint 23' }),
+  ).not.toHaveTextContent('0 of 0')
+})
+
+it('offers the weekly status on a Sprint tab without a sprint to show', () => {
+  const base = scrumDemoSnapshot(NOW)
+  const planned = {
+    ...base.sprints!,
+    sprints: base.sprints!.sprints.filter(({ state }) => state === 'future'),
+  }
+  expect(planned.sprints.length).toBeGreaterThan(0)
+  const cases: Array<[FlowBoardSnapshot['sprints'], string]> = [
+    [planned, 'No sprint is running'],
+    [
+      { ...planned, sprints: [], unavailable: 'permission' },
+      'Connect Jira again to see sprints',
+    ],
+  ]
+  for (const [sprints, says] of cases) {
+    render(
+      <FlowAnalysis
+        snapshot={{ ...base, sprints }}
+        filters={SCRUM_DEMO_FILTERS}
+        aiChat={false}
+      />,
+    )
+    const sprint = within(document.querySelector<HTMLElement>('.sprint-view')!)
+    expect(sprint.getByText(says)).toBeInTheDocument()
+    expect(
+      sprint.getByRole('button', { name: 'Copy weekly status' }),
+    ).toBeInTheDocument()
+    // There is no sprint to brief the team on.
+    expect(sprint.queryByRole('button', { name: 'Copy briefing' })).toBeNull()
+    cleanup()
+  }
 })
 
 it('hands each question to the chat under its button’s words', async () => {
@@ -281,7 +378,9 @@ it('copies the sprint on screen: its forecast, what to raise, and nobody’s nam
   const [[plain]] = writeText.mock.calls as [[string]]
   const lines = plain.split('\n')
   expect(lines[0]).toMatch(
-    new RegExp(`^${snapshot.board.name} · Sprint \\d+: 3 to raise today · `),
+    new RegExp(
+      `^${snapshot.board.name} · Demo · Sprint \\d+: 3 to raise today · `,
+    ),
   )
   // The first point is the card's headline, word for word.
   const headline = hero

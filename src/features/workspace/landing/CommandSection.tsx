@@ -13,12 +13,14 @@ import { useRevealOnce } from './reveal'
  */
 const BOARD = { id: 'checkout', name: 'Checkout' }
 const BRIEF = briefCommand(BOARD, [BOARD])!
-const SPRINT = briefCommand(BOARD, [BOARD], { sprint: true })!
+const SPRINT = briefCommand(BOARD, [BOARD], 'sprint')!
+const WEEK = briefCommand(BOARD, [BOARD], 'week')!
 
 const COMMANDS = [
   { command: BOARDS_COMMAND, prints: 'Your dashboards' },
   { command: BRIEF, prints: 'One briefing' },
   { command: SPRINT, prints: 'The running sprint' },
+  { command: WEEK, prints: 'A weekly status' },
 ]
 
 /** The sample's lines, dated from today as the program would date them. */
@@ -32,7 +34,7 @@ function printed(now = new Date()) {
       '2. An approved pull request is held by failing checks. …',
       '3. Starting more than finishing. …',
     ],
-    forecast: `Forecast: 85% likely that all 9 active items are finished by ${messageDay(finish, true)}.`,
+    forecast: `Forecast: 85% likely that the next 9 items are finished by ${messageDay(finish, true)}.`,
   }
 }
 
@@ -49,7 +51,7 @@ export function CommandSection({ localHref }: { localHref: string }) {
     >
       <div
         role="img"
-        aria-label="A command window. The command steerloom brief, with the name of the Checkout board, prints three points to raise today, then the forecast: 85% likely that all 9 active items are finished in three weeks."
+        aria-label="A command window. The command steerloom brief, with the name of the Checkout board, prints three points to raise today, then the forecast: 85% likely that the next 9 items are finished in three weeks."
       >
         <div className="cmd-section__window" aria-hidden="true">
           <CommandWindow

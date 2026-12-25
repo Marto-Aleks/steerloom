@@ -12,6 +12,8 @@ import { GithubClient } from '../github/client'
 import { setOutboundRule } from '../http/outbound'
 import { JiraClient } from '../jira/jira-client'
 import { TrelloClient } from '../trello/client'
+import { loadTrelloProxy } from '../trello/config'
+import { loadAtlassianProvider } from '../workspace/atlassian'
 import {
   AI_OFF,
   hostAllowed,
@@ -428,6 +430,55 @@ describe('at the point of connection', () => {
     await expect(
       new TrelloClient('fictional-key', 'fictional-token').boards(),
     ).rejects.toThrow(message)
+  })
+
+  it('holds on the direct way too: an exception to the proxy allows nothing', async () => {
+    const message = 'Your organisation allows only: jira.company.example.'
+    const asked = vi.fn()
+    const only = rule({ boards: { allowedHosts: ['jira.company.example'] } })
+    setOutboundRule((purpose, host) => {
+      asked(purpose, host)
+      return only(purpose, host)
+    })
+    // The proxy cannot be reached, so a request that went out would fail with
+    // other words than the policy's.
+    const proxy = 'http://127.0.0.1:9'
+    const exceptions = '*.trello.com,*.atlassian.com'
+    vi.stubEnv('NO_PROXY', exceptions)
+    try {
+      const directory = mkdtempSync(join(tmpdir(), 'steerloom-policy-'))
+      try {
+        const way = loadTrelloProxy(proxy, directory, { NO_PROXY: exceptions })
+        expect(way).toBeUndefined()
+        await expect(
+          new TrelloClient('fictional-key', 'fictional-token', way).boards(),
+        ).rejects.toThrow(message)
+      } finally {
+        rmSync(directory, { recursive: true, force: true })
+      }
+      const atlassian = loadAtlassianProvider({
+        STEERLOOM_ATLASSIAN_CLIENT_ID: 'fictional-client',
+        STEERLOOM_ATLASSIAN_CLIENT_SECRET: 'fictional-secret',
+        HTTPS_PROXY: proxy,
+      })!
+      await expect(atlassian.exchange('fictional-code')).rejects.toThrow(
+        message,
+      )
+      await expect(atlassian.refresh('fictional-token')).rejects.toThrow(
+        message,
+      )
+      await expect(atlassian.resources('fictional-token')).rejects.toThrow(
+        message,
+      )
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    expect(asked.mock.calls).toEqual([
+      ['board', 'api.trello.com'],
+      ['board', 'auth.atlassian.com'],
+      ['board', 'auth.atlassian.com'],
+      ['board', 'api.atlassian.com'],
+    ])
   })
 
   it('a saved board on an allowed host keeps working', async () => {

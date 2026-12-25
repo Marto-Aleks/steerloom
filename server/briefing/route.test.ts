@@ -123,9 +123,15 @@ it('lists the dashboards and prints one, with the key', async () => {
   })
   const answer = await ask(one())
   expect(answer.status).toBe(200)
-  const briefing = (await answer.json()) as { flow: string }
-  expect(Object.keys(briefing).sort()).toEqual(['flow', 'notes', 'sprints'])
+  const briefing = (await answer.json()) as { flow: string; week: string }
+  expect(Object.keys(briefing).sort()).toEqual([
+    'flow',
+    'notes',
+    'sprints',
+    'week',
+  ])
   expect(briefing.flow).toMatch(/^Roadmap: /)
+  expect(briefing.week).toMatch(/^Roadmap: week to /)
   expect(boards.read).toHaveBeenCalledTimes(1)
 })
 

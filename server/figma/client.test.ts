@@ -54,3 +54,40 @@ it('names a file from its metadata', async () => {
     'https://api.figma.com/v1/files/FictionalFileKey01/meta',
   )
 })
+
+it('says in plain words why Figma gave no answer', async () => {
+  const saying = (text: string) =>
+    expect(client().fileName('FictionalFileKey01')).rejects.toMatchObject({
+      constructor: FigmaError,
+      message: expect.stringContaining(text) as string,
+      // Not the file's fault, and not the token's.
+      reason: undefined,
+    })
+  mocks.fetch.mockRejectedValue(
+    new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } }),
+  )
+  await saying('Figma could not be reached. Check your network or VPN')
+  const page = (status: number) =>
+    mocks.fetch.mockImplementation(() =>
+      Promise.resolve(
+        new Response('<html>Blocked</html>', {
+          status,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      ),
+    )
+  for (const status of [200, 302, 403]) {
+    page(status)
+    await saying('a web page instead of data. Your network may block it')
+    expect(mocks.fetch.mock.lastCall![1]).toMatchObject({ redirect: 'manual' })
+  }
+  page(500)
+  await saying('Figma is not available right now. Try again in a few minutes')
+  mocks.fetch.mockResolvedValue({
+    ok: true,
+    status: 200,
+    headers: new Headers({ 'Content-Type': 'application/json' }),
+    json: () => Promise.reject(new TypeError('terminated')),
+  } as unknown as Response)
+  await saying('Figma stopped answering half way')
+})

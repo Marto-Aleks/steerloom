@@ -36,7 +36,7 @@ export function GoogleWorkspaceSetup({
   return (
     <EntryPage
       title="One name, then your first briefing"
-      lead="You’re signed in with Google. Name your workspace, then try the sample report or connect your first board read-only."
+      lead="You’re signed in with Google. Name your workspace, then explore the demo or connect your first board read-only."
     >
       <h2 className="entry-card__title" id="name-title">
         Name your workspace

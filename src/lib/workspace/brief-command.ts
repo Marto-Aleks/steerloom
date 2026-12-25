@@ -34,7 +34,8 @@ export function briefCommand(
   { id, name }: Named,
   /** All saved dashboards: a name two of them share does not find one. */
   saved: readonly Named[],
-  { sprint = false }: { sprint?: boolean } = {},
+  /** The running sprint's message, or the weekly status, instead. */
+  instead?: 'sprint' | 'week',
 ): string | undefined {
   const shared = saved.some(
     (other) =>
@@ -46,5 +47,5 @@ export function briefCommand(
       : PLAIN_ID.test(id)
         ? id
         : undefined
-  return asked && `${BRIEF_COMMAND} ${asked}${sprint ? ' --sprint' : ''}`
+  return asked && `${BRIEF_COMMAND} ${asked}${instead ? ` --${instead}` : ''}`
 }

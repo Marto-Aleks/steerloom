@@ -1,4 +1,4 @@
-import { oneLine } from '../briefing/visible-text'
+import { oneLine, withoutLinks } from '../briefing/visible-text'
 import { TODAY_PRIORITY_LIMIT, type FocusSignal } from './focus-now'
 
 /*
@@ -50,13 +50,19 @@ export interface BriefLead {
   ask: string
 }
 
-export interface BriefText {
+/** A message ready for the clipboard. */
+export interface CopyText {
   html: string
   plain: string
-  /** How many signals the brief raises. */
-  raised: number
   /** How many item keys became links. */
   links: number
+}
+
+export interface BriefText extends CopyText {
+  /** How many signals the brief raises. */
+  raised: number
+  /** What it raises first, as a card says it: without the full stop. */
+  first?: string
 }
 
 /** The last line: whoever reads the message learns where it comes from. */
@@ -173,16 +179,7 @@ export function buildBriefText({
     ? `${name}: ${headline}`
     : headline.charAt(0).toUpperCase() + headline.slice(1)
   const day = date?.trim() ? ` · ${date.trim()}` : ''
-  const split = (text: string) => splitKeys(text, links)
-  let linked = 0
-  const rich = (text: string) =>
-    split(text)
-      .map((part) => {
-        if (typeof part === 'string') return escapeHtml(part)
-        linked += 1
-        return `<a href="${escapeHtml(part.href)}">${escapeHtml(part.key)}</a>`
-      })
-      .join('')
+  const { split, rich, linked } = withLinks(links)
 
   const html = [
     `<p><strong>${escapeHtml(title)}</strong>${escapeHtml(day)}</p>`,
@@ -194,16 +191,7 @@ export function buildBriefText({
           )
           .join('')}</ol>`
       : `<p>${rich(quiet)}</p>`,
-    ...(last.length
-      ? [
-          `<p>${last
-            .map(
-              ({ label, text }) =>
-                `<strong>${escapeHtml(label)}:</strong> ${rich(text)}`,
-            )
-            .join('<br>')}</p>`,
-        ]
-      : []),
+    ...(last.length ? [labelled(last, rich)] : []),
     `<p><small>${escapeHtml(BRIEF_FOOTER)}</small></p>`,
   ].join('')
 
@@ -223,7 +211,81 @@ export function buildBriefText({
     BRIEF_FOOTER,
   ].join('\n')
 
-  return { html, plain, raised: lines.length, links: linked }
+  return {
+    html,
+    plain,
+    raised: lines.length,
+    ...(lines[0] ? { first: lines[0].claim.replace(/\.$/, '') } : {}),
+    links: linked(),
+  }
+}
+
+/**
+ * A message of labelled lines with nothing to raise: the weekly status. The
+ * same rules as a brief: one line per name, links only to the tracker, and
+ * the footer says where it comes from. It goes to people outside the team, so
+ * a name in quotation marks cannot become a link in their chat app either.
+ */
+export function buildLabelledText({
+  title,
+  lines,
+  links,
+}: {
+  title: string
+  lines: BriefFact[]
+  links?: BriefInput['links']
+}): CopyText {
+  const { split, rich, linked } = withLinks(links)
+  const heading = oneLine(title)
+  const said = lines.map(({ label, text }) => ({
+    label: oneLine(label),
+    text: withoutLinks(oneLine(text)),
+  }))
+  return {
+    html: [
+      `<p><strong>${escapeHtml(heading)}</strong></p>`,
+      labelled(said, rich),
+      `<p><small>${escapeHtml(BRIEF_FOOTER)}</small></p>`,
+    ].join(''),
+    plain: [
+      heading,
+      '',
+      ...said.flatMap(({ label, text }) => [
+        `${label}: ${text}`,
+        ...plainLinks(split(text)),
+      ]),
+      '',
+      BRIEF_FOOTER,
+    ].join('\n'),
+    links: linked(),
+  }
+}
+
+/** Lines under a message, each with its label in bold. */
+const labelled = (lines: BriefFact[], rich: (text: string) => string) =>
+  `<p>${lines
+    .map(
+      ({ label, text }) =>
+        `<strong>${escapeHtml(label)}:</strong> ${rich(text)}`,
+    )
+    .join('<br>')}</p>`
+
+/** Text with its item keys as links, and how many there were. */
+function withLinks(links: BriefInput['links']) {
+  const split = (text: string) => splitKeys(text, links)
+  let linked = 0
+  return {
+    split,
+    rich: (text: string) =>
+      split(text)
+        .map((part) => {
+          if (typeof part === 'string') return escapeHtml(part)
+          linked += 1
+          return `<a href="${escapeHtml(part.href)}">${escapeHtml(part.key)}</a>`
+        })
+        .join(''),
+    linked: () => linked,
+  }
 }
 
 /** The text in pieces: plain stretches, and the item keys that have a link. */

@@ -11,6 +11,8 @@ interface CopyButtonProps extends Omit<
   label: string
   /** True for the moment after it copied (hooks/useCopied.ts). */
   copied: boolean
+  /** quiet: a plain icon and a link-like label, where several stand together. */
+  variant?: 'secondary' | 'quiet'
 }
 
 /**
@@ -22,12 +24,13 @@ export function CopyButton({
   label,
   copied,
   className = '',
+  variant = 'secondary',
   ...props
 }: CopyButtonProps) {
   return (
     <GlassButton
       className={`copy-button ${className}`.trim()}
-      variant="secondary"
+      variant={variant}
       data-copied={copied || undefined}
       {...props}
     >

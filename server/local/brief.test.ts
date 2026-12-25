@@ -67,8 +67,8 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-const brief = (name: string, ask: Ask, sprint = false) =>
-  briefCommand(home, { name, sprint }, printer, ask)
+const brief = (name: string, ask: Ask, { sprint = false, week = false } = {}) =>
+  briefCommand(home, { name, sprint, week }, printer, ask)
 
 it('lists the saved dashboards, one a line', async () => {
   expect(await boardsCommand(home, printer, steerloom())).toBe(EXIT.ok)
@@ -114,6 +114,20 @@ describe('choosing the dashboard', () => {
     expect(told[0]).toBe('Reading Platform…')
   })
 
+  it('keeps the option that was typed in the hint, so the next try prints the same', async () => {
+    for (const [option, typed] of [
+      [{ week: true }, ' --week'],
+      [{ sprint: true }, ' --sprint'],
+      [{}, ''],
+    ] as const) {
+      told = []
+      expect(await brief('', steerloom(), option)).toBe(EXIT.notFound)
+      expect(told[0]).toBe(
+        `Which dashboard? Name one of these: steerloom brief <name>${typed}`,
+      )
+    }
+  })
+
   it('lists them when none is named and there are several', async () => {
     expect(await brief('', steerloom())).toBe(EXIT.notFound)
     expect(printed).toEqual([])
@@ -149,7 +163,9 @@ describe('choosing the dashboard', () => {
 describe('the sprint', () => {
   const one = () => answer({ flow: 'flow', sprints: ['one', 'two'], notes: [] })
   it('prints every running sprint’s message with --sprint', async () => {
-    expect(await brief('Platform', steerloom({ one }), true)).toBe(EXIT.ok)
+    expect(await brief('Platform', steerloom({ one }), { sprint: true })).toBe(
+      EXIT.ok,
+    )
     expect(printed).toEqual(['one\n\ntwo'])
   })
   it('says so when the board has one and it was not asked for', async () => {
@@ -158,8 +174,47 @@ describe('the sprint', () => {
     expect(told.at(-1)).toContain('--sprint')
   })
   it('says so when it was asked for and there is none', async () => {
-    expect(await brief('Platform', steerloom(), true)).toBe(EXIT.notFound)
+    expect(await brief('Platform', steerloom(), { sprint: true })).toBe(
+      EXIT.notFound,
+    )
     expect(printed).toEqual([])
+  })
+})
+
+describe('the weekly status', () => {
+  const one = () =>
+    answer({
+      flow: 'flow',
+      sprints: ['sprint'],
+      week: 'Platform: week to Mon 28 Dec',
+      notes: ['Pull requests could not be read.'],
+    })
+  it('is printed alone, and nothing is said of the sprint', async () => {
+    expect(await brief('Platform', steerloom({ one }), { week: true })).toBe(
+      EXIT.ok,
+    )
+    expect(printed).toEqual(['Platform: week to Mon 28 Dec'])
+    expect(told).toEqual([
+      'Reading Platform…',
+      'Note: Pull requests could not be read.',
+    ])
+    // The board is asked for as for a briefing: nothing new goes out.
+    expect(asked.at(-1)!.path).toBe('/api/briefings/c2%3A7')
+  })
+  it('says to restart a copy that does not know it yet', async () => {
+    expect(await brief('Platform', steerloom(), { week: true })).toBe(
+      EXIT.refused,
+    )
+    expect(printed).toEqual([])
+    expect(told.at(-1)).toContain('steerloom stop, then steerloom')
+  })
+  it('is not mixed with the sprint’s message: nothing is asked', async () => {
+    expect(
+      await brief('Platform', steerloom({ one }), { sprint: true, week: true }),
+    ).toBe(EXIT.refused)
+    expect(told).toEqual(['Use --week or --sprint, not both.'])
+    expect(printed).toEqual([])
+    expect(asked).toEqual([])
   })
 })
 
@@ -214,11 +269,14 @@ it('lets no board name or answer steer the terminal', async () => {
     answer({
       flow: `First${escape}\nSecond\u009b31m${hidden.join('')} — 85% “fine”`,
       sprints: [],
+      week: `Week${escape}\nof \u202ePlatform`,
       notes: [`Note${escape}`],
     })
   await boardsCommand(home, printer, steerloom({ dashboards }))
   // One dashboard, one line.
   expect(printed.join('')).not.toContain('\n')
+  await brief('', steerloom({ dashboards, one }), { week: true })
+  expect(printed.at(-1)!.split('\n')).toHaveLength(2)
   await brief('', steerloom({ dashboards, one }))
   const all = [...printed, ...told].join('')
   // eslint-disable-next-line no-control-regex

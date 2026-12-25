@@ -73,6 +73,28 @@ describe('local workspace accounts and settings', () => {
       restored.login('sample.lead', 'incorrect-password'),
     ).rejects.toThrow('Incorrect')
   })
+  it('tells the page which host a connection is read from, and nothing more of it', async () => {
+    const id = await store.register('host.lead', password, 'Fictional team')
+    store.addConnection(id, {
+      provider: 'jira',
+      name: 'Checkout',
+      baseUrl: 'https://jira.example.invalid/company',
+      projectKey: 'SHOP',
+      token: 'fictionaltoken',
+    })
+    expect(store.session(id).connections).toEqual([
+      {
+        id: expect.any(String) as string,
+        name: 'Checkout',
+        provider: 'jira',
+        projectKey: 'SHOP',
+        site: 'jira.example.invalid',
+      },
+    ])
+    expect(readFileSync(join(directory, 'workspace.json'), 'utf8')).not.toMatch(
+      /jira\.example/,
+    )
+  })
   it('persists Google identities by subject without merging email matches or storing tokens', async () => {
     const local = await store.register(
       'person.example',

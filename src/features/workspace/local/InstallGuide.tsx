@@ -10,6 +10,7 @@ import {
   NPM_PACKAGE,
   START_COMMAND,
   UPDATE_COMMAND,
+  WEEK_COMMAND,
 } from '../../../lib/workspace/install-commands'
 import { InstallScene } from './InstallScene'
 import {
@@ -153,7 +154,7 @@ const STEPS: GuideStep[] = [
     title: 'Start Steerloom',
     command: { text: START_COMMAND, name: 'start' },
     expect:
-      'Your browser opens Steerloom, ready to use. Connect a board or open the sample report.',
+      'Your browser opens Steerloom, ready to use. Connect a board or explore the demo.',
     otherwise: [
       <>
         No browser window: run <code>{START_COMMAND}</code> again.
@@ -374,6 +375,7 @@ export function DayToDay() {
   const commands = [
     { label: 'Start', name: 'start again', command: START_COMMAND },
     { label: 'Briefing', name: 'briefing', command: BRIEF_COMMAND },
+    { label: 'Week', name: 'weekly status', command: WEEK_COMMAND },
     { label: 'Stop', name: 'stop', command: 'steerloom stop' },
     { label: 'Update', name: 'update', command: UPDATE_COMMAND },
     {
@@ -388,7 +390,7 @@ export function DayToDay() {
         <UiIcon icon={ChevronRight} size={16} />
         <span className="lp-more__title">After the install</span>
         <span className="lp-more__hint">
-          Start, briefing, stop, update, remove
+          Start, briefing, weekly status, stop, update, remove
         </span>
       </summary>
       <div className="lp-code">

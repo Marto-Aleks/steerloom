@@ -1,7 +1,9 @@
-import { ProxyAgent, type Dispatcher } from 'undici'
+import type { Dispatcher } from 'undici'
 import { outbound } from '../http/outbound'
+import { proxyAgent } from '../http/proxy-agent'
 import { fetchWithRetry } from '../http/fetch-retry'
 import { bypassesProxy } from '../http/no-proxy'
+import { isWebPage, outOfService } from '../connections/failure'
 
 const API = 'https://api.figma.com'
 
@@ -35,7 +37,7 @@ export class FigmaClient {
     this.dispatcher =
       config.dispatcher ??
       (config.proxyUrl && !bypassesProxy(API)
-        ? new ProxyAgent(config.proxyUrl)
+        ? proxyAgent(config.proxyUrl)
         : undefined)
   }
 
@@ -68,13 +70,26 @@ export class FigmaClient {
             Accept: 'application/json',
             'X-Figma-Token': this.config.token,
           },
-          // A redirect could carry the token header to another site.
-          redirect: 'error',
+          // Not followed: it could carry the token to another site.
+          redirect: 'manual',
           dispatcher: this.dispatcher,
           signal,
         }),
       { signal },
-    )
+    ).catch((caught: unknown) => {
+      // Its own text ("fetch failed") would help nobody.
+      throw caught instanceof TypeError && !signal?.aborted
+        ? new FigmaError(
+            'Figma could not be reached. Check your network or VPN, and that your proxy is running.',
+          )
+        : caught
+    })
+    const away = outOfService(response, 'Figma')
+    if (away) throw new FigmaError(away)
+    if (isWebPage(response))
+      throw new FigmaError(
+        'Figma answered with a web page instead of data. Your network may block it.',
+      )
     // Figma answers 403 for a wrong or expired token, 404 for a file it hides.
     if (response.status === 403 && !fileKey)
       throw new FigmaError(
@@ -87,9 +102,12 @@ export class FigmaClient {
       throw new FigmaError(`Figma answered ${response.status}. Try again.`)
     try {
       return (await response.json()) as T
-    } catch {
+    } catch (caught) {
+      if (signal?.aborted) throw caught
       throw new FigmaError(
-        'Figma answered with a web page instead of data. Check the network or proxy.',
+        caught instanceof SyntaxError
+          ? 'Figma answered with something other than data. Try again in a few minutes.'
+          : 'Figma stopped answering half way. Try again in a few minutes.',
       )
     }
   }

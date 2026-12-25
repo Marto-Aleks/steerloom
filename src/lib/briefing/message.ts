@@ -1,5 +1,10 @@
 import type { FlowBoardSnapshot } from '../../types'
-import { buildBriefText, type BriefText } from '../statistics/brief-text'
+import {
+  buildBriefText,
+  buildLabelledText,
+  type BriefText,
+  type CopyText,
+} from '../statistics/brief-text'
 import { rankSignals, type FocusSignal } from '../statistics/focus-now'
 import type { SprintBriefing } from '../statistics/sprint'
 import { sprintBrief } from '../statistics/sprint-brief'
@@ -7,13 +12,16 @@ import { itemLinkResolver } from '../workspace/item-links'
 import { briefFacts } from './brief-facts'
 import { messageDay } from './format'
 import type { DashboardCodeReview, DashboardReport } from './report'
+import { shortName } from './visible-text'
+import type { WeekStatus } from './week-status'
 
 /*
  * A briefing as a short message, put together from its report. "Copy
- * briefing" on the page and `steerloom brief` in the terminal both call these,
- * so the two always say the same thing in the same order. No AI and no
- * request; what a message leaves out (titles, names) is decided in
- * statistics/brief-text.ts.
+ * briefing" and "Weekly status" on the page and `steerloom brief` in the
+ * terminal all call these, so they always say the same thing in the same
+ * order. No AI and no request; what a message leaves out (titles, names) is
+ * decided in statistics/brief-text.ts, and for the weekly status in
+ * week-status.ts.
  */
 
 /**
@@ -35,7 +43,10 @@ export function briefingSignals(
   }
 }
 
-/** The flow briefing: its signals, then the forecast and the trend. */
+/**
+ * The flow briefing: its signals, then the forecast, the trend and what
+ * changed since the last working day.
+ */
 export function flowMessage(
   snapshot: FlowBoardSnapshot,
   report: DashboardReport,
@@ -43,7 +54,7 @@ export function flowMessage(
 ): BriefText {
   const { hero, others } = briefingSignals(report, review)
   return buildBriefText({
-    board: snapshot.board.name,
+    board: marked(snapshot.board.name, snapshot.source.kind === 'demo'),
     ...readOn(report.loadedAt),
     signals: [...(hero ? [hero] : []), ...others],
     quietLine: report.briefing.headline,
@@ -52,6 +63,9 @@ export function flowMessage(
       throughputPerWeek: report.fullWindowThroughput,
       typicalDays: report.metrics.medianCycleTime,
       comparison: report.periodComparison,
+      since: report.changes.since,
+      stillSince: report.changes.stillSince,
+      readAt: report.loadedAt,
     }),
     links: itemLinkResolver(snapshot),
   })
@@ -71,11 +85,27 @@ export function sprintMessage(
   const { sprint: name, ...message } = parts
   return buildBriefText({
     ...message,
-    board: `${snapshot.board.name} · ${name}`,
+    board: `${marked(snapshot.board.name, snapshot.source.kind === 'demo')} · ${name}`,
     ...readOn(report.loadedAt),
     links: itemLinkResolver(snapshot),
   })
 }
+
+/**
+ * The weekly status under the dashboard's name, as its card and the command
+ * call it, rather than the board's name in the tracker.
+ */
+export function weekMessage(name: string, week: WeekStatus): CopyText {
+  return buildLabelledText({
+    title: `${marked(shortName(name), week.madeUp)}: week to ${week.to}`,
+    lines: week.lines,
+    links: (key) => week.links[key],
+  })
+}
+
+/** A made-up team's message says that it is one, whatever the team is called. */
+const marked = (name: string, madeUp?: boolean) =>
+  madeUp && !/\bdemo$/i.test(name.trim()) ? `${name} · Demo` : name
 
 /** The day the board was read, in words. */
 function readOn(loadedAt: Date): { date?: string } {

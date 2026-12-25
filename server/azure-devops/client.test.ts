@@ -211,6 +211,28 @@ describe('AzureDevOpsClient', () => {
       .catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(AzureDevOpsError)
     expect(failure).toMatchObject({ reason: 'azure-token-rejected' })
+    // A company's filter can look the same, so both are named.
+    expect((failure as Error).message).toContain(
+      'did not accept the token, or your network answered in its place.',
+    )
+    mocks.fetch.mockResolvedValue(new Response('', { status: 401 }))
+    await expect(client().verify()).rejects.toThrow(
+      'Azure DevOps did not accept the token. Check that',
+    )
+  })
+
+  it('knows of a page that it stands in for every board, whichever part of it comes first', async () => {
+    const page = (body: string | ReadableStream) =>
+      new Response(body, { headers: { 'Content-Type': 'text/html' } })
+    mocks.fetch.mockImplementation(() =>
+      Promise.resolve(page('<!doctype html><title>Blocked</title>')),
+    )
+    // The first page never ends; the ones asked for beside it do.
+    mocks.fetch.mockResolvedValueOnce(page(new ReadableStream()))
+    await expect(client().history(TEAM)).rejects.toMatchObject({
+      message: expect.stringContaining('a web page instead of data') as string,
+      reason: 'unreachable',
+    })
   })
 
   it('refuses board ids that are not team ids', async () => {

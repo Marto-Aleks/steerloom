@@ -21,8 +21,10 @@ import { loadAtlassianProvider } from './server/workspace/atlassian'
 import { loadTrelloProvider } from './server/trello/oauth'
 import { loadTrelloProxy } from './server/trello/config'
 
-const workspace = createWorkspaceServices()
 const env = loadEnv('development', process.cwd(), '')
+// The proxy's exceptions count from .env.local too, as in the installed copy.
+if (env.NO_PROXY && !process.env.NO_PROXY) process.env.NO_PROXY = env.NO_PROXY
+const workspace = createWorkspaceServices()
 const authConfig = loadSupabaseAuthConfig(env)
 const proxy = env.STEERLOOM_SUPABASE_PROXY || env.HTTPS_PROXY || env.HTTP_PROXY
 const dispatcher = proxy ? new ProxyAgent(proxy) : undefined

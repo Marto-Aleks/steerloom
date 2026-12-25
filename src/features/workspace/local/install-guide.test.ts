@@ -38,12 +38,12 @@ it('turns npm’s spinner while it installs', () => {
   expect(text(1, SCENE_TICKS - 1)).toContain('added 1 package in 2s')
 })
 
-it('ends on the sample briefing, its headline number counting up', () => {
+it('ends on the made-up teams, the first one’s number counting up', () => {
   expect(browserStage(0)).toBe('choose')
   expect(browserStage(16)).toBe('pointing')
   expect(browserStage(23)).toBe('pressed')
-  expect(browserStage(40)).toBe('briefing')
-  expect(browserStage(0, true)).toBe('briefing')
+  expect(browserStage(40)).toBe('teams')
+  expect(browserStage(0, true)).toBe('teams')
   expect(headlineCount(26, 4)).toBe(0)
   expect(headlineCount(32, 4)).toBe(2)
   expect(headlineCount(59, 4)).toBe(4)

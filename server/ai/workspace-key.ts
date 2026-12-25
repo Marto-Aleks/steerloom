@@ -6,8 +6,14 @@ import type {
   WorkspaceAiSettings,
 } from '../../src/lib/workspace/model'
 import { publicAddress } from '../hosted/public-network'
+import { outboundRefusal } from '../http/outbound'
 import { normaliseEndpoint, type AiFormat, type AiServerConfig } from './config'
-import { AiClient, AiUpstreamError, type AiModelOption } from './client'
+import {
+  AiClient,
+  AiUpstreamError,
+  PAGE_INSTEAD_OF_AI,
+  type AiModelOption,
+} from './client'
 import { detectGateway } from './gateway-detect'
 
 /** Stored encrypted; only the server ever reads apiKey. */
@@ -232,10 +238,14 @@ function assertPublicEndpoint(endpoint: string) {
 /** Thrown when the endpoint needs a model name Steerloom could not find. */
 export class AiModelRequiredError extends Error {
   readonly reason = 'ai-model-required'
-  /** The status of the answer that led here; 404 may also mean a wrong address. */
-  constructor(readonly status = 400) {
+  constructor(
+    /** Of the answer that led here; 404 may also mean a wrong address. */
+    readonly status = 400,
+    /** What the service said then: it may be about the key after all. */
+    said = '',
+  ) {
     super(
-      'This endpoint needs a model or deployment name. You’ll find it where you got the key: in the Azure portal under Deployments, or from the team that runs your company’s AI gateway. It often looks like gpt-4o or claude-sonnet.',
+      `This endpoint needs a model or deployment name. You’ll find it where you got the key: in the Azure portal under Deployments, or from the team that runs your company’s AI gateway. It often looks like gpt-4o or claude-sonnet.${said && ` The service said: ${said}`}`,
     )
   }
 }
@@ -282,10 +292,14 @@ export async function connectAiKey(
 ): Promise<AiKeySecret> {
   // Company endpoints differ in address, key header and API style: find the
   // combination this one accepts (see gateway-detect.ts).
-  if (secret.provider === 'custom')
+  if (secret.provider === 'custom') {
+    // The organisation's rule holds for every combination.
+    const refused = outboundRefusal('ai', secret.endpoint ?? '')
+    if (refused) throw new AiUpstreamError(403, refused)
     return detectGateway(secret, (candidate) =>
       resolveModel(candidate, network, signal),
     )
+  }
   return resolveModel(secret, network, signal)
 }
 
@@ -305,43 +319,58 @@ async function resolveModel(
     await check(fromAddress)
     return { ...secret, model: fromAddress }
   }
+  // Gemini names the model in the address: there is no "default model" call.
+  const namesModel = secret.provider !== 'custom' || secret.format === 'gemini'
   let listed: AiModelOption[] = []
+  let hidden: AiUpstreamError | undefined
   try {
     listed = await new AiClient(aiConfigFromKey(secret, network)).listModels(
       signal,
     )
   } catch (caught) {
-    // A refused key is the person's problem to fix; a hidden list is not.
-    // Company gateways often block the list itself (403) while chat works,
-    // so for them the chat check below decides whether the key is good.
+    // Company gateways often hide the list while chat works, so the chat
+    // check below decides, or the person names the model. Where neither is
+    // possible, why the list failed is what stands in the way. Google itself
+    // hides nothing: what it refuses, it refuses this key.
     if (
+      secret.provider === 'custom' &&
+      !isGoogle(secret.endpoint) &&
       caught instanceof AiUpstreamError &&
-      (caught.status === 401 || caught.status === 403) &&
-      secret.provider !== 'custom'
+      caught.message !== PAGE_INSTEAD_OF_AI &&
+      [403, 404, 405].includes(caught.status)
     )
-      throw caught
+      hidden = caught
+    else if (namesModel) throw caught
   }
   const picked = preferredModel(listed)
   if (picked) {
     await check(picked)
     return { ...secret, model: picked }
   }
-  // Gemini names the model in the address: there is no "default model" call.
-  if (secret.provider !== 'custom' || secret.format === 'gemini')
-    throw new AiModelRequiredError()
+  if (namesModel) throw new AiModelRequiredError(hidden?.status, hidden?.reason)
   try {
     const answered = await check('')
     return { ...secret, model: answered.model ?? GATEWAY_DEFAULT_MODEL }
   } catch (caught) {
     if (
       caught instanceof AiUpstreamError &&
-      (caught.status === 401 || caught.status === 403 || caught.status >= 429)
+      ([401, 402, 403].includes(caught.status) ||
+        caught.status >= 429 ||
+        caught.message === PAGE_INSTEAD_OF_AI)
     )
       throw caught
-    throw new AiModelRequiredError(
-      caught instanceof AiUpstreamError ? caught.status : 400,
-    )
+    throw caught instanceof AiUpstreamError
+      ? new AiModelRequiredError(caught.status, caught.reason)
+      : new AiModelRequiredError()
   }
+}
+
+/** Google's own address of Gemini, not a gateway in front of it. */
+function isGoogle(endpoint = ''): boolean {
+  return (
+    URL.canParse(endpoint) &&
+    new URL(endpoint).hostname === 'generativelanguage.googleapis.com'
+  )
 }
 
 /** Whether two addresses are the same server (scheme, host and port). */

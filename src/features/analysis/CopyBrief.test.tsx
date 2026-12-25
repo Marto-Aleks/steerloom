@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { demoSnapshot } from '../../lib/workspace/demo'
-import type { BriefText } from '../../lib/statistics/brief-text'
+import type { BriefText, CopyText } from '../../lib/statistics/brief-text'
 import { CopyBrief } from './CopyBrief'
 import { FlowAnalysis } from './FlowAnalysis'
 
@@ -11,6 +11,12 @@ const brief: BriefText = {
   plain: 'Fictional delivery board: 1 to raise today · Nov 9',
   raised: 1,
   links: 2,
+}
+
+const week: CopyText = {
+  html: '<p><strong>Checkout: week to Mon 9 Nov</strong></p>',
+  plain: 'Checkout: week to Mon 9 Nov',
+  links: 0,
 }
 
 /** What a browser's rich clipboard entry holds, kept so a test can read it. */
@@ -32,10 +38,12 @@ it('copies the brief as rich text with plain text beside it, and asks no server'
   const writeText = vi.fn().mockResolvedValue(undefined)
   Object.assign(navigator, { clipboard: { write, writeText } })
   const request = vi.spyOn(globalThis, 'fetch')
-  render(<CopyBrief brief={brief} />)
+  render(<CopyBrief brief={brief} week={() => week} />)
 
   const button = screen.getByRole('button', { name: 'Copy briefing' })
-  expect(button).toHaveAccessibleDescription('For any chat or email.')
+  expect(button).toHaveAccessibleDescription(
+    'A briefing for the team, a status for stakeholders.',
+  )
   fireEvent.click(button)
 
   expect(
@@ -52,11 +60,40 @@ it('copies the brief as rich text with plain text beside it, and asks no server'
   expect(request).not.toHaveBeenCalled()
 })
 
+it('copies the weekly status with its own button, and says which one it copied', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  Object.assign(navigator, { clipboard: { writeText } })
+  const written = vi.fn(() => week)
+  render(<CopyBrief brief={brief} week={written} />)
+  // It reads the board as it was a week ago: only when it is asked for.
+  expect(written).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Copy weekly status' }))
+  // The one that copied says so, and has no links; the other stays.
+  expect(
+    await screen.findByRole('button', { name: 'Copied' }),
+  ).toHaveAccessibleDescription('Ready to paste.')
+  expect(
+    screen.getByRole('button', { name: 'Copy briefing' }),
+  ).toBeInTheDocument()
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(week.plain)
+})
+
+it('offers the weekly status alone where there is no briefing to copy', () => {
+  render(<CopyBrief week={() => week} />)
+  expect(
+    screen.queryByRole('button', { name: 'Copy briefing' }),
+  ).not.toBeInTheDocument()
+  expect(
+    screen.getByRole('button', { name: 'Copy weekly status' }),
+  ).toHaveAccessibleDescription('A status for stakeholders.')
+})
+
 it('says "Copied" for a moment, then offers the copy again', async () => {
   vi.useFakeTimers()
   const writeText = vi.fn().mockResolvedValue(undefined)
   Object.assign(navigator, { clipboard: { writeText } })
-  render(<CopyBrief brief={brief} />)
+  render(<CopyBrief brief={brief} week={() => week} />)
 
   fireEvent.click(screen.getByRole('button', { name: 'Copy briefing' }))
   await act(() => vi.advanceTimersByTimeAsync(0))
@@ -71,7 +108,7 @@ it('copies plain text where the browser takes no rich text', async () => {
   // No ClipboardItem at all, then one whose rich write is refused.
   const writeText = vi.fn().mockResolvedValue(undefined)
   Object.assign(navigator, { clipboard: { writeText } })
-  render(<CopyBrief brief={brief} />)
+  render(<CopyBrief brief={brief} week={() => week} />)
   fireEvent.click(screen.getByRole('button', { name: 'Copy briefing' }))
   expect(
     await screen.findByRole('button', { name: 'Copied' }),
@@ -82,7 +119,7 @@ it('copies plain text where the browser takes no rich text', async () => {
   vi.stubGlobal('ClipboardItem', FakeClipboardItem)
   const write = vi.fn().mockRejectedValue(new Error('no rich text'))
   Object.assign(navigator, { clipboard: { write, writeText } })
-  render(<CopyBrief brief={brief} />)
+  render(<CopyBrief brief={brief} week={() => week} />)
   fireEvent.click(screen.getByRole('button', { name: 'Copy briefing' }))
   expect(
     await screen.findByRole('button', { name: 'Copied' }),
@@ -97,7 +134,7 @@ it('says so when the clipboard is blocked or missing, and lets the person try ag
     .mockRejectedValueOnce(new Error('blocked'))
     .mockResolvedValue(undefined)
   Object.assign(navigator, { clipboard: { writeText } })
-  render(<CopyBrief brief={brief} />)
+  render(<CopyBrief brief={brief} week={() => week} />)
 
   fireEvent.click(screen.getByRole('button', { name: 'Copy briefing' }))
   expect(
@@ -110,7 +147,7 @@ it('says so when the clipboard is blocked or missing, and lets the person try ag
   cleanup()
 
   Object.assign(navigator, { clipboard: undefined })
-  render(<CopyBrief brief={brief} />)
+  render(<CopyBrief brief={brief} week={() => week} />)
   fireEvent.click(screen.getByRole('button', { name: 'Copy briefing' }))
   expect(
     await screen.findByText('The browser blocked the clipboard. Try again.'),
@@ -121,7 +158,7 @@ it('promises links only when the brief has them', async () => {
   Object.assign(navigator, {
     clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
   })
-  render(<CopyBrief brief={{ ...brief, links: 0 }} />)
+  render(<CopyBrief brief={{ ...brief, links: 0 }} week={() => week} />)
   fireEvent.click(screen.getByRole('button', { name: 'Copy briefing' }))
   expect(
     await screen.findByRole('button', { name: 'Copied' }),
@@ -163,6 +200,7 @@ it('in the briefing, copies what is on screen: the board, its signals and their 
   expect(lines.at(-1)).toBe('From Steerloom')
   expect(lines.some((line) => line.startsWith('Forecast: '))).toBe(true)
   expect(lines.some((line) => line.startsWith('Flow: '))).toBe(true)
+  expect(lines.at(-3)).toMatch(/^Since last week: \d+ finished, \d+ newly late/)
   // Each signal's title on screen is a line of the brief, in the same order.
   const raised = lines.filter((line) => /^\d\. /.test(line))
   expect(raised.length).toBeGreaterThan(0)

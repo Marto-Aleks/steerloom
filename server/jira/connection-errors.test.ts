@@ -41,8 +41,8 @@ describe('actionable Jira connection failures', () => {
   })
   it('distinguishes DNS failures, refused connections, and timeouts', async () => {
     for (const [code, expected] of [
-      ['ENOTFOUND', 'could not resolve Jira'],
-      ['ECONNREFUSED', 'connection was refused'],
+      ['ENOTFOUND', 'address was not found'],
+      ['ECONNREFUSED', 'connection to Jira was refused'],
       ['UND_ERR_CONNECT_TIMEOUT', 'did not respond in time'],
     ]) {
       mocks.fetch.mockRejectedValueOnce(

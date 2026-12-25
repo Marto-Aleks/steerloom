@@ -17,12 +17,16 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createWorkspaceServices } from '../workspace/vite-plugin'
 import { createAiHandler } from '../ai/vite-plugin'
-import { localEnvironment } from '../http/local-env'
+import { localEnvironment, nameProxies } from '../http/local-env'
 import { localApp, type Handler } from './app'
 import { stampLines } from './log'
 import { pagePolicy, policyLines, policyRule, readPolicy } from './policy'
 import { staticFiles } from './static'
-import { systemProxyLookupEnabled, systemProxySettings } from './system-proxy'
+import {
+  addExceptions,
+  systemProxyLookupEnabled,
+  systemProxySettings,
+} from './system-proxy'
 import { trustSystemCertificates } from './system-certificates'
 import { testReleases, updateCheckEnabled, updateChecker } from './update-check'
 import { READY_MESSAGE, supervised } from './supervisor'
@@ -79,9 +83,9 @@ if (policy.state !== 'none') {
 // Started from the app icon there is no terminal environment: use the
 // computer's own proxy settings when neither the environment nor .env.local
 // names one, so sites outside the company network stay reachable. Its
-// exceptions come too, so company sites are reached directly, as the browser
-// does. A NO_PROXY in .env.local counts like one from the terminal.
-if (env.NO_PROXY && !process.env.NO_PROXY) process.env.NO_PROXY = env.NO_PROXY
+// exceptions come too, beside those named by hand, so company sites are
+// reached directly, as the browser does.
+nameProxies(env)
 if (!env.HTTPS_PROXY && !env.HTTP_PROXY) {
   // STEERLOOM_SYSTEM_PROXY=off, or the policy file: no program is started
   // to read them.
@@ -100,8 +104,7 @@ if (!env.HTTPS_PROXY && !env.HTTP_PROXY) {
   if (proxy) {
     process.env.HTTPS_PROXY = proxy
     process.env.HTTP_PROXY = proxy
-    if (bypass && !process.env.NO_PROXY && !process.env.no_proxy)
-      process.env.NO_PROXY = bypass
+    addExceptions(bypass)
     console.info(`Using the system proxy ${proxy}`)
   }
 }

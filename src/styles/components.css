@@ -3813,6 +3813,15 @@ a.ai-chat__ticket:hover {
     flex-basis: 100%;
     order: 3;
   }
+  /* A row of its own, each name on one line, down to 320 px. */
+  .open-demo__bar .open-demo__teams {
+    flex: 1 0 100%;
+    grid-auto-columns: auto;
+  }
+  .open-demo__bar .open-demo__teams > button {
+    padding: 0 var(--space-1);
+    white-space: nowrap;
+  }
 }
 
 /* Jira gateway key: one plain sentence until needed, then explained. */

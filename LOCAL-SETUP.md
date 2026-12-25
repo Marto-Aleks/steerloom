@@ -39,15 +39,15 @@ Without the npm registry, or to install one exact, checked release:
 
 ## Use
 
-| Command                | What it does                                            |
-| ---------------------- | ------------------------------------------------------- |
-| `steerloom`            | Starts Steerloom in the background and opens it         |
-| `steerloom stop`       | Stops it                                                |
-| `steerloom status`     | Says whether it runs, its version and where its data is |
-| `steerloom boards`     | Lists your saved dashboards                             |
-| `steerloom brief NAME` | Prints a dashboard's briefing, ready to paste           |
-| `steerloom uninstall`  | Stops it and removes what earlier installs left         |
-| `steerloom help`       | Lists the commands                                      |
+| Command                | What it does                                                                |
+| ---------------------- | --------------------------------------------------------------------------- |
+| `steerloom`            | Starts Steerloom in the background and opens it                             |
+| `steerloom stop`       | Stops it                                                                    |
+| `steerloom status`     | Says whether it runs, its version and where its data is                     |
+| `steerloom boards`     | Lists your saved dashboards                                                 |
+| `steerloom brief NAME` | Prints a dashboard's briefing, ready to paste; `--week` for a weekly status |
+| `steerloom uninstall`  | Stops it and removes what earlier installs left                             |
+| `steerloom help`       | Lists the commands                                                          |
 
 You can close the command window after `steerloom`; it keeps running until
 `steerloom stop` or until you sign out of the computer. `steerloom start
@@ -77,8 +77,9 @@ sessions last eight hours, or until Steerloom stops.
 `steerloom brief "Checkout"` prints the briefing of the dashboard with that
 name: the same text as **Copy briefing**, with no item titles and no people's
 names. Part of the name is enough, and with one dashboard you can leave it out.
-Add `--sprint` for the running sprint. It needs no AI key, and asks only your
-board, and GitHub if you connected it. An open briefing has its command ready
+Add `--sprint` for the running sprint, or `--week` for a weekly status to send
+to stakeholders. It needs no AI key, and asks only your board, and GitHub if you
+connected it. An open briefing has its command ready
 to copy in the ⋯ menu.
 
 **Updating.** When a new version is out, Steerloom shows **Update available**
@@ -170,12 +171,14 @@ another site with a token.
 ## What leaves your computer
 
 - **Your boards:** Steerloom reads Jira, Trello, Azure DevOps and GitHub, only
-  reading, and keeps what it reads on this computer, in memory.
+  reading, and keeps what it reads on this computer, in memory. With two or more
+  dashboards it reads each saved board once when you open it (at most twelve);
+  after that, only when you ask.
 - **Update checks:** a plain request for the latest release on GitHub, with
   nothing about you, your boards or this computer.
-- **Copy briefing** puts a short message on your clipboard, and
-  `steerloom brief` prints it in the command window. Neither sends it: it goes
-  only where you paste it.
+- **Copy briefing** and **Weekly status** put a short message on your clipboard,
+  and `steerloom brief` prints it in the command window. None of them sends it:
+  it goes only where you paste it.
 - **Steerloom AI, only if you set it up:** each question goes to the AI service
   you configured, with a reduced copy of the report: figures, the project
   key, item keys, and the names of the board, its stages, its item types and

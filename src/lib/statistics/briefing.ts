@@ -2,7 +2,7 @@ import type { AgingWorkItem } from './aging-work'
 import type { DataQualityStatus } from './data-quality'
 import type { FocusSignal } from './focus-now'
 import type { FlowPeriodComparison } from './flow-evidence'
-import { PILE_UP_MINIMUM, PILE_UP_SHARE } from './stage-time'
+import { isPileUp } from './stage-time'
 
 /*
  * Plain-language briefing for the top of a report. Every sentence is built
@@ -14,7 +14,8 @@ import { PILE_UP_MINIMUM, PILE_UP_SHARE } from './stage-time'
  *  attention     at least one active item is past the usual limit (P85), or a
  *                critical signal fired.
  *  watch         a warning signal fired (work piling up in one stage, fewer
- *                items finishing), or fewer than SMALL_SAMPLE items finished.
+ *                items finishing), fewer than SMALL_SAMPLE items finished, or
+ *                the forecast date is further away than in the last weeks.
  *  steady        everything else: healthy or informational signals only.
  */
 
@@ -37,6 +38,10 @@ export interface BriefingInput {
   reenteredCount?: number
   comparison?: FlowPeriodComparison | null
   dataQuality?: DataQualityStatus
+  /** The 85% date is further away than in each of the last four weeks. */
+  dateLater?: boolean
+  /** Nothing on the board has moved for a while. */
+  still?: boolean
 }
 
 export const SMALL_SAMPLE = 10
@@ -64,6 +69,8 @@ export function buildBriefing(input: BriefingInput): Briefing {
     }
   }
 
+  const still = 'Nothing is moving right now'
+  const moving = input.still ? `${still}, and` : 'Delivery is moving, but'
   const warnings = signals.filter(
     (signal) =>
       signal.severity === 'warning' && signal.id !== 'insufficient-history',
@@ -99,7 +106,7 @@ export function buildBriefing(input: BriefingInput): Briefing {
     const [first] = extras
     return {
       tone: 'watch',
-      headline: `Delivery is moving, but ${first ?? 'one rule-based signal needs a look'}.`,
+      headline: `${moving} ${first ?? 'one rule-based signal needs a look'}.`,
       summary: sentence([facts, trend]),
       caveats,
     }
@@ -108,7 +115,16 @@ export function buildBriefing(input: BriefingInput): Briefing {
   if (completedCount < SMALL_SAMPLE) {
     return {
       tone: 'watch',
-      headline: `Early signs look steady, but only ${countOf(completedCount, 'item')} ${completedCount === 1 ? 'has' : 'have'} finished so far.`,
+      headline: `${input.still ? moving : 'Early signs look steady, but'} only ${countOf(completedCount, 'item')} ${completedCount === 1 ? 'has' : 'have'} finished so far.`,
+      summary: sentence([facts, trend]),
+      caveats,
+    }
+  }
+
+  if (input.dateLater) {
+    return {
+      tone: 'watch',
+      headline: `${moving} the date moved later.`,
       summary: sentence([facts, trend]),
       caveats,
     }
@@ -116,7 +132,7 @@ export function buildBriefing(input: BriefingInput): Briefing {
 
   return {
     tone: 'steady',
-    headline: `Delivery is steady: ${countOf(completedCount, 'item')} finished, typical time ${days(medianDays)}.`,
+    headline: `${input.still ? still : 'Delivery is steady'}: ${countOf(completedCount, 'item')} finished, typical time ${days(medianDays)}.`,
     summary: sentence([facts, trend]),
     caveats,
   }
@@ -199,15 +215,21 @@ export function stageLoads(
     })
 }
 
-// The stage where finished work spent most of its time and enough active
-// items sit now, mirroring the work-concentration rule in focus-now, or null
+// The stage where finished work spent most of its time and a pile of active
+// items sits now, mirroring the work-concentration rule in focus-now, or null
 // when time is spread out or the time shares are unknown.
 export function pileUpStage(loads: StageLoad[]): StageLoad | null {
   const slowest = loads
     .filter((load) => load.timeShare !== undefined)
     .sort((left, right) => (right.timeShare ?? 0) - (left.timeShare ?? 0))[0]
-  if (!slowest || (slowest.timeShare ?? 0) < PILE_UP_SHARE) return null
-  return slowest.count >= PILE_UP_MINIMUM ? slowest : null
+  if (!slowest) return null
+  return isPileUp({
+    timeShare: slowest.timeShare ?? 0,
+    count: slowest.count,
+    active: loads.reduce((sum, load) => sum + load.count, 0),
+  })
+    ? slowest
+    : null
 }
 
 function sentence(parts: string[]): string {

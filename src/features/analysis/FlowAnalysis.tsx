@@ -14,13 +14,17 @@ import {
 } from '../../components/ui'
 import {
   buildSprintBriefing,
+  runningSprintBriefings,
   shownSprintLink,
 } from '../../lib/statistics/sprint'
 import {
   briefingSignals,
   flowMessage,
   sprintMessage,
+  weekMessage,
 } from '../../lib/briefing/message'
+import type { TeamCard } from '../../lib/briefing/team-order'
+import { weekStatus } from '../../lib/briefing/week-status'
 import { CopyBrief } from './CopyBrief'
 import { NotYet, SprintView } from './SprintView'
 import {
@@ -56,6 +60,7 @@ import {
 import { MetricEvidenceView } from './MetricEvidenceView'
 import { stagger } from './motion'
 import { ReportMenu } from './ReportMenu'
+import { SinceStrip } from './SinceStrip'
 import { TerminalBrief } from './TerminalBrief'
 import { HeroSignal, TodayPanel } from './TodayPanel'
 import { WorkStagesPanel } from './WorkStagesPanel'
@@ -77,6 +82,10 @@ const ReportCharts = lazy(() =>
 interface FlowAnalysisProps {
   snapshot: FlowBoardSnapshot
   filters: AnalysisFilters
+  /** What the dashboard is saved as: the weekly status goes by it. */
+  name?: string
+  /** Opened from a card on the opening screen: on what the card spoke about. */
+  startsOn?: TeamCard['shows']
   /** Reloads the board; omitted where the report cannot be refreshed. */
   onRefresh?: () => void
   /** Opens report settings; omitted for read-only viewers. */
@@ -121,6 +130,8 @@ interface FlowAnalysisProps {
 export function FlowAnalysis({
   snapshot,
   filters,
+  name = snapshot.board.name,
+  startsOn,
   onRefresh,
   onAdjust,
   onFiltersChange,
@@ -212,6 +223,7 @@ export function FlowAnalysis({
     balance,
     partialWeeks,
     trends,
+    changes,
   } = report
   const review = useMemo(
     () => codeReview(report, pullRequests, branches),
@@ -258,12 +270,14 @@ export function FlowAnalysis({
   )
   // Scrum boards open on the Sprint tab; the briefing is one click away.
   // A board that runs several sprints at once gets a tab for each.
-  const [sprintId, setSprintId] = useState<string>()
+  const [sprintId, setSprintId] = useState(
+    startsOn?.view === 'sprint' ? startsOn.sprintId : undefined,
+  )
   const sprintBriefing = useMemo(
     () => buildSprintBriefing(snapshot, sprintId),
     [snapshot, sprintId],
   )
-  const [tab, setTab] = useState<'sprint' | 'briefing'>('sprint')
+  const [tab, setTab] = useState(startsOn?.view ?? 'sprint')
   const sprintTab = sprintBriefing !== undefined && tab === 'sprint'
   const sprintName = sprintBriefing?.active?.sprint.name
   const sprintLink = sprintBriefing
@@ -401,6 +415,14 @@ export function FlowAnalysis({
   // request. `steerloom brief` prints the same ones (lib/briefing/message.ts).
   const brief = flowMessage(snapshot, report, review)
   const sprintCopy = sprintMessage(snapshot, report, sprintBriefing)
+  // The same from either tab: it is about the team, not about what is open.
+  const weekCopy = () =>
+    weekMessage(
+      name,
+      weekStatus(snapshot, report, runningSprintBriefings(snapshot), {
+        titles: true,
+      }),
+    )
   // The same message in the command window, for the tab on screen.
   const terminalText = sprintTab ? sprintCopy : brief
   const terminalItems =
@@ -581,7 +603,7 @@ export function FlowAnalysis({
           <SprintView
             briefing={sprintBriefing}
             onAsk={requestAiDraft}
-            copy={sprintCopy && <CopyBrief brief={sprintCopy} />}
+            copy={<CopyBrief brief={sprintCopy} week={weekCopy} />}
             code={
               sprintCode &&
               sprintCode.groups.every(
@@ -657,7 +679,7 @@ export function FlowAnalysis({
                   )}
                 </div>
                 <div className="report-hero__actions">
-                  <CopyBrief brief={brief} />
+                  <CopyBrief brief={brief} week={weekCopy} />
                   {/* Both open the chat with the question ready to send, so the
                   group says where they go. */}
                   <div
@@ -786,6 +808,8 @@ export function FlowAnalysis({
             </div>
           </header>
 
+          <SinceStrip report={report} />
+
           <div
             className="briefing-stage"
             data-hero={heroSignal ? 'signal' : 'forecast'}
@@ -797,6 +821,7 @@ export function FlowAnalysis({
                 items={delayedItems}
                 activeCount={agingWork.length}
                 limitDays={p85}
+                atRisk={changes.atRisk}
                 onAsk={requestAiDraft}
                 onShowAll={() => setAgingOpen(true)}
               />

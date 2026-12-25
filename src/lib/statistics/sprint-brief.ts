@@ -3,6 +3,7 @@ import type { FocusSignal } from './focus-now'
 import {
   rankSprintItems,
   SPRINT_PACE_WORDS,
+  sprintDayText,
   sprintLeftOut,
   sprintOutlook,
   sprintSinceText,
@@ -75,7 +76,7 @@ function running(
     // whole message when nothing is raised, and a line under the signals
     // when something is.
     if (status === 'info')
-      quietLine = `${headline} on day ${active.day} of ${active.days}.`
+      quietLine = `${headline} on ${sprintDayText(active)}.`
     if (signals.some(({ severity }) => severity !== 'healthy'))
       facts.push({
         label: status === 'ok' ? 'Forecast' : 'Sprint so far',
@@ -126,7 +127,9 @@ function closed(view: ClosedSprintView, endedDaysAgo: number): SprintBrief {
           ? 'yesterday'
           : `${endedDaysAgo} days ago`
     }`,
-    quietLine: `${view.finishedPlanned} of ${planned} planned ${planned === 1 ? 'item' : 'items'} finished in ${view.sprint.name}.`,
+    quietLine: planned
+      ? `${view.finishedPlanned} of ${planned} planned ${planned === 1 ? 'item' : 'items'} finished in ${view.sprint.name}.`
+      : `No items were planned in ${view.sprint.name}.`,
     facts: [
       ...(open.length
         ? [{ label: 'Not finished', text: `${open.join(', ')}.` }]

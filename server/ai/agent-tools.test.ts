@@ -1,12 +1,15 @@
 // @vitest-environment node
 import { expect, it } from 'vitest'
 import type { AiItemPullRequests } from '../../src/lib/ai/pull-request-evidence'
+import { JiraUpstreamError } from '../jira/jira-client'
 import {
   codeTool,
   newToolUsage,
   readsTheBoard,
+  runBoardTool,
   runCodeTool,
 } from './agent-tools'
+import type { BoardReader } from './board-reader'
 
 const lookup: AiItemPullRequests[] = [
   {
@@ -69,4 +72,43 @@ it('asks for a yes before board reads only: calculations and the loaded code tra
   ).toEqual([false, false, false])
   // A tool nobody has named yet asks, until it is decided otherwise.
   expect(readsTheBoard('get_comments')).toBe(true)
+})
+
+it('keeps the company’s addresses from the AI service when a board cannot be read', async () => {
+  const told = async (caught: unknown) => {
+    const reader: BoardReader = {
+      label: 'Jira',
+      keyExample: 'FLOW-12',
+      normaliseKey: (key) => key,
+      items: () => Promise.reject(caught as Error),
+      search: () => Promise.reject(caught as Error),
+    }
+    const run = await runBoardTool(
+      reader,
+      { id: 'c1', name: 'search_items', args: { status: 'Nowhere' } },
+      newToolUsage(),
+    )
+    return (JSON.parse(run.result.content) as { error: string }).error
+  }
+  for (const caught of [
+    new JiraUpstreamError(
+      502,
+      'Ask IT for an exception for jira.example.invalid.',
+      'unreachable',
+    ),
+    new JiraUpstreamError(
+      403,
+      'Your organisation allows only: jira.example.invalid.',
+      'not-allowed',
+    ),
+    new Error('getaddrinfo ENOTFOUND jira.example.invalid'),
+    'jira.example.invalid',
+    undefined,
+  ])
+    expect(await told(caught)).toBe(
+      'Jira could not be read just now. Answer with what you have, and say which items you could not check.',
+    )
+  // What it asked for in the wrong way, it is told, and can ask better.
+  const wrong = 'Jira could not run this: The status “Nowhere” does not exist.'
+  expect(await told(new JiraUpstreamError(400, wrong))).toBe(wrong)
 })

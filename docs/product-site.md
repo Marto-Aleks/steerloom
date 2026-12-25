@@ -9,7 +9,11 @@ Signed-out visitors to the hosted site (`/?hosted=1`) see a short product page
 (`src/features/workspace/landing/LandingPage.tsx`) in the same light glass
 style as the signed-in app: the headline revealed word by word, a pain-led
 subhead and audience line, then the film card
-(`HeroFilm.tsx`, see below), then one showcase
+(`HeroFilm.tsx`, see below), then **Three teams. One needs you first.**
+(`TeamsSection.tsx`): the opening screen of a person's own copy, with the app's
+own cards (`TeamFace.tsx`) and three made-up teams, and a link to the same screen
+in the open demo (`/?demo=1&team=all`). What the cards say is held to the
+program's words by a test. Then one showcase
 (`src/features/workspace/landing/CapabilityShowcase.tsx`) that cycles through
 three animated stories: work piling up in a stage, noise collapsing into three
 findings, and a forecast settling on its date. Below it, the page alternates
@@ -26,7 +30,7 @@ light, dark and saturated sections:
   dashed connector). The model pill then flips from Claude to OpenAI for a
   forecast question. The model choice is named once in text and once in the
   pill; "See enterprise setup" explains the company-endpoint option in place.
-- **One command** (`CommandSection.tsx`): a command window beside the three
+- **One command** (`CommandSection.tsx`): a command window beside the four
   commands of a person's own copy. `steerloom brief "Checkout"` types itself,
   then its lines land one by one, the forecast last. The window looks like the
   visitor's own (PowerShell when the browser reports Windows). The board is
@@ -100,12 +104,12 @@ follows the theme toggle). It is kept bare: a heading and two sentences, then
    like the visitor's own (PowerShell when the browser reports Windows). Each
    command is copied from its step, whose Copy button lights up, pasted whole
    and run with Enter; npm's spinner turns while it installs; at the end the
-   browser opens, the pointer picks the sample report and its briefing comes
-   up, the headline number counting up. It is an illustration
+   browser opens, the pointer picks the demo and its three teams come up, the
+   first one's number counting up. It is an illustration
    (`src/features/workspace/local/install-guide.ts`): nothing runs, and with
    reduced motion it does not play: each step shows its finished scene.
 3. **After the install**, one closed row: the commands to start, print a
-   briefing, stop, update and remove, and where the package comes from (the
+   briefing or a weekly status, stop, update and remove, and where the package comes from (the
    npm page, and the package file for installing without the registry).
 4. **How local works**: the data path and what never leaves the computer.
 

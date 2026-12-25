@@ -88,6 +88,11 @@ export function formatRefreshed(loadedAt: Date, now = new Date()): string {
     : `${loadedAt.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`
 }
 
+/** When boards were read, inside an English sentence: "Mon 9:12". */
+export function formatReadAt(at: Date): string {
+  return `${at.toLocaleDateString('en-US', { weekday: 'short' })} ${at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
+}
+
 export function formatCount(value: number | null) {
   return value === null ? 'Not available' : value.toLocaleString()
 }

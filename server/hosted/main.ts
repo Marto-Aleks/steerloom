@@ -1,5 +1,5 @@
 import { dirname, resolve } from 'node:path'
-import { fetch, ProxyAgent } from 'undici'
+import { fetch } from 'undici'
 import { loadHostedConfig } from './config'
 import { supabaseAuthProvider } from './auth-provider'
 import { createHostedAuthServices } from './auth-service'
@@ -13,6 +13,7 @@ import { clientAddress } from '../http/client-address'
 import { feedbackSender } from './feedback'
 import { usageCounter } from './usage'
 import { keepServing } from '../http/keep-serving'
+import { proxyAgent } from '../http/proxy-agent'
 
 // Production reads environment secrets only; never mounts local-account APIs.
 const config = loadHostedConfig()
@@ -28,7 +29,7 @@ const env = Object.fromEntries(
   ),
 )
 const proxy = process.env.STEERLOOM_SUPABASE_PROXY
-const dispatcher = proxy ? new ProxyAgent(proxy) : undefined
+const dispatcher = proxy ? proxyAgent(proxy) : undefined
 const transport: typeof fetch = (input, init) =>
   fetch(input, { ...init, ...(dispatcher ? { dispatcher } : {}) })
 const provider = supabaseAuthProvider(config, transport)

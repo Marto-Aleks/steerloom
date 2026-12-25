@@ -65,7 +65,8 @@ const against = (
   current = period(4.4, 4),
 ): FlowPeriodComparison => ({ current, previous })
 
-const none = { throughputPerWeek: null, typicalDays: null }
+const readAt = new Date('2026-11-26T09:00:00')
+const none = { throughputPerWeek: null, typicalDays: null, readAt }
 
 describe('The forecast line of a copied brief', () => {
   it('gives the 85% date with its confidence and how many items it covers', () => {
@@ -77,7 +78,7 @@ describe('The forecast line of a copied brief', () => {
     ).toEqual([
       {
         label: 'Forecast',
-        text: `85% likely that all 9 active items are finished by Tue 8 Dec.`,
+        text: `85% likely that the next 9 items are finished by Tue 8 Dec.`,
       },
     ])
     expect(
@@ -85,7 +86,7 @@ describe('The forecast line of a copied brief', () => {
         ...none,
         forecast: forecast({ items: 1, p85: '2026-12-08' }),
       })[0]?.text,
-    ).toBe(`85% likely that the active item is finished by Tue 8 Dec.`)
+    ).toBe(`85% likely that the next item is finished by Tue 8 Dec.`)
   })
 
   it('says so when the work is not likely to finish within a year', () => {
@@ -93,7 +94,7 @@ describe('The forecast line of a copied brief', () => {
       briefFacts({ ...none, forecast: forecast({ items: 9, p85: null }) })[0]
         ?.text,
     ).toBe(
-      'At the current pace, the 9 active items are not likely to finish within a year.',
+      'At the current pace, the next 9 items are not likely to be finished within a year.',
     )
   })
 
@@ -115,6 +116,7 @@ describe('The flow line of a copied brief', () => {
     expect(
       briefFacts({
         forecast: quiet,
+        readAt,
         throughputPerWeek: 4.4,
         typicalDays: 4,
         comparison: against(period(3.8, 5)),
@@ -128,6 +130,7 @@ describe('The flow line of a copied brief', () => {
     expect(
       briefFacts({
         forecast: quiet,
+        readAt,
         throughputPerWeek: 3,
         typicalDays: 6.5,
         comparison: against(period(4.2, 5), period(3, 6.5)),
@@ -141,6 +144,7 @@ describe('The flow line of a copied brief', () => {
     expect(
       briefFacts({
         forecast: quiet,
+        readAt,
         throughputPerWeek: 4.4,
         typicalDays: 4,
         comparison: against(period(4.42, 4.04)),
@@ -153,12 +157,17 @@ describe('The flow line of a copied brief', () => {
   it('gives the numbers without a change when the earlier period is missing or has partial history', () => {
     const plain = '4.4 items finished per week, typical time 4 days.'
     expect(
-      briefFacts({ forecast: quiet, throughputPerWeek: 4.4, typicalDays: 4 })[0]
-        ?.text,
+      briefFacts({
+        forecast: quiet,
+        readAt,
+        throughputPerWeek: 4.4,
+        typicalDays: 4,
+      })[0]?.text,
     ).toBe(plain)
     expect(
       briefFacts({
         forecast: quiet,
+        readAt,
         throughputPerWeek: 4.4,
         typicalDays: 4,
         comparison: against(period(3.8, 5, 'partial')),
@@ -171,6 +180,7 @@ describe('The flow line of a copied brief', () => {
     expect(
       briefFacts({
         forecast: quiet,
+        readAt,
         throughputPerWeek: null,
         typicalDays: 4,
         comparison: against(period(3.8, null)),
@@ -179,6 +189,7 @@ describe('The flow line of a copied brief', () => {
     expect(
       briefFacts({
         forecast: quiet,
+        readAt,
         throughputPerWeek: 1,
         typicalDays: null,
         comparison: against(period(0, null), period(1, null)),
@@ -187,13 +198,19 @@ describe('The flow line of a copied brief', () => {
     expect(briefFacts({ ...none, forecast: quiet })).toEqual([])
   })
 
-  it('puts the forecast first, then the flow', () => {
-    expect(
-      briefFacts({
-        forecast: forecast({ items: 9, p85: '2026-12-08' }),
-        throughputPerWeek: 4.4,
-        typicalDays: 4,
-      }).map(({ label }) => label),
-    ).toEqual(['Forecast', 'Flow'])
+  it('puts the forecast first, then the flow, then what changed', () => {
+    const facts = briefFacts({
+      forecast: forecast({ items: 9, p85: '2026-12-08' }),
+      readAt,
+      throughputPerWeek: 4.4,
+      typicalDays: 4,
+      since: { comparedWith: 'yesterday', finished: [], newlyLate: [] },
+    })
+    expect(facts.map(({ label }) => label)).toEqual([
+      'Forecast',
+      'Flow',
+      'Since yesterday',
+    ])
+    expect(facts[2]?.text).toBe('nothing finished, nothing newly late.')
   })
 })

@@ -97,6 +97,24 @@ describe('hero signal', () => {
   })
 })
 
+it('calls late work aging while the team has no more of it than usual', () => {
+  const hero = (atRisk: boolean) => (
+    <HeroSignal
+      signal={signals[0]!}
+      items={[]}
+      activeCount={5}
+      limitDays={7}
+      atRisk={atRisk}
+      onAsk={vi.fn()}
+    />
+  )
+  const { rerender } = render(hero(false))
+  expect(screen.getByText('Aging')).toBeInTheDocument()
+  expect(screen.queryByText('At risk')).toBeNull()
+  rerender(hero(true))
+  expect(screen.getByText('At risk')).toBeInTheDocument()
+})
+
 describe('needs-a-decision cards', () => {
   it('hands the signal evidence and fallback action to the AI investigation', () => {
     const onAsk = vi.fn()

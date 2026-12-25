@@ -186,8 +186,8 @@ export function buildFlowPeriodComparison(
   filters: AnalysisFilters,
   now = new Date(),
 ): FlowPeriodComparison | null {
-  // List movements do not establish when Trello cards were archived or restored.
-  // Reconstructing historical WIP from the current archived flag would mislead.
+  // A Trello card can be archived and restored more than once. Steerloom knows
+  // the last time only, too little to say how much was in progress all along.
   if (snapshot.source.kind === 'trello') return null
   const currentPeriod = resolveExitPeriod(filters.windowDays, now)
   if (!currentPeriod) return null

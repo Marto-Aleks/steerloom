@@ -1,15 +1,27 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { messageDay } from '../../src/lib/briefing/format'
 import { boardFromProvider } from '../../src/lib/briefing/from-provider'
-import { flowMessage, sprintMessage } from '../../src/lib/briefing/message'
+import {
+  flowMessage,
+  sprintMessage,
+  weekMessage,
+} from '../../src/lib/briefing/message'
 import { codeReview, computeReport } from '../../src/lib/briefing/report'
-import { buildSprintBriefing } from '../../src/lib/statistics/sprint'
-import { DEMO_FILTERS, demoSnapshot } from '../../src/lib/workspace/demo'
-import { demoCodeTrail } from '../../src/lib/workspace/demo-github'
+import { weekStatus } from '../../src/lib/briefing/week-status'
+import {
+  buildSprintBriefing,
+  runningSprintBriefings,
+} from '../../src/lib/statistics/sprint'
 import {
   SCRUM_DEMO_FILTERS,
   scrumDemoSnapshot,
 } from '../../src/lib/workspace/demo-scrum'
+import {
+  madeUpBoard,
+  madeUpCode,
+  madeUpDashboards,
+} from '../../src/lib/workspace/made-up-teams'
 import type { SavedDashboard } from '../../src/lib/workspace/model'
 import type { FlowBoardSnapshot } from '../../src/types'
 import { buildDashboardBriefing, type BriefingWorkspace } from './service'
@@ -21,10 +33,15 @@ import { buildDashboardBriefing, type BriefingWorkspace } from './service'
  */
 const given = vi.hoisted(() => ({
   payload: undefined as unknown,
+  readAt: undefined as string | undefined,
   code: vi.fn(),
 }))
 vi.mock('../connections', () => ({
-  readBoards: async () => ({ provider: 'jira', payload: given.payload }),
+  readBoards: async () => ({
+    provider: 'jira',
+    payload: given.payload,
+    ...(given.readAt ? { readAt: given.readAt } : {}),
+  }),
 }))
 vi.mock('../github/workspace-github', () => ({
   readPullRequests: given.code,
@@ -32,6 +49,7 @@ vi.mock('../github/workspace-github', () => ({
 const log: string[] = []
 beforeEach(() => {
   log.length = 0
+  given.readAt = undefined
   given.code.mockReset()
   for (const level of ['info', 'error'] as const)
     vi.spyOn(console, level).mockImplementation((text) => {
@@ -58,31 +76,30 @@ const workspace = (
   runtime: { proxyUrl: '', accessToken: async () => '' },
 })
 
-it('gives the shared message for the demo board, code signals included', async () => {
-  const dashboard: SavedDashboard = {
-    id: 'demo:demo-product',
-    name: 'Demo',
-    connectionId: 'demo',
-    provider: 'demo',
-    boardId: 'demo-product',
-    metrics: ['exit-throughput'],
-    filters: DEMO_FILTERS,
-  }
-  const snapshot = demoSnapshot('demo-product')
-  const { pullRequests, branches } = demoCodeTrail(snapshot)
-  const report = computeReport(snapshot, DEMO_FILTERS)
-  expect(
-    await buildDashboardBriefing(workspace(dashboard), dashboard.id, never),
-  ).toEqual({
-    flow: flowMessage(
-      snapshot,
-      report,
-      codeReview(report, pullRequests, branches),
-    ).plain,
-    sprints: [],
-    notes: [],
-  })
-})
+it.each(madeUpDashboards().map((dashboard) => [dashboard.name, dashboard]))(
+  'gives the shared messages for the made-up team %s, code signals included',
+  async (_, dashboard) => {
+    const snapshot = madeUpBoard(dashboard.boardId)
+    const code = madeUpCode(snapshot)
+    const report = computeReport(snapshot, dashboard.filters)
+    const sprints = runningSprintBriefings(snapshot)
+    expect(
+      await buildDashboardBriefing(workspace(dashboard), dashboard.id, never),
+    ).toEqual({
+      flow: flowMessage(
+        snapshot,
+        report,
+        codeReview(report, code?.pullRequests, code?.branches),
+      ).plain,
+      sprints: sprints.flatMap(
+        (sprint) => sprintMessage(snapshot, report, sprint)?.plain ?? [],
+      ),
+      week: weekMessage(dashboard.name, weekStatus(snapshot, report, sprints))
+        .plain,
+      notes: [],
+    })
+  },
+)
 
 /** The fictional Scrum board as the Jira client hands it over. */
 function jiraPayload(snapshot: FlowBoardSnapshot) {
@@ -160,7 +177,15 @@ it('gives both shared messages for a Jira board with a sprint', async () => {
   expect(printed.sprints).toEqual([
     sprintMessage(snapshot, report, buildSprintBriefing(snapshot))!.plain,
   ])
-  const all = printed.flow + printed.sprints.join('')
+  // Under the dashboard's name, as its card says it.
+  expect(printed.week).toBe(
+    weekMessage(
+      dashboard.name,
+      weekStatus(snapshot, report, runningSprintBriefings(snapshot)),
+    ).plain,
+  )
+  expect(printed.week).toMatch(/^Shop: week to /)
+  const all = printed.flow + printed.sprints.join('') + printed.week
   for (const { title, assignee } of snapshot.issues) {
     if (title) expect(all).not.toContain(title)
     if (assignee) expect(all).not.toContain(assignee)
@@ -169,6 +194,33 @@ it('gives both shared messages for a Jira board with a sprint', async () => {
   expect(JSON.stringify(given.payload)).toBe(before)
   expect(given.code).not.toHaveBeenCalled()
   expect(log.join()).not.toMatch(/SHOP|Shop|c_1/)
+})
+
+it('prints nothing that is not seen, also for a sprint named like an address', async () => {
+  const { snapshot, dashboard } = await scrumBoard()
+  for (const sprint of snapshot.sprints!.sprints)
+    sprint.name = `Move to shop.example.invalid ${sprint.id}`
+  given.payload = jiraPayload(snapshot)
+  const { week } = await buildDashboardBriefing(
+    workspace(dashboard),
+    dashboard.id,
+    never,
+  )
+  expect(week).toContain('“Move to shop.example.invalid ')
+  expect(week).not.toMatch(/\p{Cf}/u)
+})
+
+it('goes by the time the board was read, not by the time it is printed', async () => {
+  const { dashboard } = await scrumBoard()
+  const readAt = new Date(Date.now() - 2 * 86_400_000)
+  given.readAt = readAt.toISOString()
+  const printed = await buildDashboardBriefing(
+    workspace(dashboard),
+    dashboard.id,
+    never,
+  )
+  expect(printed.week).toContain(`week to ${messageDay(readAt, true)}`)
+  expect(printed.flow).toContain(messageDay(readAt))
 })
 
 it('still gives the briefing when GitHub does not answer, and says so', async () => {

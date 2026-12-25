@@ -427,11 +427,16 @@ export async function runBoardTool(
     return answer({ error: `There is no tool called ${call.name}.` })
   } catch (caught) {
     if (signal?.aborted) throw caught
-    const message =
-      caught instanceof Error && caught.message
-        ? caught.message
-        : `${reader.label} could not answer.`
-    return answer({ error: message.slice(0, 400) })
+    // What Jira cannot run, it says, so the model can ask better. Why a board
+    // could not be read is for the person: it can name the company's own
+    // addresses.
+    const { status, message } = (caught ?? {}) as Record<string, unknown>
+    return answer({
+      error:
+        status === 400 && typeof message === 'string'
+          ? message.slice(0, 400)
+          : `${reader.label} could not be read just now. Answer with what you have, and say which items you could not check.`,
+    })
   }
 }
 

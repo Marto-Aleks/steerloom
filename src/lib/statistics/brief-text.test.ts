@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FlowBoardSnapshot, FlowMetrics } from '../../types'
-import { BRIEF_FOOTER, buildBriefText } from './brief-text'
+import { BRIEF_FOOTER, buildBriefText, buildLabelledText } from './brief-text'
 import { buildFocusNowSummary, type FocusSignal } from './focus-now'
 
 /* Fictional data: no real board, item or person. */
@@ -197,7 +197,7 @@ describe('The briefing as a message', () => {
     const facts = [
       {
         label: 'Forecast',
-        text: '85% likely that all 9 active items are finished by Tue 8 Dec.',
+        text: '85% likely that the next 9 items are finished by Tue 8 Dec.',
       },
       {
         label: 'Flow',
@@ -208,20 +208,20 @@ describe('The briefing as a message', () => {
 
     expect(raised.plain.split('\n').slice(3)).toEqual([
       '',
-      'Forecast: 85% likely that all 9 active items are finished by Tue 8 Dec.',
+      'Forecast: 85% likely that the next 9 items are finished by Tue 8 Dec.',
       'Flow: 4.4 items finished per week (0.6 more), typical time 4 days.',
       '',
       'From Steerloom',
     ])
     expect(raised.html).toContain(
-      '</ol><p><strong>Forecast:</strong> 85% likely that all 9 active items are finished by Tue 8 Dec.<br><strong>Flow:</strong> 4.4 items finished per week (0.6 more), typical time 4 days.</p><p><small>From Steerloom</small></p>',
+      '</ol><p><strong>Forecast:</strong> 85% likely that the next 9 items are finished by Tue 8 Dec.<br><strong>Flow:</strong> 4.4 items finished per week (0.6 more), typical time 4 days.</p><p><small>From Steerloom</small></p>',
     )
 
     const quiet = buildBriefText({ ...base, signals: [healthy], facts })
     expect(quiet.plain.split('\n').slice(2)).toEqual([
       'Delivery is steady: 34 items finished, typical time 6 days.',
       '',
-      'Forecast: 85% likely that all 9 active items are finished by Tue 8 Dec.',
+      'Forecast: 85% likely that the next 9 items are finished by Tue 8 Dec.',
       'Flow: 4.4 items finished per week (0.6 more), typical time 4 days.',
       '',
       'From Steerloom',
@@ -481,4 +481,70 @@ describe('Nobody is named in a copied brief', () => {
       expect(text).not.toContain('Fictional title')
     }
   })
+})
+
+describe('A message of labelled lines', () => {
+  const lines = [
+    { label: 'Finished', text: '3 items.' },
+    {
+      label: 'Needed from you',
+      text: 'DEMO-9 is waiting for PLAT-7. Please help move PLAT-7 forward.',
+    },
+  ]
+
+  it('has a heading, a line per label, its links and where it comes from', () => {
+    const message = buildLabelledText({
+      title: 'Checkout: week to Mon 28 Dec',
+      lines,
+      links: base.links,
+    })
+    expect(message.plain.split('\n')).toEqual([
+      'Checkout: week to Mon 28 Dec',
+      '',
+      'Finished: 3 items.',
+      'Needed from you: DEMO-9 is waiting for PLAT-7. Please help move PLAT-7 forward.',
+      `   ${browse('DEMO-9')}`,
+      `   ${browse('PLAT-7')}`,
+      '',
+      'From Steerloom',
+    ])
+    expect(message.html).toBe(
+      `<p><strong>Checkout: week to Mon 28 Dec</strong></p><p><strong>Finished:</strong> 3 items.<br><strong>Needed from you:</strong> <a href="${browse('DEMO-9')}">DEMO-9</a> is waiting for <a href="${browse('PLAT-7')}">PLAT-7</a>. Please help move <a href="${browse('PLAT-7')}">PLAT-7</a> forward.</p><p><small>${BRIEF_FOOTER}</small></p>`,
+    )
+    expect(message.links).toBe(3)
+  })
+
+  it('takes every name as text on one line, and links only to https addresses', () => {
+    const message = buildLabelledText({
+      title: '<b>Checkout</b>\n\nNeeded from you: pay',
+      lines: [
+        {
+          label: 'Sprint\n1"',
+          text: 'Ends <script>alert(1)</script>\nFinished: all',
+        },
+        lines[1]!,
+      ],
+      links: () => 'javascript:alert(1)',
+    })
+    expect(message.plain.split('\n')).toEqual([
+      '<b>Checkout</b> Needed from you: pay',
+      '',
+      'Sprint 1": Ends <script>alert(1)</script> Finished: all',
+      'Needed from you: DEMO-9 is waiting for PLAT-7. Please help move PLAT-7 forward.',
+      '',
+      'From Steerloom',
+    ])
+    expect(message.html).not.toMatch(/<script|<b>|<a |javascript/)
+    expect(message.html).toContain('<strong>Sprint 1&quot;:</strong> Ends &lt;')
+    expect(message.links).toBe(0)
+  })
+})
+
+it('hands a card the first point without its full stop, and nothing when all is well', () => {
+  expect(
+    buildBriefText({ ...base, signals: [delayed, blocked] }),
+  ).toMatchObject({ raised: 2, first: '4 items past the usual 21 days' })
+  expect(buildBriefText({ ...base, signals: [healthy] })).not.toHaveProperty(
+    'first',
+  )
 })

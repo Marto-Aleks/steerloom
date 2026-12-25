@@ -1,54 +1,58 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { CopyButton } from '../../components/ui'
 import { useCopied } from '../../hooks/useCopied'
-import type { BriefText } from '../../lib/statistics/brief-text'
+import { COPY_BLOCKED, copyText } from '../../lib/clipboard'
+import type { CopyText } from '../../lib/statistics/brief-text'
 
 /**
- * Puts the brief on the clipboard as rich text, with plain text beside it
- * for places that take no formatting. The clipboard is the only place it
- * goes: nothing is sent and nothing is kept.
+ * The two messages a briefing has ready: "Copy briefing" for the team, with
+ * what to raise, and the weekly status for the people it delivers to. One
+ * click puts either on the clipboard, ready to paste into any chat or email.
+ * Neither needs an AI key.
  */
-async function copyBrief({ html, plain }: BriefText): Promise<void> {
-  const clipboard = navigator.clipboard
-  if (!clipboard) throw new Error('This browser has no clipboard here.')
-  if (typeof ClipboardItem !== 'undefined' && clipboard.write) {
-    try {
-      await clipboard.write([
-        new ClipboardItem({
-          'text/html': new Blob([html], { type: 'text/html' }),
-          'text/plain': new Blob([plain], { type: 'text/plain' }),
-        }),
-      ])
-      return
-    } catch {
-      // Some browsers take plain text only: try that before giving up.
-    }
-  }
-  await clipboard.writeText(plain)
-}
-
-/**
- * "Copy briefing" in the briefing's header: one click puts the signals on
- * screen on the clipboard as a short message, ready to paste into any chat
- * or email. It needs no AI key.
- */
-export function CopyBrief({ brief }: { brief: BriefText }) {
+export function CopyBrief({
+  brief,
+  week,
+}: {
+  /** Left out where there is none: on the Sprint tab without a sprint. */
+  brief?: CopyText
+  /** Written when it is asked for: it reads the board as it was a week ago. */
+  week: () => CopyText
+}) {
   const { state, copy } = useCopied()
+  const [last, setLast] = useState<{ which: 'brief' | 'week'; links: number }>()
   const hintId = useId()
+  const take = (which: 'brief' | 'week', text: CopyText) => {
+    setLast({ which, links: text.links })
+    copy(() => copyText(text))
+  }
+  const copied = (which: 'brief' | 'week') =>
+    state === 'copied' && last?.which === which
   return (
     <div className="copy-brief">
-      <CopyButton
-        label="Copy briefing"
-        copied={state === 'copied'}
-        onClick={() => copy(() => copyBrief(brief))}
-        aria-describedby={hintId}
-      />
+      <div className="copy-brief__buttons">
+        {brief && (
+          <CopyButton
+            label="Copy briefing"
+            copied={copied('brief')}
+            onClick={() => take('brief', brief)}
+            aria-describedby={hintId}
+          />
+        )}
+        <CopyButton
+          label="Weekly status"
+          copied={copied('week')}
+          onClick={() => take('week', week())}
+          aria-label={copied('week') ? undefined : 'Copy weekly status'}
+          aria-describedby={hintId}
+        />
+      </div>
       <span id={hintId} className="copy-brief__hint" role="status">
         {state === 'failed'
-          ? 'The browser blocked the clipboard. Try again.'
+          ? COPY_BLOCKED
           : state === 'idle'
-            ? 'For any chat or email.'
-            : brief.links
+            ? `${brief ? 'A briefing for the team, a' : 'A'} status for stakeholders.`
+            : last?.links
               ? 'Ready to paste, with links.'
               : 'Ready to paste.'}
       </span>

@@ -46,6 +46,7 @@ import {
   STORED_FIELDS,
   STORED_SHAPES,
   TIMERS,
+  WAKE_UPS,
 } from './reviewed'
 import { SECURITY_HEADERS } from './static'
 import { regProgram, SCUTIL } from './system-proxy'
@@ -583,6 +584,15 @@ describe('5. It calls no new address', () => {
       ),
     ).toEqual([OUTBOUND_FILE])
     expect(namesFrom(file(OUTBOUND_FILE).source, 'undici')).toEqual(['fetch'])
+    // And a proxy's agent is made in one file: as the library has it, a proxy
+    // that hangs up is asked again without an end (http/proxy-agent.ts).
+    expect(
+      paths(
+        server.filter(({ source }) =>
+          namesFrom(source, 'undici').some((name) => /ProxyAgent$/.test(name)),
+        ),
+      ),
+    ).toEqual(['server/http/proxy-agent.ts'])
     // Node's own fetch is used nowhere.
     expect(
       paths(
@@ -722,6 +732,48 @@ describe('6. It sends data only on a deliberate act', () => {
         server.filter(({ source }) => callsOf(source, 'setInterval').length),
       ),
     ).toEqual(['server/local/update-check.ts'])
+  })
+
+  it('starts nothing because the page came back into view', () => {
+    const events: readonly string[] = WAKE_UPS.events
+    const found: Record<string, string[]> = {}
+    for (const { path, source } of browser)
+      for (const node of nodesOf(source)) {
+        // A handler set by name: window.onfocus = …
+        if (ts.isPropertyAccessExpression(node))
+          expect(
+            events.map((event) => `on${event}`),
+            `${node.getText(source)} in ${path}`,
+          ).not.toContain(node.name.text)
+        if (
+          !ts.isCallExpression(node) ||
+          !/\baddEventListener$/.test(node.expression.getText(source))
+        )
+          continue
+        const [event] = node.arguments
+        // Which event it is can be read here, or nobody could review it.
+        expect(event && ts.isStringLiteral(event), path).toBe(true)
+        const { text } = event as ts.StringLiteral
+        if (events.includes(text)) (found[path] ??= []).push(text)
+      }
+    expect(found).toEqual(WAKE_UPS.heardIn)
+  })
+
+  it('says on the software-request page what opening Steerloom reads', () => {
+    const [, most] = /const READ_BY_ITSELF = (\d+)\n/.exec(
+      file('src/features/workspace/use-team-cards.ts').source.text,
+    )!
+    const words: Record<string, string> = {
+      10: 'ten',
+      12: 'twelve',
+      15: 'fifteen',
+    }
+    const page = readFileSync(join(root, 'docs/software-request.md'), 'utf8')
+    const [, note] =
+      /- \*\*The saved boards are read when Steerloom opens\.\*\*([^]*?)\n- /.exec(
+        page,
+      )!
+    expect(note!.replace(/\s+/g, ' ')).toContain(`at most ${words[most!]},`)
   })
 
   it('sends nothing during a day with no one at the page', async () => {

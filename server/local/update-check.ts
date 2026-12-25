@@ -1,5 +1,5 @@
-import { EnvHttpProxyAgent } from 'undici'
 import { outbound } from '../http/outbound'
+import { environmentProxyAgent } from '../http/proxy-agent'
 import { compareVersions, readRelease, type ReleaseInfo } from '../http/release'
 import {
   installCommands,
@@ -72,7 +72,7 @@ export function updateChecker({
   releases = RELEASES_URL,
   request = (url: string) =>
     outbound('update', url, {
-      dispatcher: new EnvHttpProxyAgent(),
+      dispatcher: environmentProxyAgent(),
       signal: AbortSignal.timeout(10_000),
       headers: { Accept: 'application/json' },
     }),

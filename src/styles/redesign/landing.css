@@ -1911,9 +1911,64 @@
   }
 
   .codeview:not([data-revealed]) .ct,
-  .codeview:not([data-revealed]) .ct__side--code {
+  .codeview:not([data-revealed]) .ct__side--code,
+  .codeview:not([data-revealed]) :is(.team-card, .teams-section__headline) {
     opacity: 1;
   }
+}
+
+/* ---- Three teams: the opening screen left, copy right, on the grid of the
+   section above. The cards are the app's own (setup.css); here one stands
+   large and two small beside it. They rise together, then the headline that
+   names the first one lands. ---- */
+.teams-section__headline {
+  margin: 0 0 var(--space-4);
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: calc(var(--text-title) * 0.9);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--tracking-display);
+  line-height: 1.15;
+}
+
+.teams-section__cards {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.teams-section .teams-section__cards > .team-card {
+  min-height: 0;
+  padding: var(--space-5);
+}
+
+.teams-section .teams-section__cards > .team-card[data-hero] {
+  grid-column: auto;
+  padding: var(--space-6);
+  box-shadow: var(--shadow-level-3);
+}
+
+@media (min-width: 40rem) {
+  .teams-section__cards {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
+  .teams-section .teams-section__cards > .team-card[data-hero] {
+    grid-row: span 2;
+  }
+}
+
+.teams-section:not([data-revealed]) :is(.team-card, .teams-section__headline) {
+  opacity: 0;
+}
+
+.teams-section[data-revealed] .team-card {
+  animation: ld-rise 620ms var(--ld-ease) both;
+  animation-delay: calc(var(--i) * 60ms);
+}
+
+.teams-section[data-revealed] .teams-section__headline {
+  animation: ld-rise 520ms var(--ld-ease) 520ms both;
 }
 
 /* ---- One command: the command window left, copy right, on the grid of the
@@ -1974,10 +2029,6 @@
 }
 
 /* The section's only link, so it is as tall as a button. */
-.cmd-section .assistant__link {
-  padding-block: 10px;
-}
-
 .cmd-section__typed {
   position: relative;
   display: inline-block;
@@ -2105,9 +2156,10 @@
   gap: 18px;
 }
 
+/* On the band's tint the accent and the faint grey fall short of 4.5:1. */
 .assistant__eyebrow {
   margin: 0;
-  color: var(--accent);
+  color: var(--status-info-text);
   font-size: var(--text-small);
   font-weight: var(--font-weight-semibold);
 }
@@ -2145,8 +2197,8 @@
 .assistant__link {
   border: 0;
   background: none;
-  padding: 6px 0;
-  color: var(--accent);
+  padding: 10px 0;
+  color: var(--status-info-text);
   font: inherit;
   font-weight: var(--font-weight-semibold);
   cursor: pointer;
@@ -2177,7 +2229,7 @@
 /* Meta line under the subhead: the only place the model choice is named in text. */
 .assistant__meta {
   margin: -4px 0 0;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-size: var(--text-small);
 }
 

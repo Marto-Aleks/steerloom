@@ -17,12 +17,15 @@ const stepIcons: Record<'done' | 'current' | 'next', LucideIcon> = {
 export function ProgressStatus({
   steps,
   event,
+  count,
   className = '',
 }: {
   /** Ordered steps: id and plain-language label. */
   steps: ReadonlyArray<{ step: string; label: string }>
   /** Latest event from the server, if any. */
   event?: ProgressEvent | null
+  /** Shown after the detail but not read out: it changes every second. */
+  count?: string
   className?: string
 }) {
   const [seconds, setSeconds] = useState(0)
@@ -53,8 +56,16 @@ export function ProgressStatus({
       <div className="progress-status__current">
         <span className="progress-status__spinner" aria-hidden="true" />
         <strong>{label}</strong>
-        {event?.detail && (
-          <span className="progress-status__detail">{event.detail}</span>
+        {(event?.detail || count) && (
+          <span className="progress-status__detail">
+            {event?.detail}
+            {count && (
+              <span aria-hidden="true">
+                {event?.detail && ' · '}
+                {count}
+              </span>
+            )}
+          </span>
         )}
         {seconds >= 3 && (
           <span className="progress-status__time" aria-hidden="true">
@@ -66,7 +77,7 @@ export function ProgressStatus({
         <div
           className="progress-status__bar"
           role="progressbar"
-          aria-label={label}
+          aria-label={steps[currentIndex]?.label ?? label}
           aria-valuemin={0}
           aria-valuemax={event?.total}
           aria-valuenow={event?.done}

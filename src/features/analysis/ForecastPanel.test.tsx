@@ -44,7 +44,9 @@ describe('ForecastPanel', () => {
     ).toHaveLength(4)
     expect(screen.getByText(/at least 4 items finish/)).toBeInTheDocument()
     expect(
-      screen.getByText(/chance all 5 active items finish/),
+      screen.getByText(
+        /chance that the next 5 items are finished within 14 days/,
+      ),
     ).toHaveTextContent('62%')
     fireEvent.click(
       screen.getByRole('button', { name: 'Ask AI what could change this' }),

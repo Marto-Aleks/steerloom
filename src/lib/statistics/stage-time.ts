@@ -16,11 +16,33 @@ const WEEK = 7 * DAY
 
 /*
  * A stage is a pile-up when finished work spent most of its measured time
- * there and enough active items sit there now. Time share says where delay
- * comes from; the count says the pile is real today, not just a slow stage.
+ * there and clearly more of today's work sits there than that explains: a
+ * stage that takes 65% of the time usually holds about 65% of the work. The
+ * time share says where delay comes from; the count says the pile is real
+ * today, not just a slow stage. With one measured stage there is nothing to
+ * compare, so it never piles up.
  */
-export const PILE_UP_SHARE = 0.6
-export const PILE_UP_MINIMUM = 4
+const PILE_UP_SHARE = 0.6
+const PILE_UP_MINIMUM = 4
+const PILE_UP_ABOVE = 0.15
+
+export function isPileUp({
+  timeShare,
+  count,
+  active,
+}: {
+  /** The stage's share of finished work's measured time, from 0 to 1. */
+  timeShare: number
+  /** Active items in the stage now, and in all stages. */
+  count: number
+  active: number
+}): boolean {
+  return (
+    timeShare >= PILE_UP_SHARE &&
+    count >= PILE_UP_MINIMUM &&
+    count / active >= timeShare + PILE_UP_ABOVE
+  )
+}
 
 /**
  * Share (0–1) of finished items' measured cycle time spent in each measured
@@ -95,9 +117,17 @@ export function startFinishBalance(
   const eventsByIssue = orderedEventsByIssue(snapshot)
   let started = 0
   let finished = 0
+  let known = true
   uniqueIssuesByIdentity(snapshot.issues).forEach((issue) => {
     const events = eventsByIssue.get(issue.id) ?? []
     const journey = issueJourney(issue, events, zoneOf)
+    // Archived in progress, and nobody knows when: it may have been active then.
+    if (
+      journey.outcome === 'removed' &&
+      !issue.archivedAt &&
+      events.at(-1)!.time < start
+    )
+      known = false
     const firstEntry = Date.parse(journey.firstEntry)
     if (Number.isFinite(firstEntry) && firstEntry >= start && firstEntry < end)
       started += 1
@@ -108,6 +138,7 @@ export function startFinishBalance(
     )
       finished += 1
   })
+  if (!known) return null
   const windowStart = new Date(start).toISOString()
   const activeThen = collectAgingWork(
     snapshotAtTime(snapshot, windowStart),

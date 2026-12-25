@@ -102,16 +102,16 @@ browser keeps for Steerloom's own address, port included. A browser sends a
 cookie for `127.0.0.1` to any program on the computer whose page it opens, so
 the cookie alone opens nothing. Every session ends when Steerloom stops.
 
-`steerloom boards` and `steerloom brief` print the person's saved dashboards
-and a briefing in the command window. They ask the Steerloom that is running,
+`steerloom boards` and `steerloom brief` print the person's saved dashboards,
+and a briefing or a weekly status, in the command window. They ask the Steerloom that is running,
 at `127.0.0.1` and never through a proxy, and start no other program. They
 show it an access key: a random value Steerloom makes at every start, keeps in
 the data folder, and removes when it stops. First that Steerloom proves that
 it holds the same key, by answering a random question with it; a program that
 cannot is never shown the key. (An earlier version cannot either. `steerloom`
 asks it to stop, with a one-time code that does nothing else.) The key opens
-the list of dashboards and their briefings, and nothing else: no setting, no
-credential, no question to an AI service. A program that already runs as that
+the list of dashboards, their briefings and their weekly statuses, and nothing
+else: no setting, no credential, no question to an AI service. A program that already runs as that
 person could read the key, as it could read the rest of the data folder.
 
 Steerloom is meant for a computer one person uses at a time. `127.0.0.1` is
@@ -133,20 +133,32 @@ Steerloom's server sends requests only for the reasons below. The page in
 the browser may contact nothing but this computer (its content security
 policy says `connect-src 'self'`).
 
-| Host                                                                                                                       | When                                                                                         | What turns it off                                                | Policy key                                      |
-| -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------- |
-| The Jira, Azure DevOps Server or GitHub Enterprise host the person names                                                   | When they connect, open or refresh a board, print its briefing, or ask Steerloom AI about it | No such connection                                               | `boards.allowedHosts`, `codeHosts.allowedHosts` |
-| `api.atlassian.com`, `auth.atlassian.com`                                                                                  | A Jira Cloud board connected through Atlassian's own sign-in                                 | Not set up unless the settings file holds an Atlassian client id | `boards.allowedHosts`                           |
-| `dev.azure.com`                                                                                                            | An Azure DevOps board the person connected                                                   | No such connection                                               | `boards.allowedHosts`                           |
-| `api.trello.com`, `trello.com`                                                                                             | A Trello board the person connected                                                          | No such connection                                               | `boards.allowedHosts`                           |
-| `api.github.com`                                                                                                           | Pull requests of the repositories the person connected                                       | No GitHub connection                                             | `codeHosts.allowedHosts`                        |
-| `api.anthropic.com`, `api.openai.com`, `generativelanguage.googleapis.com`, `api.x.ai`, or the AI address the person names | When the person asks Steerloom AI a question                                                 | No AI key saved                                                  | `ai.enabled`, `ai.allowedHosts`                 |
-| `github.com`                                                                                                               | Once an hour, and when the page loads: asks whether a newer version exists                   | `STEERLOOM_UPDATE_CHECK=off` in the settings file                | `updateCheck`                                   |
-| `api.figma.com`                                                                                                            | Only for a Figma connection saved by an earlier version; this one has no place to add it     | No such connection                                               | `figma.enabled`                                 |
-| `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`                                                       | Sign-in with Google. Nobody needs it on their own computer                                   | Off unless the settings file holds a Google client id            | `googleSignIn.enabled`                          |
+| Host                                                                                                                       | When                                                                                                                                                                      | What turns it off                                                | Policy key                                      |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------- |
+| The Jira, Azure DevOps Server or GitHub Enterprise host the person names                                                   | When they open Steerloom (it reads the saved boards once, see below), connect, open or refresh a board, print its briefing or weekly status, or ask Steerloom AI about it | No such connection                                               | `boards.allowedHosts`, `codeHosts.allowedHosts` |
+| `api.atlassian.com`, `auth.atlassian.com`                                                                                  | A Jira Cloud board connected through Atlassian's own sign-in                                                                                                              | Not set up unless the settings file holds an Atlassian client id | `boards.allowedHosts`                           |
+| `dev.azure.com`                                                                                                            | An Azure DevOps board the person connected                                                                                                                                | No such connection                                               | `boards.allowedHosts`                           |
+| `api.trello.com`, `trello.com`                                                                                             | A Trello board the person connected                                                                                                                                       | No such connection                                               | `boards.allowedHosts`                           |
+| `api.github.com`                                                                                                           | Pull requests of the repositories the person connected: when they open Steerloom, and with each briefing                                                                  | No GitHub connection                                             | `codeHosts.allowedHosts`                        |
+| `api.anthropic.com`, `api.openai.com`, `generativelanguage.googleapis.com`, `api.x.ai`, or the AI address the person names | When the person asks Steerloom AI a question                                                                                                                              | No AI key saved                                                  | `ai.enabled`, `ai.allowedHosts`                 |
+| `github.com`                                                                                                               | Once an hour, and when the page loads: asks whether a newer version exists                                                                                                | `STEERLOOM_UPDATE_CHECK=off` in the settings file                | `updateCheck`                                   |
+| `api.figma.com`                                                                                                            | Only for a Figma connection saved by an earlier version; this one has no place to add it                                                                                  | No such connection                                               | `figma.enabled`                                 |
+| `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`                                                       | Sign-in with Google. Nobody needs it on their own computer                                                                                                                | Off unless the settings file holds a Google client id            | `googleSignIn.enabled`                          |
 
 Notes for a firewall rule:
 
+- **The saved boards are read when Steerloom opens.** With two or more saved
+  dashboards, opening Steerloom's page reads each saved board once, one after
+  the other, at most twelve, and GitHub once if it is connected. The board
+  system sees many read requests from the person's token within a few minutes:
+  about 20 for a Jira Data Center board of 500 items, about 75 for one of
+  2,000. A board read less than ten minutes before is not asked for again. A
+  refused sign-in stops the reading for that connection; a "too many requests"
+  answer or no network stops it for every connection to that host. Every later
+  read needs a click or a typed command. Loading the page anew counts as
+  opening Steerloom, also when the browser does that by itself for a tab it
+  had put to sleep. To keep a board from being read, remove its dashboard, or
+  leave its host out of `boards.allowedHosts`.
 - **The update check** asks
   `https://github.com/Marto-Aleks/steerloom/releases/latest/download/latest.json`.
   GitHub answers by passing the request on to its own file host, a name under
@@ -188,9 +200,16 @@ content inside the company, allow only the company's own AI address with
   its exceptions once at start. `STEERLOOM_SYSTEM_PROXY=off`, or
   `systemProxyLookup` in the policy file, stops that lookup: then no program
   is started for it.
+- Addresses in those exceptions, or in `NO_PROXY`, are reached directly: board
+  systems, Atlassian's sign-in, GitHub and the AI service. A proxy named for
+  Trello or for Atlassian's sign-in alone is used whatever the exceptions say.
+  This computer itself, such as an AI model on `localhost`, is never reached
+  through a proxy.
+  The policy file holds either way: it is asked before any connection is made.
 - Automatic proxy files (PAC) are not followed, because following one means
   running a script from the network. A proxy that asks for a sign-in of its
-  own is not supported.
+  own is not supported: Steerloom then says so, and names the address that
+  needs an exception.
 - On Node.js 22.19 or newer (24.5 or newer in the 24 line), Steerloom trusts
   the certificates the computer trusts, so a network that inspects HTTPS
   works. It reads the certificate store and never changes it. Certificate
@@ -214,10 +233,13 @@ Windows they take the access rules of the profile folder they are in.
 | `steerloom-message.html`                        | Only when Steerloom cannot start because its port is taken: a page that says so.                                                                                                                                                               |
 
 **No board content is written to disk.** Items, titles, descriptions,
-comments and people's names are read into memory when a board is opened and
-are gone when Steerloom stops. `steerloom brief` prints to the command window
-only: the names of the board, its stages and its sprints, item keys with their
-links, and figures, with no item title and no person's name.
+comments and people's names are read into memory when Steerloom reads a board:
+when it opens, and when a board is opened, refreshed or printed. The server
+drops its copy after ten minutes. The page holds the open briefing, and for
+each saved dashboard its figures and its weekly status (item keys and up to four
+item titles), until it is closed, reloaded or signed out. `steerloom brief` prints to the
+command window only: the names of the board, its stages and its sprints, item
+keys with their links, and figures, with no item title and no person's name.
 
 The chat with Steerloom AI is held in memory too, so that a reload does not
 lose it: one chat per session, for the dashboard that is open. It is forgotten
@@ -227,8 +249,8 @@ a file, to the log or to the browser's storage.
 
 The browser keeps one cookie, the session, which scripts and other sites
 cannot read, and a few small notes for the page, none with board content: the
-page key, which opens nothing without the cookie; which dashboard was open
-last; whether lookups are allowed for Steerloom AI; which version's update
+page key, which opens nothing without the cookie; which dashboard a tab has
+open, so that a reload returns to it; whether lookups are allowed for Steerloom AI; which version's update
 notice to show later; and that an opening animation already played.
 
 ### The log
@@ -243,8 +265,8 @@ Every line starts with the time (UTC). The log holds:
 - one line per answer from Steerloom AI: the outcome, the model's name, the
   seconds it took, and counts of requests, lookups and tokens;
 - one line per pull-request read: counts and seconds;
-- one line per briefing printed with `steerloom brief`: the number of items
-  and the seconds it took;
+- one line per briefing or weekly status printed with `steerloom brief`: the
+  number of items and the seconds it took;
 - for an error: its kind and the place in Steerloom's code, never its text.
 
 It never holds an item key, a title, a person's name, a credential, the
@@ -369,7 +391,8 @@ It fails the build when the code would:
 4. listen anywhere but `127.0.0.1`, let a route skip the entrance check, or
    let the access key or the session cookie alone open anything else;
 5. name an outside host that is not on the reviewed list and on this page;
-6. send anything on a timer other than the update check;
+6. send anything on a timer other than the update check, or read a board
+   because the page came back into view;
 7. store a field that was not reviewed, write files or log lines from a part
    of the code that was not, or put a key or a code in a log line.
 

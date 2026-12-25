@@ -142,6 +142,24 @@ describe('replayFlaggedItems', () => {
     expect(replay!.movedQuickly).toBe(2)
   })
 
+  it('says one day, not “1 days”, when that is what it rounds to', () => {
+    const quick = {
+      ...snapshot,
+      transitions: [
+        // Twelve hours each, so a day is long here.
+        ...['1', '2', '3', '4'].flatMap((number) => [
+          transition(`DEMO-${number}`, 'progress', '2026-03-10T00:00:00Z'),
+          transition(`DEMO-${number}`, 'done', '2026-03-10T12:00:00Z'),
+        ]),
+        // A day and an hour on the day it was flagged.
+        transition('DEMO-11', 'progress', '2026-03-23T11:00:00Z'),
+      ],
+    }
+    expect(replayFlaggedItems(quick, filters, now)!.items).toMatchObject([
+      { item: 'DEMO-11', flaggedAs: '1 day in progress, 2.1× the usual' },
+    ])
+  })
+
   it('says cancelled, not finished, for work closed without delivery', () => {
     const dropped: FlowBoardSnapshot = {
       ...snapshot,

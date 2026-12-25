@@ -4,8 +4,15 @@ import {
   cappedText,
   ResponseTooLargeError,
 } from '../http/capped-body'
-import { ProxyAgent, type Dispatcher } from 'undici'
-import { outbound, refusedMessage } from '../http/outbound'
+import type { Dispatcher } from 'undici'
+import { outbound, proxySignInMessage, refusedMessage } from '../http/outbound'
+import { proxyAgent } from '../http/proxy-agent'
+import {
+  failureOfStatus,
+  isWebPage,
+  outOfService,
+  type ConnectionFailure,
+} from '../connections/failure'
 import { fetchWithRetry } from '../http/fetch-retry'
 import { bypassesProxy } from '../http/no-proxy'
 import type {
@@ -30,6 +37,7 @@ const FULL_HISTORY_LIMIT = 2000
 const REVISION_PAGE_LIMIT = 500
 
 export type AzureFailureReason =
+  | ConnectionFailure
   | 'azure-token-rejected'
   | 'azure-not-reachable-hosted'
 
@@ -118,6 +126,8 @@ const literal = (value: string) => `'${value.replace(/'/g, "''")}'`
 export class AzureDevOpsClient {
   private readonly dispatcher?: Dispatcher
   private readonly headers: Record<string, string>
+  /** Azure DevOps has answered this client: a later silence is about one request. */
+  private answered = false
   constructor(private readonly config: AzureDevOpsConfig) {
     // The token goes with every request: never over plain http, whatever was
     // saved before this rule.
@@ -128,7 +138,7 @@ export class AzureDevOpsClient {
     this.dispatcher =
       config.dispatcher ??
       (config.proxyUrl && !bypassesProxy(config.orgUrl)
-        ? new ProxyAgent(config.proxyUrl)
+        ? proxyAgent(config.proxyUrl)
         : undefined)
     this.headers = {
       Accept: 'application/json',
@@ -588,18 +598,28 @@ export class AzureDevOpsClient {
     } catch (error) {
       if (signal?.aborted) throw error
       const refused = refusedMessage(error)
-      if (refused) throw new AzureDevOpsError(refused)
-      throw azureNetworkError(error, this.config)
+      if (refused) throw new AzureDevOpsError(refused, 'not-allowed')
+      throw azureNetworkError(error, this.config, this.answered)
     }
+    const answered = this.answered
+    this.answered ||= response.ok && !isWebPage(response)
     const text = await cappedText(response, BOARD_RESPONSE_BYTES).catch(
       (error: unknown) => {
         if (error instanceof ResponseTooLargeError)
           throw new AzureDevOpsError(
             'Azure DevOps sent more data than this report can safely load. Narrow the project or team.',
           )
-        throw error
+        // The caller gave up, or it broke off in the middle of its answer.
+        if (signal?.aborted) throw error
+        throw new AzureDevOpsError(STOPPED_HALF_WAY)
       },
     )
+    // Azure DevOps itself answers and refuses in data, not with a page.
+    if ([200, 403].includes(response.status) && isWebPage(response))
+      throw new AzureDevOpsError(
+        'Azure DevOps answered with a web page instead of data. Your network may block it.',
+        answered ? undefined : 'unreachable',
+      )
     // A rejected token gets a sign-in page (203 or a redirect), not an error code.
     const signIn =
       response.status === 203 ||
@@ -607,7 +627,10 @@ export class AzureDevOpsClient {
       /^\s*</.test(text)
     if (response.status === 401 || (signIn && response.status < 400))
       throw new AzureDevOpsError(
-        'Azure DevOps did not accept the token. Check that it has not expired and has Work Items (Read) and Project and Team (Read), then connect again.',
+        `Azure DevOps did not accept the token${
+          // A company's filter looks the same from here.
+          signIn ? ', or your network answered in its place' : ''
+        }. Check that the token has not expired and has Work Items (Read) and Project and Team (Read), then connect again.`,
         'azure-token-rejected',
       )
     if (!response.ok)
@@ -618,7 +641,9 @@ export class AzureDevOpsClient {
             ? 'Azure DevOps could not find this project or team. Check the link.'
             : response.status === 429
               ? 'Azure DevOps is limiting requests. Wait a minute and retry.'
-              : `Azure DevOps could not load this (status ${response.status}).`,
+              : (outOfService(response, 'Azure DevOps') ??
+                `Azure DevOps could not load this (status ${response.status}).`),
+        failureOfStatus(response.status, answered),
       )
     try {
       return JSON.parse(text) as T
@@ -630,10 +655,15 @@ export class AzureDevOpsClient {
   }
 }
 
+const STOPPED_HALF_WAY =
+  'Azure DevOps stopped answering half way. Try again in a few minutes.'
+
 function azureNetworkError(
   error: unknown,
   config: AzureDevOpsConfig,
+  answered: boolean,
 ): AzureDevOpsError {
+  const reason = answered ? undefined : 'unreachable'
   const codes = new Set<string>()
   let current = error
   for (
@@ -656,9 +686,12 @@ function azureNetworkError(
       `steerloom.app cannot reach ${host}. Company Azure DevOps Server runs inside your network, so connect it from Steerloom on your own computer.`,
       'azure-not-reachable-hosted',
     )
+  const proxy = proxySignInMessage(error)
+  if (proxy) return new AzureDevOpsError(proxy, reason)
   if (codes.has('ENOTFOUND') || codes.has('EAI_AGAIN'))
     return new AzureDevOpsError(
       `Could not find ${host}. Check the link, your network or VPN.`,
+      reason,
     )
   if (
     [
@@ -669,14 +702,19 @@ function azureNetworkError(
     ].some((code) => codes.has(code))
   )
     return new AzureDevOpsError(
-      'Azure DevOps took too long to answer. Check your network, VPN or proxy, then retry.',
+      answered
+        ? STOPPED_HALF_WAY
+        : 'Azure DevOps took too long to answer. Check your network, VPN or proxy, then retry.',
+      reason,
     )
   if ([...codes].some((code) => /CERT|SELF_SIGNED|UNABLE_TO_VERIFY/.test(code)))
     return new AzureDevOpsError(
       `The certificate of ${host} could not be verified. Ask your network administrator for the approved certificate setup.`,
+      reason,
     )
   return new AzureDevOpsError(
     `Could not reach ${host}. Check your network, VPN or proxy.`,
+    reason,
   )
 }
 

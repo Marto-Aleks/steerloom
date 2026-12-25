@@ -1,4 +1,4 @@
-import { AiUpstreamError } from './client'
+import { AiUpstreamError, PAGE_INSTEAD_OF_AI } from './client'
 import {
   geminiBase,
   isVertexClaude,
@@ -35,6 +35,8 @@ const MAX_TRIES = 12
 interface Try {
   status: number
   reason: string
+  /** A web page answered in the gateway's place. */
+  page: boolean
 }
 
 const statusOf = (caught: unknown) =>
@@ -43,6 +45,8 @@ const statusOf = (caught: unknown) =>
     : 0
 const reasonOf = (caught: unknown) =>
   caught instanceof AiUpstreamError ? caught.reason : ''
+const isPage = (caught: unknown) =>
+  caught instanceof AiUpstreamError && caught.message === PAGE_INSTEAD_OF_AI
 
 /** The same address in another API style. */
 function addressFor(endpoint: string, format: AiFormat): string {
@@ -114,6 +118,10 @@ function withApiVersion(endpoint: string): string | null {
   url.searchParams.set('api-version', AZURE_API_VERSION)
   return url.toString()
 }
+
+const isRefusal = ({ status }: Try) => status === 401 || status === 403
+/** By the gateway itself, not by a page in its place. */
+const refusedIt = (tried: Try) => isRefusal(tried) && !tried.page
 
 const wantsVersion = (tried: Try) =>
   tried.status === 404 ||
@@ -188,9 +196,15 @@ export async function detectGateway(
       // so keep looking; any other missing model is a real model question.
       if (caught instanceof AiModelRequiredError && caught.status !== 404)
         throw caught
-      const tried = { status: statusOf(caught), reason: reasonOf(caught) }
-      // A busy or unreachable gateway is not a format problem.
-      if (![400, 401, 403, 404, 405].includes(tried.status)) throw caught
+      const tried = {
+        status: statusOf(caught),
+        reason: reasonOf(caught),
+        page: isPage(caught),
+      }
+      // A busy or unreachable gateway is not a format problem. A page at a
+      // guessed address says nothing about the gateway.
+      if (!tried.page && ![400, 401, 403, 404, 405].includes(tried.status))
+        throw caught
       // The gateway names the model or deployment: the format is right.
       if (
         /model|deployment/i.test(tried.reason) &&
@@ -229,8 +243,10 @@ export async function detectGateway(
       const first = await run(candidateSecret)
       if (first.saved) return first.saved
       last = first.caught
-      // The key is in the wrong place: try the next one.
-      if (first.tried.status === 401 || first.tried.status === 403) continue
+      // The key is in the wrong place: try the next one. A gateway that has
+      // refused it itself may send a request without it on to a sign-in.
+      if (isRefusal(first.tried) || (first.tried.page && tries.some(refusedIt)))
+        continue
       // The key got through; the address may need an api-version.
       const versioned =
         format === 'openai' &&
@@ -249,10 +265,21 @@ export async function detectGateway(
 }
 
 /** What went wrong, in words someone can act on or pass to their AI team. */
-function explain(tries: Try[], last: unknown): Error {
+function explain(all: Try[], last: unknown): Error {
+  // A gateway that answered once itself only has pages at guessed addresses,
+  // or where the key is missing.
+  const tries = all.filter(({ page }) => !page)
+  const pages = all.length - tries.length
   const said = tries.find((tried) => tried.reason)?.reason
   const gateway = said ? ` The gateway said: ${said}` : ''
-  if (tries.length && tries.every((t) => t.status === 401 || t.status === 403))
+  // Something in between refuses it all: not a question of the key's place.
+  if (pages && !tries.length) return last as Error
+  // The gateway looks for the key in one place. If only one led to a page, it
+  // is that one: the key was let through there, and refused as missing in
+  // the others.
+  if (pages === 1 && tries.every(isRefusal))
+    return new AiUpstreamError(502, PAGE_INSTEAD_OF_AI)
+  if (tries.length && tries.every(isRefusal))
     return new AiUpstreamError(
       401,
       `The AI gateway did not accept this key in any of the usual places (Authorization, api-key, x-api-key, Ocp-Apim-Subscription-Key, x-goog-api-key). Check that the key is complete and still active, or paste the example request your AI team gave you.${gateway}`,

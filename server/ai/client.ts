@@ -1,8 +1,10 @@
-import { Agent, ProxyAgent, type Dispatcher } from 'undici'
-import { outbound, refusedMessage } from '../http/outbound'
+import { Agent, type Dispatcher } from 'undici'
+import { outbound, proxySignInMessage, refusedMessage } from '../http/outbound'
+import { proxyAgent } from '../http/proxy-agent'
 import { requireSecureAddress } from '../http/secure-url'
 import { bypassesProxy } from '../http/no-proxy'
 import { AI_RESPONSE_BYTES, cappedJson } from '../http/capped-body'
+import { isWebPage } from '../connections/failure'
 import type { AiReportContext } from '../../src/lib/ai/report-context'
 import type { AiJiraLookup } from '../../src/lib/ai/jira-evidence'
 import { looksLikeCard } from './answer-card'
@@ -210,7 +212,7 @@ export class AiClient {
     this.dispatcher = config.dispatcher
       ? config.dispatcher
       : config.proxyUrl && !bypassesProxy(config.endpoint)
-        ? new ProxyAgent({
+        ? proxyAgent({
             uri: config.proxyUrl,
             ...(tls ? { proxyTls: tls, requestTls: tls } : {}),
           })
@@ -646,7 +648,7 @@ export class AiClient {
         this.config.format === 'anthropic' ? `${url}?limit=100` : url,
         {
           method: 'GET',
-          redirect: 'error',
+          redirect: 'manual',
           headers: {
             Accept: 'application/json',
             [this.config.apiKeyHeader]: authorization,
@@ -661,7 +663,8 @@ export class AiClient {
       if (refused) throw new AiUpstreamError(403, refused)
       throw new AiUpstreamError(
         502,
-        'Steerloom could not reach the AI provider.',
+        proxySignInMessage(caught) ??
+          'Steerloom could not reach the AI provider.',
       )
     }
     if (!response.ok) {
@@ -673,12 +676,12 @@ export class AiClient {
         response.status,
         reason
           ? `The AI provider says: ${reason}`
-          : upstreamMessage(response.status),
+          : upstreamMessage(response.status, isWebPage(response)),
         reason,
       )
     }
     return readModelList(
-      await cappedJson(response, AI_RESPONSE_BYTES).catch(() => null),
+      await answerOf(response),
       this.config.source === 'openai',
     )
   }
@@ -908,7 +911,7 @@ export class AiClient {
             : this.requestUrl(),
           {
             method: 'POST',
-            redirect: 'error',
+            redirect: 'manual',
             headers: {
               Accept: streaming ? 'text/event-stream' : 'application/json',
               'Content-Type': 'application/json',
@@ -924,6 +927,8 @@ export class AiClient {
         // Refused by the organisation's rules: nothing was sent, so no retry.
         const refused = refusedMessage(caught)
         if (refused) throw new AiUpstreamError(403, refused)
+        const proxy = proxySignInMessage(caught)
+        if (proxy) throw new AiUpstreamError(502, proxy)
         if (isCertificateError(caught)) {
           throw new AiUpstreamError(
             502,
@@ -992,7 +997,7 @@ export class AiClient {
           response.status,
           reason
             ? `The AI provider says: ${reason}`
-            : upstreamMessage(response.status),
+            : upstreamMessage(response.status, isWebPage(response)),
           reason,
         )
       }
@@ -1014,11 +1019,28 @@ export class AiClient {
             'The connection to the AI provider dropped while it was answering. Try again.',
           )
         }
-      return this.note(
-        await cappedJson(response, AI_RESPONSE_BYTES).catch(() => null),
-      )
+      return this.note(await answerOf(response))
     }
   }
+}
+
+/** Said when a company's filter or a portal answered in the service's place. */
+export const PAGE_INSTEAD_OF_AI =
+  'A web page answered in place of the AI service. Your network may block it. If not, check the details of the AI connection.'
+
+/**
+ * The data of a good answer, or null when it is none. A page for people is
+ * neither an answer nor a sign that the key works.
+ */
+async function answerOf(
+  response: Awaited<ReturnType<typeof outbound>>,
+): Promise<unknown> {
+  const payload = await cappedJson(response, AI_RESPONSE_BYTES).catch(
+    () => null,
+  )
+  if (payload === null && isWebPage(response))
+    throw new AiUpstreamError(502, PAGE_INSTEAD_OF_AI)
+  return payload
 }
 
 /** The output limit every model accepts, when a provider's own is unknown. */
@@ -1621,15 +1643,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * { error: { message } }), shortened and with the key masked just in case.
  */
 export function providerReason(payload: unknown, apiKey: string): string {
-  if (!isRecord(payload) || !isRecord(payload.error)) return ''
-  const message = payload.error.message
+  if (!isRecord(payload)) return ''
+  // Some services put their words there without an object around them.
+  const message = isRecord(payload.error)
+    ? payload.error.message
+    : payload.error
   if (typeof message !== 'string') return ''
   const masked = apiKey ? message.split(apiKey).join('[key]') : message
   const reason = masked.replace(/\s+/g, ' ').trim().slice(0, 240)
   return reason && !/[.!?]$/.test(reason) ? `${reason}.` : reason
 }
 
-function upstreamMessage(status: number): string {
+function upstreamMessage(status: number, page: boolean): string {
+  // The service itself refuses with data, so a page is most likely not its
+  // own. One that says what is wrong does so whoever sent it.
+  if (page && ![401, 404, 413].includes(status)) return PAGE_INSTEAD_OF_AI
   if (status === 401 || status === 403)
     return 'The AI provider rejected the API key.'
   if (status === 404)

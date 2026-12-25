@@ -1,7 +1,9 @@
-import { ProxyAgent, type Dispatcher } from 'undici'
-import { outbound, refusedMessage } from '../http/outbound'
+import type { Dispatcher } from 'undici'
+import { outbound, proxySignInMessage, refusedMessage } from '../http/outbound'
+import { proxyAgent } from '../http/proxy-agent'
 import { fetchWithRetry, isDropped } from '../http/fetch-retry'
 import { bypassesProxy } from '../http/no-proxy'
+import { isWebPage, outOfService } from '../connections/failure'
 import {
   pullRequestKeys,
   unlinkedReason,
@@ -182,7 +184,7 @@ export class GithubClient {
     this.dispatcher =
       config.dispatcher ??
       (config.proxyUrl && !bypassesProxy(this.endpoint)
-        ? new ProxyAgent(config.proxyUrl)
+        ? proxyAgent(config.proxyUrl)
         : undefined)
   }
 
@@ -376,17 +378,24 @@ export class GithubClient {
               Authorization: `Bearer ${this.config.token}`,
             },
             body: JSON.stringify({ query: document, variables }),
-            // A redirect could carry the token to another site.
-            redirect: 'error',
+            // Not followed: it could carry the token to another site.
+            redirect: 'manual',
             dispatcher: this.dispatcher,
             signal: attemptSignal,
           }),
         { signal, retryDropped: true, attemptTimeoutMs: GITHUB_ATTEMPT_MS },
       )
     } catch (caught) {
-      const refused = refusedMessage(caught)
+      const refused = refusedMessage(caught) ?? proxySignInMessage(caught)
       if (refused) throw new GithubError(refused)
-      if (signal?.aborted || !isDropped(caught)) throw caught
+      if (signal?.aborted) throw caught
+      if (!isDropped(caught))
+        // Its own text ("fetch failed") would help nobody.
+        throw caught instanceof TypeError
+          ? new GithubError(
+              'GitHub could not be reached. Check your network or VPN, and that your proxy is running.',
+            )
+          : caught
       throw new GithubError(
         (caught as { name?: string }).name === 'TimeoutError'
           ? 'GitHub did not answer in time, three times. Check your VPN and reload to try again.'
@@ -398,12 +407,23 @@ export class GithubClient {
         'GitHub did not accept this token. Create a new one with read access to pull requests and connect again.',
         'github-token-rejected',
       )
+    const away = outOfService(response, 'GitHub')
+    if (away) throw new GithubError(away)
+    if (isWebPage(response))
+      throw new GithubError(
+        'GitHub answered with a web page instead of data. Your network may block it. If not, check the GitHub address.',
+      )
     if (!response.ok)
       throw new GithubError(
         `GitHub answered ${response.status}. Check the address and try again.`,
       )
     onHeaders?.(response.headers as unknown as Headers)
-    const text = await response.text()
+    const text = await response.text().catch((caught: unknown) => {
+      if (signal?.aborted) throw caught
+      throw new GithubError(
+        'GitHub stopped answering half way. Try again in a few minutes.',
+      )
+    })
     let body: {
       data?: T
       errors?: Array<{

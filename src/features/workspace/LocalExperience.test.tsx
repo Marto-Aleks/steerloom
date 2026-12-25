@@ -282,6 +282,7 @@ it('keeps the commands for after the install in one closed row', () => {
   for (const command of [
     'steerloom',
     'steerloom brief',
+    'steerloom brief --week',
     'steerloom stop',
     UPDATE_COMMAND,
     'steerloom uninstall; npm uninstall -g steerloom',

@@ -1,11 +1,16 @@
 import { boardFromProvider } from '../../src/lib/briefing/from-provider'
-import { flowMessage, sprintMessage } from '../../src/lib/briefing/message'
+import {
+  flowMessage,
+  sprintMessage,
+  weekMessage,
+} from '../../src/lib/briefing/message'
 import { codeReview, computeReport } from '../../src/lib/briefing/report'
 import { stagesChanged } from '../../src/lib/briefing/stages'
+import { visibleText } from '../../src/lib/briefing/visible-text'
+import { weekStatus } from '../../src/lib/briefing/week-status'
 import { pullRequestsSince } from '../../src/lib/data-source/github'
-import { buildSprintBriefing } from '../../src/lib/statistics/sprint'
-import { demoSnapshot } from '../../src/lib/workspace/demo'
-import { demoCodeTrail } from '../../src/lib/workspace/demo-github'
+import { runningSprintBriefings } from '../../src/lib/statistics/sprint'
+import { madeUpBoard, madeUpCode } from '../../src/lib/workspace/made-up-teams'
 import type { SavedDashboard } from '../../src/lib/workspace/model'
 import type { FlowBoardSnapshot } from '../../src/types'
 import { readBoards, type ConnectionRuntime } from '../connections'
@@ -43,6 +48,8 @@ export interface Briefing {
   flow: string
   /** One message per sprint tab on the page; empty without sprints. */
   sprints: string[]
+  /** The weekly status, as "Weekly status" gives it in plain text. */
+  week: string
   /** What the person should know about this read, such as missing code data. */
   notes: string[]
 }
@@ -79,17 +86,22 @@ export async function buildDashboardBriefing(
   const code = await readCode(workspace, dashboard, snapshot, signal, notes)
   const report = computeReport(snapshot, dashboard.filters)
   const review = codeReview(report, code?.pullRequests, code?.branches)
-  const sprint = buildSprintBriefing(snapshot)
-  const sprints = (
-    sprint && sprint.running.length > 1
-      ? sprint.running.map(({ id }) => buildSprintBriefing(snapshot, id))
-      : [sprint]
-  ).flatMap((each) => sprintMessage(snapshot, report, each)?.plain ?? [])
+  const sprints = runningSprintBriefings(snapshot)
   // Counts and time only: no name, no key.
   console.info(
     `[briefing] built for the steerloom command · ${snapshot.issues.length} items · ${((Date.now() - started) / 1000).toFixed(1)} s`,
   )
-  return { flow: flowMessage(snapshot, report, review).plain, sprints, notes }
+  return {
+    flow: flowMessage(snapshot, report, review).plain,
+    sprints: sprints.flatMap(
+      (sprint) => sprintMessage(snapshot, report, sprint)?.plain ?? [],
+    ),
+    // Without what the page's copy holds for a chat app and nobody sees.
+    week: visibleText(
+      weekMessage(dashboard.name, weekStatus(snapshot, report, sprints)).plain,
+    ),
+    notes,
+  }
 }
 
 async function readSnapshot(
@@ -97,7 +109,7 @@ async function readSnapshot(
   { provider, connectionId, boardId, projectKey }: SavedDashboard,
   signal: AbortSignal,
 ): Promise<FlowBoardSnapshot> {
-  if (provider === 'demo') return demoSnapshot(boardId)
+  if (provider === 'demo') return madeUpBoard(boardId)
   const secret = workspace.connection(connectionId)
   const board = await readBoards(
     connectionId,
@@ -118,7 +130,7 @@ async function readSnapshot(
     // A copy, as the page gets one: the board just read stays as it was for
     // whoever opens it next.
     structuredClone(board.payload),
-    signal,
+    { signal, readAt: board.readAt },
   )
 }
 
@@ -130,7 +142,7 @@ async function readCode(
   signal: AbortSignal,
   notes: string[],
 ) {
-  if (dashboard.provider === 'demo') return demoCodeTrail(snapshot)
+  if (dashboard.provider === 'demo') return madeUpCode(snapshot)
   const github = workspace.github()
   if (!github?.repositories?.length) return undefined
   try {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { FlowBoardSnapshot } from '../../types'
+import { active, board, finished, FLOW_NOW } from '../../test/flow-board'
 import { calculateBoardMetrics } from '.'
-import { filterBoardSnapshot } from './snapshot-filter'
+import { filterBoardSnapshot, snapshotAtTime } from './snapshot-filter'
 
 const snapshot: FlowBoardSnapshot = {
   source: { kind: 'jira-data-center', label: 'Fictional board' },
@@ -145,5 +146,76 @@ describe('normalized snapshot filtering', () => {
     expect(metrics?.cycleTimes[0]?.cycleEnd).toBe(
       '2026-07-05T09:00:00.000+0200',
     )
+  })
+})
+
+describe('the board as it stood on an earlier day', () => {
+  const daysAgo = (days: number) =>
+    new Date(FLOW_NOW - days * 86_400_000).toISOString()
+  const today = board([
+    { ...finished(2, 5, 'DONE-LATER'), archived: true },
+    { ...finished(20, 5, 'DONE-EARLIER'), archived: true },
+    active(3, 'NOT-YET-CREATED'),
+  ])
+  const then = snapshotAtTime(today, daysAgo(7))
+
+  it('holds the items and moves of that day only', () => {
+    expect(then.issues.map(({ key }) => key)).toEqual([
+      'DONE-LATER',
+      'DONE-EARLIER',
+    ])
+    expect(then.loadedAt).toBe(daysAgo(7))
+    expect(
+      then.transitions.every(({ enteredAt }) => enteredAt < daysAgo(7)),
+    ).toBe(true)
+  })
+
+  it('calls a card archived from the day it was archived on', () => {
+    const { issues } = snapshotAtTime(
+      board([
+        { ...active(20, 'ARCHIVED-LATER'), archived: 3 },
+        { ...active(20, 'ARCHIVED-EARLIER'), archived: 12 },
+        { ...finished(2, 9, 'MOVED-AND-ARCHIVED-LATER'), archived: 1 },
+        active(20, 'NEVER-ARCHIVED'),
+      ]),
+      daysAgo(7),
+    )
+    expect(issues.map(({ archived }) => archived ?? false)).toEqual([
+      false,
+      true,
+      false,
+      false,
+    ])
+  })
+
+  it('knows nothing yet of what an item was closed as later', () => {
+    const closed = board([
+      finished(2, 9, 'CLOSED-LATER'),
+      finished(9, 5, 'CLOSED-EARLIER'),
+      {
+        ...finished(9, 5, 'CLOSED-AND-MOVED'),
+        moves: [...finished(9, 5).moves, ['done', 1]],
+      },
+      { ...active(20, 'NEVER-MOVED') },
+    ])
+    const { issues } = snapshotAtTime(
+      {
+        ...closed,
+        issues: closed.issues.map((issue) => ({
+          ...issue,
+          resolution: "Won't Do",
+        })),
+      },
+      daysAgo(7),
+    )
+    expect(
+      issues.filter(({ resolution }) => resolution).map(({ key }) => key),
+    ).toEqual(['CLOSED-EARLIER', 'CLOSED-AND-MOVED', 'NEVER-MOVED'])
+  })
+
+  it('goes by the moves when nobody knows when a card was archived', () => {
+    expect(then.issues.map(({ archived }) => archived)).toEqual([false, true])
+    // The board of today stays as it is.
+    expect(today.issues[0]!.archived).toBe(true)
   })
 })

@@ -76,7 +76,7 @@ export function SignIn({
       }
       lead={
         registering
-          ? 'Create a workspace on this computer, then try the sample report or connect a board read-only.'
+          ? 'Create a workspace on this computer, then explore the demo or connect a board read-only.'
           : 'Sign in to see what’s stuck, what needs a decision and when work will land.'
       }
     >

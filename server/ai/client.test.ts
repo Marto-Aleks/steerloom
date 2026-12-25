@@ -279,6 +279,13 @@ describe('on-prem AI response parsing', () => {
         'fictional-key-1',
       ),
     ).toBe('Your credit balance is too low for [key].')
+    // Some put their words there without an object around them.
+    expect(
+      providerReason(
+        { code: 'invalid', error: 'Incorrect API key: fictional-key-1' },
+        'fictional-key-1',
+      ),
+    ).toBe('Incorrect API key: [key].')
     expect(providerReason('<html>proxy</html>', 'k')).toBe('')
   })
 

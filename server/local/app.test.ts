@@ -492,6 +492,7 @@ it('refuses, in the form, a board or an AI service the organisation does not all
   expect(trello.status).toBeGreaterThanOrEqual(400)
   expect(await trello.json()).toEqual({
     error: 'Your organisation allows only: jira.company.example.',
+    reason: 'not-allowed',
   })
   const jira = await save('/api/workspace/connections', 'POST', {
     provider: 'jira',
@@ -502,6 +503,7 @@ it('refuses, in the form, a board or an AI service the organisation does not all
   })
   expect(await jira.json()).toEqual({
     error: 'Your organisation allows only: jira.company.example.',
+    reason: 'not-allowed',
   })
   const ai = await save('/api/workspace/ai-settings', 'PUT', {
     provider: 'anthropic',

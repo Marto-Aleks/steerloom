@@ -1,4 +1,5 @@
-import { JiraClient } from '../jira/jira-client'
+import { JiraClient, JiraUpstreamError } from '../jira/jira-client'
+import { AtlassianSignInError } from './atlassian'
 import { WorkspaceStore } from './store'
 // @vitest-environment node
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -282,7 +283,14 @@ describe('workspace HTTP boundary', () => {
     const lines = text
       .trim()
       .split('\n')
-      .map((line) => JSON.parse(line) as { type: string; step?: string })
+      .map(
+        (line) =>
+          JSON.parse(line) as {
+            type: string
+            step?: string
+            value?: { readAt: string }
+          },
+      )
     expect(lines.map((line) => line.step ?? line.type)).toEqual([
       'board',
       'items',
@@ -290,14 +298,17 @@ describe('workspace HTTP boundary', () => {
       'done',
       'result',
     ])
+    const readAt = lines.at(-1)?.value?.readAt
+    expect(Date.now() - Date.parse(readAt!)).toBeLessThan(60_000)
     expect(lines.at(-1)).toEqual({
       type: 'result',
-      value: { provider: 'jira', payload },
+      value: { provider: 'jira', payload, readAt },
     })
 
     const plain = await fetch(url, { headers: { Cookie: cookie } })
     expect(plain.headers.get('content-type')).toContain('application/json')
-    expect(await plain.json()).toEqual({ provider: 'jira', payload })
+    // From memory, so with the time it was read at.
+    expect(await plain.json()).toEqual({ provider: 'jira', payload, readAt })
 
     // A board loaded minutes ago comes from memory; a refresh asks again.
     load.mockRejectedValueOnce(new Error('Fictional board is unavailable.'))
@@ -309,5 +320,23 @@ describe('workspace HTTP boundary', () => {
       error: 'Fictional board is unavailable.',
       status: 400,
     })
+
+    // Why a whole connection failed goes along, so the page leaves its other
+    // boards alone.
+    for (const refusal of [
+      new JiraUpstreamError(502, 'Jira did not answer.', 'unreachable'),
+      new AtlassianSignInError('Connect again.', 'sign-in-refused'),
+    ]) {
+      load.mockRejectedValueOnce(refusal)
+      const refused = await fetch(`${url}?fresh=1`, {
+        headers: { Cookie: cookie, Accept: PROGRESS_CONTENT_TYPE },
+      })
+      expect(JSON.parse((await refused.text()).trim())).toEqual({
+        type: 'error',
+        error: refusal.message,
+        status: 400,
+        reason: refusal.reason,
+      })
+    }
   })
 })

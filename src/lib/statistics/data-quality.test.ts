@@ -302,9 +302,52 @@ describe('data-quality assessment', () => {
     }
     const report = assessDataQuality(snapshot, filters, now)
     expect(report.skippedStageCount).toBe(4)
+    // Done long before the period, it says nothing about it.
+    const later = new Date(now.getTime() + 400 * 86_400_000)
+    expect(assessDataQuality(snapshot, filters, later).skippedStageCount).toBe(
+      0,
+    )
     expect(
       report.findings.find((item) => item.id === 'skipped-stages')?.detail,
     ).toContain('without ever passing In Progress')
+    // A duplicate, closed before anyone started it, has no work to pass them.
+    snapshot.issues.at(-1)!.resolution = 'Duplicate'
+    const { board } = snapshot
+    board.statuses.push({ id: 'out', name: 'Won’t do' })
+    snapshot.transitions.at(-3)!.statusId = 'out'
+    expect(assessDataQuality(snapshot, filters, now).skippedStageCount).toBe(2)
+  })
+
+  it('does not take what stands in a list for ideas for done', () => {
+    // A Trello list says nothing but its name.
+    const snapshot = completedSnapshot(12)
+    snapshot.board.statuses.push({ id: 'ideas', name: 'Ideas' })
+    snapshot.board.columns.push({
+      id: 'ideas-column',
+      name: 'Ideas',
+      statusIds: ['ideas'],
+    })
+    const put = (count: number, statusId: string) =>
+      Array.from({ length: count }, (_, index) => {
+        const id = `${statusId}-${index}`
+        snapshot.issues.push({
+          id,
+          key: id,
+          issueTypeId: 'card',
+          issueTypeName: 'Card',
+          createdAt: '2026-07-10T09:00:00Z',
+        })
+        snapshot.transitions.push({
+          issueId: id,
+          statusId,
+          enteredAt: '2026-07-10T09:00:00Z',
+        })
+      })
+    put(6, 'ideas')
+    expect(assessDataQuality(snapshot, filters, now).skippedStageCount).toBe(0)
+    // Written down as done, it skipped the measured stages all the same.
+    put(5, 'done')
+    expect(assessDataQuality(snapshot, filters, now).skippedStageCount).toBe(5)
   })
 
   it('notices work in progress that has not moved for months', () => {

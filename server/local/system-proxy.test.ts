@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { expect, it, vi } from 'vitest'
 import {
+  addExceptions,
   parseScutilBypass,
   parseScutilProxy,
   parseWindowsBypass,
@@ -55,13 +56,47 @@ it('reads the addresses the computer reaches without its proxy', () => {
   ExcludeSimpleHostnames : 1
   HTTPSEnable : 1
 }`
-  expect(parseScutilBypass(mac)).toBe('*.local,169.254/16,*.example.invalid')
-  expect(parseScutilBypass('<dictionary> {\n  HTTPSEnable : 1\n}')).toBe('')
+  expect(parseScutilBypass(mac)).toBe(
+    '*.local,169.254/16,*.example.invalid,<local>',
+  )
   expect(
-    parseWindowsBypass(
-      '    ProxyOverride    REG_SZ    *.example.invalid;10.*;<local>\n',
+    parseScutilBypass(
+      mac.replace('Hostnames : 1', 'Hostnames : 0').replace('local\n', 'x\n'),
     ),
-  ).toBe('*.example.invalid,10.*')
+  ).toBe('*.x,169.254/16,*.example.invalid')
+  expect(parseScutilBypass('<dictionary> {\n  HTTPSEnable : 1\n}')).toBe('')
+  const windows = (list: string) =>
+    parseWindowsBypass(
+      `    ProxyEnable    REG_DWORD    0x1\r\n    ProxyOverride    REG_SZ    ${list}\r\n    ProxyServer    REG_SZ    proxy.example.invalid:80\r\n`,
+    )
+  expect(windows('*.example.invalid;10.*;<local>')).toBe(
+    '*.example.invalid,10.*,<local>',
+  )
+  expect(windows('*.example.invalid; 10.* ;tfs')).toBe(
+    '*.example.invalid,10.*,tfs',
+  )
+  // An empty value does not take the next line for its own.
+  expect(windows('')).toBe('')
+})
+
+it('keeps the computer’s exceptions when one more is named by hand', () => {
+  const after = (environment: NodeJS.ProcessEnv, bypass = '*.example.com') => {
+    addExceptions(bypass, environment)
+    return environment
+  }
+  expect(after({})).toEqual({ NO_PROXY: '*.example.com' })
+  expect(after({ NO_PROXY: 'jira.example.org' })).toEqual({
+    NO_PROXY: 'jira.example.org,*.example.com',
+  })
+  // Whichever name is looked at, it is the same list.
+  expect(after({ no_proxy: 'jira.example.org' })).toEqual({
+    NO_PROXY: 'jira.example.org,*.example.com',
+    no_proxy: 'jira.example.org,*.example.com',
+  })
+  expect(after({ NO_PROXY: 'jira.example.org' }, '')).toEqual({
+    NO_PROXY: 'jira.example.org',
+  })
+  expect(after({}, '')).toEqual({})
 })
 
 it('reads the settings with one fixed program, never through a shell', () => {

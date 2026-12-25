@@ -10,7 +10,7 @@ afterEach(cleanup)
 
 const LOCAL = '/?hosted=1&page=local'
 
-it('shows the three commands and where to set them up', () => {
+it('shows the commands and where to set them up', () => {
   render(<CommandSection localHref={LOCAL} />)
   const section = screen.getByRole('region', {
     name: 'One command. Today’s briefing.',
@@ -23,6 +23,7 @@ it('shows the three commands and where to set them up', () => {
     'steerloom boards',
     'steerloom brief "Checkout"',
     'steerloom brief "Checkout" --sprint',
+    'steerloom brief "Checkout" --week',
   ])
   expect(
     within(section).getByRole('link', { name: /Set it up on your computer/ }),
@@ -39,8 +40,13 @@ it('shows only what the command prints, each point cut to its first sentence', (
   const { pullRequests, branches } = demoCodeTrail(snapshot)
   const report = computeReport(snapshot, DEMO_FILTERS)
   const review = codeReview(report, pullRequests, branches)
+  // As a team of the reader's own would read: without the made-up team's mark.
   const { plain } = flowMessage(
-    { ...snapshot, board: { ...snapshot.board, name: 'Checkout' } },
+    {
+      ...snapshot,
+      source: { ...snapshot.source, kind: 'jira-cloud' },
+      board: { ...snapshot.board, name: 'Checkout' },
+    },
     report,
     review,
   )

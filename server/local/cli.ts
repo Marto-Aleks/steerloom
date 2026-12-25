@@ -3,13 +3,22 @@
  * person: plain words. The flags are what the earlier installer's start
  * files pass, and keep working.
  */
+
+export interface BriefRequest {
+  name: string
+  /** The running sprint's message instead of the flow briefing. */
+  sprint: boolean
+  /** The weekly status instead of the flow briefing. */
+  week: boolean
+}
+
 export type Command =
   | { run: 'start'; open: boolean }
   | { run: 'stop' }
   | { run: 'status' }
   | { run: 'boards' }
   /** Prints a dashboard's briefing; '' asks for the only one there is. */
-  | { run: 'brief'; name: string; sprint: boolean }
+  | ({ run: 'brief' } & BriefRequest)
   | { run: 'uninstall'; data: boolean }
   | { run: 'version' }
   | { run: 'help'; unknown?: string }
@@ -38,8 +47,9 @@ export function parseCommand(argv: string[]): Command {
   if (first === 'status') return { run: 'status' }
   if (first === 'boards') return { run: 'boards' }
   if (first === 'brief') {
+    const options = ['--sprint', '--week']
     const unknown = rest.find(
-      (word) => word.startsWith('--') && word !== '--sprint',
+      (word) => word.startsWith('--') && !options.includes(word),
     )
     return unknown
       ? { run: 'help', unknown: `brief ${unknown}` }
@@ -47,10 +57,11 @@ export function parseCommand(argv: string[]): Command {
           run: 'brief',
           // A name of several words works without quotation marks too.
           name: rest
-            .filter((word) => word !== '--sprint')
+            .filter((word) => !options.includes(word))
             .join(' ')
             .trim(),
           sprint: rest.includes('--sprint'),
+          week: rest.includes('--week'),
         }
   }
   if (first === 'uninstall')
@@ -118,7 +129,8 @@ export const HELP = `Steerloom on this computer.
   steerloom brief NAME   print a dashboard's briefing, ready to paste: the
                          text of Copy briefing, with no item titles and no
                          people's names. Steerloom must be running; add
-                         --sprint for the sprint's message
+                         --sprint for the sprint's message, or --week for
+                         the weekly status
   steerloom uninstall    stop it and remove what earlier installs left;
                          add --data to remove your Steerloom data too
   steerloom version      the installed version

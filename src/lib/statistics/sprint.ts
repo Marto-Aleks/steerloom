@@ -5,8 +5,8 @@ import type {
 } from '../../types'
 import { blockedExamples, buildJiraFilter, type FocusSignal } from './focus-now'
 import { percentile } from './index'
-import { isCancelledResolution } from './journey'
-import { snapshotAtTime } from './snapshot-filter'
+import { droppedStatuses, isCancelledResolution } from './journey'
+import { inTypeScope, snapshotAtTime } from './snapshot-filter'
 
 /*
  * Scrum boards: will the running sprint land, what changed in it, what keeps
@@ -109,6 +109,13 @@ export interface ActiveSprintView {
    * other number in Steerloom: day 1 is the day it started. */
   day: number
   days: number
+  /**
+   * With no whole day left, or on the day it ends: when that is, on the
+   * reader's calendar. A sprint planned from ten to ten is on its last day
+   * from ten the day before, and one that ends at five ends today from
+   * midnight on.
+   */
+  ends?: 'today' | 'tomorrow'
   items: SprintItemView[]
   /** Done plus on track. */
   likely: number
@@ -119,7 +126,7 @@ export interface ActiveSprintView {
   /** Items finished in the last 90 days, forecast or not. */
   finishedRecently: number
   /**
-   * Whole days since its end date, when the sprint is past it and still
+   * Days since its end date, from the day after it, when the sprint is still
    * open in Jira. Nothing is forecast then: the card says what is done.
    */
   endedDaysAgo?: number
@@ -157,9 +164,13 @@ export interface ClosedSprintView {
   planned: SprintRef[]
   finished: SprintRef[]
   notFinished: SprintRef[]
+  /** Of the not finished: still open at its end, not closed as Won't Do. */
+  open: SprintRef[]
   added: SprintRef[]
   /** Planned items no longer in the sprint at its end. */
   removed: SprintRef[]
+  /** The same, and those closed as Won't Do, as the running sprint counts. */
+  takenOut: SprintRef[]
   /** Of the removed: put into a later sprint. The rest went to the backlog. */
   movedOn: SprintRef[]
   /**
@@ -256,6 +267,33 @@ export function buildSprintBriefing(
   }
 }
 
+/** One briefing per running sprint, as the page has a tab for each. */
+export function runningSprintBriefings(
+  snapshot: FlowBoardSnapshot,
+): SprintBriefing[] {
+  const first = buildSprintBriefing(snapshot)
+  if (!first) return []
+  return first.running.length > 1
+    ? first.running.flatMap(({ id }) =>
+        id === first.active?.sprint.id
+          ? first
+          : (buildSprintBriefing(snapshot, id) ?? []),
+      )
+    : [first]
+}
+
+/** A running sprint as it stood at an earlier moment, forecast included. */
+export function sprintAsOf(
+  snapshot: FlowBoardSnapshot,
+  at: number,
+  sprintId: string,
+): ActiveSprintView | undefined {
+  const active = snapshot.sprints
+    ? sprintBriefingAt(boardAsOf(snapshot, at), sprintId)?.active
+    : undefined
+  return active?.sprint.id === sprintId ? active : undefined
+}
+
 /** The Sprint tab at the moment the snapshot was read. */
 function sprintBriefingAt(
   snapshot: FlowBoardSnapshot,
@@ -274,14 +312,15 @@ function sprintBriefingAt(
     }
   const now = Date.parse(snapshot.loadedAt)
   const board = boardModel(snapshot)
-  /** When the plan is read: the first day after the sprint really started. */
-  const planFrom = (sprint: SprintRecord) => {
-    const start = Math.max(
+  const startedAt = (sprint: SprintRecord) =>
+    Math.max(
       Date.parse(sprint.startAt ?? '') || 0,
       Date.parse(sprint.activatedAt ?? '') || 0,
     )
+  /** When the plan is read: the first day after the sprint really started. */
+  const planFrom = (sprint: SprintRecord) => {
     const end = Date.parse(sprint.completedAt ?? sprint.endAt ?? '') || now
-    return Math.min(start + PLAN_GRACE, end, now)
+    return Math.min(startedAt(sprint) + PLAN_GRACE, end, now)
   }
   const records = new Map(
     data.items
@@ -311,11 +350,17 @@ function sprintBriefingAt(
       )
       .map((record) => record.issueId)
 
-  const startedAt = (sprint: SprintRecord) =>
-    Math.max(
-      Date.parse(sprint.startAt ?? '') || 0,
-      Date.parse(sprint.activatedAt ?? '') || 0,
-    )
+  /** Closed as Won't Do and the like by then, in whichever column. */
+  const droppedBy = (id: string, at: number) =>
+    board.cancelled(id) && board.closedBy(id, at)
+  /**
+   * What was in the sprint then. An item that was dropped before the sprint's
+   * plan is read is none of its items, though Jira may have carried it along.
+   */
+  const itemsAt = (sprint: SprintRecord, at: number) => {
+    const plan = planFrom(sprint)
+    return membersAt(sprint.id, at).filter((id) => !droppedBy(id, plan))
+  }
   /** Every sprint the item is or ever was in, from its field and its history. */
   const everIn = (issueId: string) => {
     const record = records.get(issueId)
@@ -347,8 +392,8 @@ function sprintBriefingAt(
   const history = lastClosed.map((sprint): ClosedSprintView => {
     const start = planFrom(sprint)
     const end = Date.parse(sprint.completedAt ?? sprint.endAt ?? '') || now
-    const planned = membersAt(sprint.id, start)
-    const atEnd = membersAt(sprint.id, end)
+    const planned = itemsAt(sprint, start)
+    const atEnd = itemsAt(sprint, end)
     // Closed as Won't Do and the like: in the last column, never finished.
     const finished = atEnd.filter(
       (id) => board.doneAt(id, end) && !board.cancelled(id),
@@ -375,11 +420,12 @@ function sprintBriefingAt(
     // The three ways unfinished work leaves a sprint: Jira moves it on
     // when the sprint is completed (it stays in this sprint too), someone
     // takes it out and adds it to the next sprint, or someone takes it out
-    // for good. The first two are carry-over, whichever the team does.
+    // for good. The first two are carry-over, whichever the team does. Jira
+    // also moves on what was closed as Won't Do outside the last column.
     const carriedOver = [
       ...atEnd.filter((id) => !finishedSet.has(id)),
       ...removed.filter((id) => !board.doneAt(id, end)),
-    ].filter(wentOn)
+    ].filter((id) => wentOn(id) && !droppedBy(id, end))
     return {
       sprint,
       planned: planned.map((id) => ref(id, start)),
@@ -387,10 +433,16 @@ function sprintBriefingAt(
       notFinished: atEnd
         .filter((id) => !finishedSet.has(id))
         .map((id) => ref(id, end)),
+      open: atEnd
+        .filter((id) => !finishedSet.has(id) && !droppedBy(id, end))
+        .map((id) => ref(id, end)),
       added: atEnd
         .filter((id) => !plannedSet.has(id))
         .map((id) => ref(id, end)),
       removed: removed.map((id) => ref(id, end)),
+      takenOut: planned
+        .filter((id) => !endSet.has(id) || droppedBy(id, end))
+        .map((id) => ref(id, end)),
       movedOn: removed.filter(wentOn).map((id) => ref(id, end)),
       carriedOver: carriedOver.map((id) => ref(id, end)),
       finishedPlanned: finished.filter((id) => plannedSet.has(id)).length,
@@ -430,13 +482,15 @@ function sprintBriefingAt(
           !board.cancelled(record.issueId),
       )
       .map((record) => record.issueId)
-    const planned = membersAt(sprint.id, planFrom(sprint))
+    const planned = itemsAt(sprint, planFrom(sprint))
     const plannedSet = new Set(planned)
     const currentSet = new Set(current)
     const left = Math.max(0, (end - now) / DAY)
     // Past its end date and still open: a chance of finishing "in the days
     // left" would call every open item late, every day, until it is closed.
-    const endedDaysAgo = Math.max(0, Math.floor((now - end) / DAY))
+    const endedDaysAgo = sprint.endAt
+      ? Math.max(0, calendarDays(lastMoment(end), now))
+      : 0
     const forecast = sample.length >= 5 && !endedDaysAgo
     const items = current.map((issueId): SprintItemView => {
       const record = records.get(issueId)!
@@ -544,8 +598,13 @@ function sprintBriefingAt(
     const high = Math.max(...shares)
     return {
       sprint,
-      day: Math.min(sprintDay(start, now), sprintLength(start, end)),
+      // One that was started before the day it was planned for is on day 1.
+      day: Math.min(
+        Math.max(1, sprintDay(start, now)),
+        sprintLength(start, end),
+      ),
       days: sprintLength(start, end),
+      ...(sprint.endAt && !endedDaysAgo ? endsSoon(start, end, now) : {}),
       items,
       likely,
       // Never above the headline: several items at 50–69% can make a higher
@@ -595,9 +654,14 @@ function sprintBriefingAt(
   const done = counted.map((view) =>
     unit === 'points' ? view.finishedPoints : view.finished.length,
   )
+  // What was dropped is nobody's plan, though Jira may have moved it on.
   const queued = next
     ? [...records.values()]
-        .filter((record) => record.sprintIds.includes(next.id))
+        .filter(
+          (record) =>
+            record.sprintIds.includes(next.id) &&
+            !board.cancelled(record.issueId),
+        )
         .map((record) => record.issueId)
     : []
   const planning: PlanningView | undefined =
@@ -635,9 +699,7 @@ function sprintBriefingAt(
   ).length
 
   const ended = history.at(-1)
-  const endedAt = Date.parse(
-    ended?.sprint.completedAt ?? ended?.sprint.endAt ?? '',
-  )
+  const endedAt = ended ? closedAt(ended.sprint) : Number.NaN
   return {
     unit,
     running,
@@ -646,7 +708,7 @@ function sprintBriefingAt(
       ? {
           lastSprint: {
             view: ended,
-            endedDaysAgo: Math.max(0, Math.floor((now - endedAt) / DAY)),
+            endedDaysAgo: Math.max(0, calendarDays(endedAt, now)),
           },
         }
       : {}),
@@ -731,8 +793,8 @@ function sinceLastWorkingDay(
   )
   // A sprint that had not started then has nothing to compare with.
   if (!started || !(at >= started)) return undefined
-  const before = sprintBriefingAt(boardAsOf(snapshot, at), sprint.id)?.active
-  if (!before || before.sprint.id !== sprint.id) return undefined
+  const before = sprintAsOf(snapshot, at, sprint.id)
+  if (!before) return undefined
 
   const then = new Map(before.items.map((item) => [item.key, item]))
   const today = new Set(active.items.map((item) => item.key))
@@ -749,16 +811,21 @@ function sinceLastWorkingDay(
   const forecast = before.sample > 0 && active.sample > 0
   const startedNow = (item: SprintItemView, was: SprintItemView) =>
     was.stage === 'todo' && item.stage === 'active'
+  // Work that came in since then may be done by now: it finished since then
+  // too, unless it was done before it came in.
+  const board = boardModel(snapshot)
+  const idOf = new Map(snapshot.issues.map(({ key, id }) => [key, id]))
+  const doneThen = ({ key }: SprintItemView) => {
+    const was = then.get(key)
+    return was ? was.stage === 'done' : board.doneAt(idOf.get(key)!, at)
+  }
   return {
     comparedWith: label,
     counts: forecast ? 'likely' : 'done',
     before: forecast ? before.likely : done(before.items),
     now: forecast ? active.likely : done(active.items),
     finished: active.items
-      .filter((item) => {
-        const was = then.get(item.key)
-        return was && item.stage === 'done' && was.stage !== 'done'
-      })
+      .filter((item) => item.stage === 'done' && !doneThen(item))
       .map(plain),
     started: active.items
       .filter((item) => {
@@ -955,7 +1022,15 @@ function boardModel(snapshot: FlowBoardSnapshot) {
   const category = new Map(
     snapshot.board.statuses.map((status) => [status.id, status.category]),
   )
-  const last = columns.length - 1
+  const droppedIds = droppedStatuses(snapshot.board)
+  // Behind "Done" there can be a column for work that was dropped, "Won't do":
+  // no work ends there.
+  const ends = columns.flatMap(({ statusIds }, index) =>
+    statusIds.length && statusIds.every((id) => droppedIds.has(id))
+      ? []
+      : [index],
+  )
+  const last = ends.at(-1) ?? columns.length - 1
   // Parts and containers of other work are not sprint items.
   const issues = new Map(
     snapshot.issues
@@ -999,10 +1074,22 @@ function boardModel(snapshot: FlowBoardSnapshot) {
     (columnIndex.has(statusId)
       ? columnIndex.get(statusId)! < waitingBefore
       : category.get(statusId) === 'todo')
-  /** Closed as Won't Do, Duplicate and the like: taken out, not finished. */
+  // "Rejected" can also be a stage of open work, which Jira's category says.
+  const isDropped = (statusId: string | undefined) =>
+    statusId !== undefined &&
+    droppedIds.has(statusId) &&
+    (category.get(statusId) ?? 'done') === 'done'
+  /**
+   * Closed as Won't Do, Duplicate and the like, by its resolution or by the
+   * status it is in: taken out, not finished.
+   */
   const cancelled = new Set(
-    [...issues.values()]
-      .filter((issue) => isCancelledResolution(issue.resolution))
+    snapshot.issues
+      .filter(
+        (issue) =>
+          isCancelledResolution(issue.resolution) ||
+          isDropped(moves.get(issue.id)?.at(-1)?.statusId),
+      )
       .map((issue) => issue.id),
   )
   /**
@@ -1030,8 +1117,18 @@ function boardModel(snapshot: FlowBoardSnapshot) {
   }
   return {
     issues,
+    finishedAt,
     cancelled: (issueId: string) => cancelled.has(issueId),
     doneAt: (issueId: string, at: number) => isDone(statusAt(issueId, at)),
+    /** Whether it was over by then, in whichever column it was closed. */
+    closedBy(issueId: string, at: number) {
+      const statusId = statusAt(issueId, at)
+      return (
+        isDone(statusId) ||
+        isDropped(statusId) ||
+        (statusId !== undefined && category.get(statusId) === 'done')
+      )
+    },
     stageNow(issueId: string): 'todo' | 'active' | 'done' {
       const statusId = moves.get(issueId)?.at(-1)?.statusId
       return isDone(statusId) ? 'done' : isWaiting(statusId) ? 'todo' : 'active'
@@ -1444,7 +1541,7 @@ function sprintSignals(
   // alone, and a sprint leaves the least time to chase it.
   const blocked = items.filter((item) => item.flagged || item.blockedBy?.length)
   if (blocked.length) {
-    const left = active.days - active.day
+    const left = daysLeft(active)
     signals.push({
       id: 'blocked-work',
       severity: 'warning',
@@ -1460,7 +1557,7 @@ function sprintSignals(
           ? `${sprint.name} is past its end date.`
           : left > 0
             ? `${formatDays(left)} left in ${sprint.name}.`
-            : `${sprint.name} ends today.`
+            : `${sprint.name} ends ${active.ends ?? 'today'}.`
       }`,
       itemCount: blocked.length,
       action: 'Raise these first and agree who chases each one today.',
@@ -1574,10 +1671,10 @@ const asTicket = (ref: SprintRef) => ({
  * ------------------------------------------------------------------------- */
 
 /** With this share of its items likely done, a sprint reads "on track". */
-const ON_TRACK_SHARE = 0.85
+export const ON_TRACK_SHARE = 0.85
 
 export interface SprintOutlook {
-  /** aging: past its end date. info: too little history to forecast. */
+  /** aging: past its end date. info: no items, or too little history. */
   status: 'aging' | 'info' | 'ok' | 'risk'
   /** Whether a forecast stands behind the number. */
   forecast: boolean
@@ -1590,14 +1687,14 @@ export interface SprintOutlook {
 /** How the running sprint stands: its card's status and headline. */
 export function sprintOutlook(active: ActiveSprintView): SprintOutlook {
   const { items, sprint } = active
-  const forecast = active.sample > 0
-  const share = items.length ? active.likely / items.length : 1
-  const left = active.days - active.day
+  // Of a sprint without items there is nothing to forecast either.
+  const forecast = active.sample > 0 && items.length > 0
+  const left = daysLeft(active)
   // Days left, not a weekday: the same on every board and every day.
   const byWhen = !sprint.endAt
     ? 'by the end'
     : left <= 0
-      ? 'by today’s end'
+      ? `by ${active.ends ?? 'today'}’s end`
       : `in the ${left} ${left === 1 ? 'day' : 'days'} left`
   return {
     // Past its end date and still open in Jira: what is done, no forecast.
@@ -1605,14 +1702,17 @@ export function sprintOutlook(active: ActiveSprintView): SprintOutlook {
       ? 'aging'
       : !forecast
         ? 'info'
-        : share >= ON_TRACK_SHARE
+        : active.likely / items.length >= ON_TRACK_SHARE
           ? 'ok'
           : 'risk',
     forecast,
     left,
-    text: `of ${items.length} sprint ${items.length === 1 ? 'item' : 'items'} ${
-      forecast ? `likely done ${byWhen}` : 'done'
-    }`,
+    // It follows the number of items likely done, or done.
+    text: items.length
+      ? `of ${items.length} sprint ${items.length === 1 ? 'item' : 'items'} ${
+          forecast ? `likely done ${byWhen}` : 'done'
+        }`
+      : 'items in this sprint',
   }
 }
 
@@ -1677,7 +1777,7 @@ export function sprintDescopePrompt(active: ActiveSprintView): string {
 
 /** What needs raising today in the running sprint. No meeting assumed. */
 export function sprintTodayPrompt(active: ActiveSprintView): string {
-  return `What should we raise today in ${active.sprint.name}, on day ${active.day} of ${active.days}? Look at the sprint's items at risk, not started, rolled over or added mid-sprint, read the ones that matter with detail, and give at most four points, each with the question for its owner.`
+  return `What should we raise today in ${active.sprint.name}, on ${sprintDayText(active)}? Look at the sprint's items at risk, not started, rolled over or added mid-sprint, read the ones that matter with detail, and give at most four points, each with the question for its owner.`
 }
 
 /** The sprint goal, judged from the items that serve it. */
@@ -1717,6 +1817,76 @@ export function sprintDay(start: number, at: number): number {
   if (!Number.isFinite(start) || !Number.isFinite(at) || at < start) return 0
   return Math.floor((at - start) / DAY) + 1
 }
+
+/** Midnights between two moments on the reader's clock: 0 on the same day. */
+function calendarDays(from: number, to: number): number {
+  const midnight = (time: number) => new Date(time).setHours(0, 0, 0, 0)
+  return Math.round((midnight(to) - midnight(from)) / DAY)
+}
+
+/** A sprint planned to end at midnight ends with the day before. */
+const lastMoment = (end: number) => end - 1
+
+/** The day a sprint is planned to end on; none where Jira holds no end. */
+export const plannedEnd = ({ endAt }: SprintRecord): Date | undefined =>
+  endAt ? new Date(lastMoment(Date.parse(endAt))) : undefined
+
+export interface DoneItem {
+  key: string
+  title?: string
+  /** When it got there for good. */
+  at: number
+}
+
+/**
+ * What is done as a sprint counts it, in the board's last column. Of the item
+ * types a dashboard measures: with none chosen, all but parts of other work.
+ */
+export function doneItems(
+  snapshot: FlowBoardSnapshot,
+  ticketTypes: string[],
+): DoneItem[] {
+  const board = boardModel(snapshot)
+  return snapshot.issues.flatMap((issue) => {
+    const { id, key, title } = issue
+    if (board.cancelled(id) || !inTypeScope(issue, ticketTypes)) return []
+    const at = board.finishedAt(id)
+    return at === undefined ? [] : [{ key, ...(title ? { title } : {}), at }]
+  })
+}
+
+/** When a closed sprint ended; NaN where Jira does not say. */
+export const closedAt = (sprint: SprintRecord): number =>
+  sprint.completedAt
+    ? Date.parse(sprint.completedAt)
+    : (plannedEnd(sprint)?.getTime() ?? Number.NaN)
+
+/** "day 5 of 14", or "day 5" of a sprint that has no planned end. */
+export const sprintDayText = ({
+  sprint,
+  day,
+  days,
+}: Pick<ActiveSprintView, 'sprint' | 'day' | 'days'>): string =>
+  sprint.endAt ? `day ${day} of ${days}` : `day ${day}`
+
+function endsSoon(
+  start: number,
+  end: number,
+  now: number,
+): Pick<ActiveSprintView, 'ends'> {
+  const nights = calendarDays(now, lastMoment(end))
+  return nights > 0 && sprintDay(start, now) < sprintLength(start, end)
+    ? {}
+    : { ends: nights > 0 ? 'tomorrow' : 'today' }
+}
+
+/** Whole days left in the sprint; none once it is said when it ends. */
+export const daysLeft = ({
+  days,
+  day,
+  ends,
+}: Pick<ActiveSprintView, 'days' | 'day' | 'ends'>): number =>
+  ends ? 0 : days - day
 
 /** The sprint day the item joined, when it came after the start. */
 function dayAdded(record: SprintItemRecord, sprint: SprintRecord): number {

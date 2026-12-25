@@ -1,8 +1,11 @@
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { localEnvironment } from '../http/local-env'
-import { ProxyAgent } from 'undici'
-import { outbound } from '../http/outbound'
+import type { ProxyAgent } from 'undici'
+import { bypassesProxy } from '../http/no-proxy'
+import { isWebPage, type ConnectionFailure } from '../connections/failure'
+import { outbound, proxySignInMessage, refusedMessage } from '../http/outbound'
+import { proxyAgent } from '../http/proxy-agent'
 import { parseJiraConnectionUrl } from '../../src/lib/workspace/jira-url'
 import type { WorkspaceStore } from './store'
 import { pendingAuthorizations } from '../http/pending-authorizations'
@@ -18,6 +21,15 @@ export const ATLASSIAN_SCOPES = [
   'read:project:jira',
   'read:issue-details:jira',
 ] as const
+/** Why Atlassian's sign-in was not renewed, so no board asks for it again. */
+export class AtlassianSignInError extends Error {
+  constructor(
+    message: string,
+    readonly reason: ConnectionFailure,
+  ) {
+    super(message)
+  }
+}
 export interface AtlassianTokens {
   accessToken: string
   refreshToken: string
@@ -53,8 +65,9 @@ function tokens(value: unknown): AtlassianTokens {
     value.expires_in <= 0 ||
     value.expires_in > 86400
   )
-    throw new Error(
+    throw new AtlassianSignInError(
       'Atlassian authorization could not be completed. Connect again.',
+      'sign-in-refused',
     )
   return {
     accessToken: value.access_token,
@@ -94,44 +107,67 @@ export function loadAtlassianProvider(
   )
     return null
   let dispatcher: ProxyAgent | undefined
-  const proxy =
-    env.STEERLOOM_ATLASSIAN_PROXY || env.HTTPS_PROXY || env.HTTP_PROXY
+  const chosen = env.STEERLOOM_ATLASSIAN_PROXY
+  const proxy = chosen || env.HTTPS_PROXY || env.HTTP_PROXY
   if (proxy) {
     try {
       const parsed = new URL(proxy)
       if (!['https:', 'http:'].includes(parsed.protocol)) return null
-      dispatcher = new ProxyAgent(parsed.href)
+      dispatcher = proxyAgent(parsed.href)
     } catch {
       return null
     }
   }
+  // A proxy named for this sign-in alone is used as it stands; the
+  // installation's proxy has its exceptions.
+  const route = (address: string) =>
+    chosen || !bypassesProxy(address) ? dispatcher : undefined
   async function tokenRequest(body: Record<string, string>) {
-    const response = await outbound(
-      'board',
-      'https://auth.atlassian.com/oauth/token',
-      {
-        method: 'POST',
-        redirect: 'error',
-        dispatcher,
-        signal: AbortSignal.timeout(15000),
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({
-          ...body,
-          client_id: clientId,
-          client_secret: secret,
-        }),
+    const address = 'https://auth.atlassian.com/oauth/token'
+    const response = await outbound('board', address, {
+      method: 'POST',
+      redirect: 'error',
+      dispatcher: route(address),
+      signal: AbortSignal.timeout(15000),
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
       },
-    )
-    if (!response.ok) {
+      body: JSON.stringify({
+        ...body,
+        client_id: clientId,
+        client_secret: secret,
+      }),
+    }).catch((caught: unknown) => {
+      const refused = refusedMessage(caught)
+      throw new AtlassianSignInError(
+        refused ??
+          proxySignInMessage(caught) ??
+          'Atlassian’s sign-in could not be reached. Check your network, VPN or proxy.',
+        refused ? 'not-allowed' : 'unreachable',
+      )
+    })
+    if (isWebPage(response)) {
       await response.body?.cancel()
-      throw new Error(
-        'Atlassian authorization expired or was revoked. Connect again.',
+      throw new AtlassianSignInError(
+        'A web page answered in place of Atlassian’s sign-in. Your network may block it.',
+        'unreachable',
       )
     }
-    return tokens(await response.json())
+    if (!response.ok) {
+      await response.body?.cancel()
+      const { status } = response
+      throw status === 429 || status >= 500
+        ? new AtlassianSignInError(
+            'Atlassian cannot renew the sign-in right now. Try again in a few minutes.',
+            status === 429 ? 'too-many-requests' : 'unreachable',
+          )
+        : new AtlassianSignInError(
+            'Atlassian authorization expired or was revoked. Connect again.',
+            'sign-in-refused',
+          )
+    }
+    return tokens(await response.json().catch(() => undefined))
   }
   return {
     redirectUri,
@@ -157,20 +193,18 @@ export function loadAtlassianProvider(
     refresh: (refresh_token) =>
       tokenRequest({ grant_type: 'refresh_token', refresh_token }),
     async resources(token) {
-      const response = await outbound(
-        'board',
-        'https://api.atlassian.com/oauth/token/accessible-resources',
-        {
-          method: 'GET',
-          redirect: 'error',
-          dispatcher,
-          signal: AbortSignal.timeout(15000),
-          headers: {
-            Accept: 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
+      const address =
+        'https://api.atlassian.com/oauth/token/accessible-resources'
+      const response = await outbound('board', address, {
+        method: 'GET',
+        redirect: 'error',
+        dispatcher: route(address),
+        signal: AbortSignal.timeout(15000),
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
         },
-      )
+      })
       if (!response.ok) {
         await response.body?.cancel()
         throw new Error('Could not verify the authorized Jira site.')

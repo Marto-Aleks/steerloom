@@ -32,7 +32,8 @@ steerloom
 
 npm installs one ready-built package, with no dependencies and no install
 scripts; `steerloom` starts it and opens it in your browser. While it runs,
-`steerloom brief` prints a briefing right in the command window. Each release
+`steerloom brief` prints a briefing, or with `--week` a weekly status, right in
+the command window. Each release
 also carries the package as a file to check and install without the registry.
 Details: [LOCAL-SETUP.md](LOCAL-SETUP.md).
 
@@ -44,6 +45,12 @@ can contact and the policy file that limits it.
 
 ## What it shows
 
+- **Which team needs you first, on your own computer.** Opening Steerloom reads
+  your boards and shows one card each: what to raise, what changed since the
+  last working day, and when the work is likely to be done: a date, or how much
+  of the running sprint.
+- **A weekly status in one click.** What finished, what is late, how the date
+  moved and what you need from the people you send it to. No AI key needed.
 - **What needs a decision today.** Items past your team's own usual time,
   work piling up in one stage, and more started than finished, each with the
   items behind it.

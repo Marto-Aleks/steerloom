@@ -154,6 +154,41 @@ describe('buildBriefing', () => {
     expect(briefing.summary).toBe('Usual is 7 days, from 20 finished items.')
   })
 
+  it('is not steady while the date moves away, and says so when nothing else is wrong', () => {
+    const later = buildBriefing({ ...steadyInput, dateLater: true })
+    expect(later.tone).toBe('watch')
+    expect(later.headline).toBe('Delivery is moving, but the date moved later.')
+    // Late work and warnings say more than the date they move.
+    expect(
+      buildBriefing({
+        ...steadyInput,
+        dateLater: true,
+        signals: [concentration],
+      }).headline,
+    ).toContain('piling up')
+    expect(
+      buildBriefing({ ...steadyInput, dateLater: true, beyondLimitCount: 2 })
+        .tone,
+    ).toBe('attention')
+  })
+
+  it('does not call a board steady or moving on which nothing moves', () => {
+    const still = (more: Partial<BriefingInput>) =>
+      buildBriefing({ ...steadyInput, still: true, ...more }).headline
+    expect(still({})).toBe(
+      'Nothing is moving right now: 20 items finished, typical time 5 days.',
+    )
+    expect(still({ dateLater: true })).toBe(
+      'Nothing is moving right now, and the date moved later.',
+    )
+    expect(still({ completedCount: 3 })).toBe(
+      'Nothing is moving right now, and only 3 items have finished so far.',
+    )
+    expect(still({ signals: [concentration] })).toBe(
+      'Nothing is moving right now, and work is piling up in “In progress”.',
+    )
+  })
+
   it('uses singular grammar for one delayed item and decimals for P85', () => {
     const briefing = buildBriefing({
       ...steadyInput,
@@ -288,8 +323,8 @@ describe('stage loads', () => {
 
   it('calls out a pile-up where finished work spent most of its time', () => {
     const piled = [
-      { id: 'a', name: 'In progress', count: 5, timeShare: 0.76 },
-      { id: 'b', name: 'Review', count: 6, timeShare: 0.24 },
+      { id: 'a', name: 'In progress', count: 9, timeShare: 0.65 },
+      { id: 'b', name: 'Review', count: 2, timeShare: 0.35 },
     ]
     expect(pileUpStage(piled)?.name).toBe('In progress')
     const spread = [
@@ -303,6 +338,17 @@ describe('stage loads', () => {
         { id: 'a', name: 'In progress', count: 2, timeShare: 0.9 },
         { id: 'b', name: 'Review', count: 9, timeShare: 0.1 },
       ]),
+    ).toBeNull()
+    // As much work as the stage's share of the time explains.
+    expect(
+      pileUpStage([
+        { id: 'a', name: 'In progress', count: 7, timeShare: 0.65 },
+        { id: 'b', name: 'Review', count: 4, timeShare: 0.35 },
+      ]),
+    ).toBeNull()
+    // One measured stage always holds all of the work.
+    expect(
+      pileUpStage([{ id: 'a', name: 'Doing', count: 12, timeShare: 1 }]),
     ).toBeNull()
     // Unknown time shares: never a pile-up.
     expect(

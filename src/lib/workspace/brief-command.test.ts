@@ -4,11 +4,14 @@ import { briefCommand, comparableName } from './brief-command'
 /* Fictional dashboards: no real board. */
 const board = (name: string, id = 'jira-1:42') => ({ id, name })
 
-it('names the dashboard as it is called, with --sprint for the sprint', () => {
+it('names the dashboard as it is called, with a word for another message', () => {
   const checkout = board('Checkout')
   expect(briefCommand(checkout, [checkout])).toBe('steerloom brief "Checkout"')
-  expect(briefCommand(checkout, [checkout], { sprint: true })).toBe(
+  expect(briefCommand(checkout, [checkout], 'sprint')).toBe(
     'steerloom brief "Checkout" --sprint',
+  )
+  expect(briefCommand(checkout, [checkout], 'week')).toBe(
+    'steerloom brief "Checkout" --week',
   )
 })
 

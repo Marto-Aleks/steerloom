@@ -230,12 +230,13 @@ export class WorkspaceStore {
       ...(user.needsWorkspaceName ? { needsWorkspaceName: true } : {}),
       workspaceName: user.workspaceName,
       connections: user.connections.map(
-        ({ id, name, provider, projectKey, jiraEdition }) => ({
-          id,
+        ({ id: connectionId, name, provider, projectKey, jiraEdition }) => ({
+          id: connectionId,
           name,
           provider,
           projectKey,
           ...(jiraEdition ? { jiraEdition } : {}),
+          ...this.site(id, connectionId),
         }),
       ),
       dashboards: user.dashboards,
@@ -253,6 +254,18 @@ export class WorkspaceStore {
       ...(user.github ? { github: storedGithub(user.github) } : {}),
       ...(user.figma ? { figma: figmaSummary() } : {}),
     })
+  }
+  /**
+   * The host a connection is read from, so the page does not ask a silent one
+   * again for each project. Taken from the encrypted settings, never saved.
+   */
+  private site(userId: string, connectionId: string): { site?: string } {
+    try {
+      const { baseUrl } = this.connection(userId, connectionId)
+      return baseUrl ? { site: new URL(baseUrl).host } : {}
+    } catch {
+      return {}
+    }
   }
   /** Users with a saved AI key: for local tools that run without a session. */
   aiUserIds(): string[] {

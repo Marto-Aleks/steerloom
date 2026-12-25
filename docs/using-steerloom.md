@@ -16,12 +16,48 @@ your briefing) and the Jira, Trello and demo choices. The AI assistant card
 appears once there is a first briefing. On the hosted site, signing in with a
 single workspace (or creating one) opens it directly.
 
-Once there are dashboards, the workspace prioritizes saved dashboards and
-existing connections. Expand **Add a board connection** for another provider or
-the demo. Provider cards,
-saved dashboards and connections use locally bundled official Jira and Trello
-icons. Compact connection rows keep board selection and disconnect actions
-together, with wrapping controls on small screens.
+Once there are dashboards, the workspace shows one card per dashboard, then
+the connections. **Connect another board** adds one from any provider. Compact
+connection rows keep board selection and disconnect actions together, with
+wrapping controls on small screens.
+
+### Which team needs you first
+
+On your own computer, opening Steerloom reads your saved boards, one after the
+other, and puts the team that needs you most first: "Checkout needs you first".
+Each card says how many things to raise and the first of them, what changed
+since the last working day, and the date by which as many items as are active
+now are 85% likely to be finished. On a board with a running sprint the card
+speaks about the sprint. The cards fill one by one, and any briefing can be
+opened meanwhile. When a board cannot be read again, its card keeps the figures
+it had and says so. A card does not wait long for GitHub: while pull requests
+are still being read, or when they could not be read, the line above the cards
+says so, as something that waits there would be missing.
+
+Until the page is loaded again, a board is read again only when you ask for it
+(**Read again**, **Try again**, opening its briefing or saving its settings),
+connect, change or disconnect GitHub, or come back to **Workspace** on a later
+day. A page left open since an earlier day names the day its all-clear was
+for. Beyond twelve boards of your own, a
+card says **Read it now** and waits for you. With one board of your own
+(made-up teams do not count), Steerloom opens its briefing instead. On the
+hosted site the cards show no figures and read nothing; signing in opens the
+briefing you read last, which reads that board.
+
+What a card's status means:
+
+| Status        | A team without a running sprint                                                                                                                                                                                                                                                                                                                               | With a running sprint                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| **At risk**   | At least two items past the usual limit, a third or more of the active work, and one and a half times this team's own usual share. It needs ten finished items to know what is usual. A week or more without any move on the board, such as a holiday, is not counted while it lasts and for two weeks after, unless such quiet weeks are usual for the team. | The Sprint tab says the sprint is at risk.                       |
+| **Watch**     | There is something to raise, or the 85% date is further away than in each of the last four weeks, by three days and by a fifth.                                                                                                                                                                                                                               | There is something to raise, or the sprint is past its end date. |
+| **Too early** | Fewer than ten items finished in the period measured, and nothing to raise.                                                                                                                                                                                                                                                                                   | No forecast yet, and nothing to raise.                           |
+| **On track**  | None of these.                                                                                                                                                                                                                                                                                                                                                | None of these.                                                   |
+
+It is a judgement by fixed rules on what the board shows. A team in trouble that
+does not show it on the board can still read **On track**, and a healthy team can
+read **At risk** after an unusual week. Where nothing on the board has moved for
+five weekdays, the card of a team without a running sprint says since when: you
+know whether it was a holiday.
 
 Disconnecting a source removes its saved credentials and associated dashboards.
 Removing a dashboard deletes only its configuration and team notes. Both ask
@@ -50,8 +86,9 @@ visit.
 
 ## Dashboards and flow analysis
 
-1. Connect Jira, Trello or Azure DevOps (Azure Boards) and select up to ten boards at a time, or explore the
-   demo.
+1. Connect Jira, Trello or Azure DevOps (Azure Boards) and select up to ten
+   boards at a time, or explore the demo: three made-up teams on your own
+   computer, one on the hosted site.
 2. Configure the measured workflow stages, item types, and analysis period.
    Exiting the selected stages is the completion rule.
 3. Resolve structural data-quality findings and save the dashboard.
@@ -63,11 +100,12 @@ visit.
    in a sheet over the briefing; the numbers update when the new scope is
    saved. Target time and presets stay on the full setup screen (⋯ → Adjust
    report).
-6. Return to **Workspace** to open another dashboard. A return visit opens
-   the briefing read last time; Workspace stays one click away in the top
-   bar. Opening a dashboard reuses a board the server loaded in the last ten
-   minutes; **Refresh board** always asks the provider again. Settings are
-   preserved either way.
+6. Return to **Workspace** to open another dashboard. On your own computer
+   Steerloom opens there; with one board of your own, and on the hosted site, it
+   opens the briefing (the one read last). A reload stays on the briefing you had
+   open. A board the server loaded in the last ten minutes is reused; **Refresh
+   board** and **Read again** always ask the provider. Settings are preserved
+   either way.
 
 While a board loads, Steerloom shows what it is doing: **Reading board
 settings**, **Finding items on the board** (with the number found), **Reading
@@ -89,11 +127,14 @@ they apply. The **⋯** menu beside the headline holds **Refresh board**,
 **Adjust report** (owners and admins) and **How this was measured**, which
 shows the measured stages, period, refresh time and source, explains the
 completion rule, and exposes the data-quality checks and cohort exclusions.
-Demo boards carry a **Demo data** tag in the top bar.
+Made-up boards have names ending in "· Demo" and a **Demo data** tag, on their
+card and in the top bar. They come after your own boards and never make the
+headline while you have one.
 
-The briefing reads top to bottom with each fact shown once and nothing
-collapsed: the headline and the items past the usual limit with **Where work
-sits now** beside them; **Needs a decision today**, one row per signal; **When
+The briefing reads top to bottom with each fact shown once: the headline; what
+changed since the last working day (**Since Friday**: finished, newly late, and
+the 85% date, with what it was if it moved; a count opens its items); the items
+past the usual limit with **Where work sits now** beside them; **Needs a decision today**, one row per signal; **When
 current work could finish**; and **How the team is trending**, three numbers
 (throughput, cycle time, usual limit) with their change against the previous
 period and a small trend line, above two charts side by side: items finished
@@ -120,7 +161,8 @@ below is not shown as a label; it decides which headline is used:
 - **Needs attention**: at least one active item is past the usual limit (P85),
   or a critical signal fired.
 - **Watch**: a warning signal (for example work piling up in one stage or a
-  throughput drop), or fewer than ten finished items.
+  throughput drop), the 85% date further away than in each of the last four
+  weeks (by three days and by a fifth), or fewer than ten finished items.
 - **Steady**: none of the above.
 
 The summary is one sentence: the usual limit (P85) and the number of finished
@@ -129,8 +171,9 @@ data. Other signals get one row each under **Needs a decision today**; its
 count includes the hero card above it. "Where work sits now" shows active
 items per measured stage and the share of finished items' time each stage
 took. A stage is a pile-up when finished work spent 60% or more of its measured
-time there and at least four active items sit there now; where work sits today
-alone never triggers it, since a snapshot of counts is noise.
+time there, at least four active items sit there now, and they are clearly more
+of the active work than that share of time explains (15 points more); where work
+sits today alone never triggers it, since a snapshot of counts is noise.
 
 Two signals read who holds the active work (the Jira assignee, the first
 member on a Trello card, Azure DevOps Assigned To). **Work piles on one
@@ -195,10 +238,12 @@ today**, each as the claim, the facts behind it and one thing to agree. It is
 shorter than the cards: a signal lists at most three item keys and counts the
 rest, and sentences that only explain a rule are left out.
 
-Under the signals come two lines from the briefing's own cards: **Forecast**
-(the 85% date for the active work) and **Flow** (throughput and typical time,
-each with its change against the previous period when that period's history
-is complete). A line with nothing to say is left out. When nothing needs
+Under the signals come up to three lines from the briefing's own cards:
+**Forecast** (the date by which as many items as are active now are 85% likely
+to be finished), **Flow** (throughput and typical time, each with its change
+against the previous period when that period's history is complete) and **Since
+Friday**, or **Since yesterday** (what finished, what is newly late, and the
+85% date when it moved). A line with nothing to say is left out. When nothing needs
 raising, the message says so with the briefing's headline. The last line says
 "From Steerloom".
 
@@ -221,6 +266,30 @@ when the sprint is on track. Between sprints the message says how the last
 one ended: what finished, what was carried over or left out, and what was
 added. The sprint goal is left out, like item titles.
 
+### Weekly status
+
+**Weekly status**, on a team's card and beside **Copy briefing** on both tabs of
+a briefing, puts a message for stakeholders on the clipboard, up to four lines long:
+
+- **Finished:** how many items in the last seven days, the latest three by
+  title, and how that compares with a usual week. With a sprint in the message,
+  finished means what it means in the sprint: in the board's last column.
+  Without one it means past the stages you measure, and work that was done
+  without passing them is named apart. Either way it counts the item types you
+  measure.
+- **In progress:** how many now, and how many are past the usual limit.
+- **Forecast:** the 85% date and, when it clearly moved, what it was a week ago.
+  With a running sprint, how many of all its items are likely to be done, and
+  how many were added or taken out since then. An item closed as Won't Do counts
+  as taken out.
+- **Needed from you:** one ask, the most important one, or "Nothing this week."
+
+Fixed rules write it, so it needs no AI key. It asks no server and nothing is
+saved. It names no people. Trello and Azure DevOps do not tell Steerloom which
+items wait for another one, so there the ask is never about that. Read it before
+you send it: the names of the team and its sprint are in it, and up to four item
+titles, in quotation marks and with "…" in place of a web or mail address.
+
 ### In Terminal or PowerShell
 
 With Steerloom [on your own computer](../LOCAL-SETUP.md) and running, a
@@ -230,12 +299,14 @@ command prints the same message:
 steerloom boards
 steerloom brief "Checkout"
 steerloom brief "Checkout" --sprint
+steerloom brief "Checkout" --week
 ```
 
 The first lists your saved dashboards. The second prints one briefing; part of
 the name is enough, and with one dashboard you can leave the name out. The
 third prints the message of the running sprint, or one for each when several
-run. **Get the Terminal command** (PowerShell on Windows) in a briefing's ⋯
+run. The fourth prints the weekly status, without item titles; `--week` and
+`--sprint` do not go together. **Get the Terminal command** (PowerShell on Windows) in a briefing's ⋯
 menu has the command for that dashboard, ready to copy.
 
 The running Steerloom reads the board as it does for the page, with the
@@ -243,7 +314,8 @@ connection and the view settings you saved, and calculates the briefing on
 your computer. The answer alone goes to standard output, and everything about
 it (what is being read, a hint, an error) to standard error, so it can be piped
 or copied. For use in a script, the command ends with 0 when it printed, 1 when
-the running Steerloom did not accept it or did not show that it is yours, 2
+the running Steerloom did not accept it, is from before the option you used or
+did not show that it is yours, 2
 when none is running, 3 when no dashboard or sprint fits, and 4 when the board
 could not be read.
 
@@ -405,10 +477,12 @@ planning.
   pt") when a board's estimates are spread out, so that each row holds enough
   items.
 - **What counts.** An item is done in the board's last column, as in Jira's
-  sprint report. It is not started in any column before the first that Jira
+  sprint report; a column for dropped work behind it, such as Won't do, is
+  passed over. It is not started in any column before the first that Jira
   counts as in progress (Backlog, Ready and the like), or the first column when
   the board has no status categories. Work closed as Won't Do, Duplicate and
-  the like never counts as finished: it leaves the running sprint, counts as
+  the like, by its resolution or by the name of its status, never counts as
+  finished: it leaves the running sprint, counts as
   planned work that did not finish in a past one, and is left out of the
   forecast.
 
@@ -636,8 +710,9 @@ each calendar day of the last eight weeks (days with nothing finished count
 too). It then plays out 10,000 possible futures by drawing random days from that
 history. The result is a range with confidence levels:
 
-- **Finish the current work**: the dates by which the items now in the selected
-  columns are finished in 50%, 70%, 85%, and 95% of the simulated futures.
+- **Finish the current work**: the dates by which as many items as are now in
+  the selected columns are finished in 50%, 70%, 85%, and 95% of the simulated
+  futures. It counts items, so it does not promise the ones in progress by name.
   Anything later than a year is reported as "beyond a year".
 - **Next two weeks**: at least X items with 85% confidence, and about Y items
   as the typical (50%) outcome.

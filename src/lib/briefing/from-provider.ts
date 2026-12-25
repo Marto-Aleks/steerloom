@@ -29,10 +29,20 @@ export async function boardFromProvider(
   connection: BoardConnection,
   boardId: string,
   payload: unknown,
-  signal?: AbortSignal,
+  {
+    signal,
+    readAt,
+  }: {
+    signal?: AbortSignal
+    /** When the server read it: what it keeps in memory is minutes older. */
+    readAt?: unknown
+  } = {},
 ): Promise<FlowBoardSnapshot> {
+  const snapshot = await convertBoard(connection, boardId, payload, signal)
   return withPossibleDates(
-    await convertBoard(connection, boardId, payload, signal),
+    typeof readAt === 'string' && Number.isFinite(Date.parse(readAt))
+      ? { ...snapshot, loadedAt: readAt }
+      : snapshot,
   )
 }
 

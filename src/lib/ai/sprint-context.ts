@@ -1,4 +1,9 @@
-import type { SprintBriefing, SprintItemState } from '../statistics/sprint'
+import {
+  daysLeft,
+  sprintLeftOut,
+  type SprintBriefing,
+  type SprintItemState,
+} from '../statistics/sprint'
 import type { AiSprintContext, AiSprintItemState } from './report-context'
 
 /*
@@ -54,9 +59,7 @@ export function toAiSprintContext(
             day: active.day,
             days: active.days,
             // Whole days, as the Sprint tab shows them.
-            daysLeft: Number.isFinite(end)
-              ? Math.max(0, active.days - active.day)
-              : 0,
+            daysLeft: Number.isFinite(end) ? Math.max(0, daysLeft(active)) : 0,
             ...(active.sample
               ? {
                   forecast: {
@@ -176,7 +179,7 @@ export function toAiSprintContext(
       added: view.added.length,
       // What did not finish, by where it went. "Removed" alone would lump
       // work carried into the next sprint with work taken out for good.
-      backToBacklog: view.removed.length - view.movedOn.length,
+      backToBacklog: sprintLeftOut(view).length,
       carriedOver: view.carriedOver.length,
       ...(unit === 'points'
         ? {

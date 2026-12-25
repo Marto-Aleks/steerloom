@@ -7,11 +7,14 @@
 
 const LOOPBACK = /^(?:localhost|127(?:\.\d{1,3}){3}|\[?::1\]?)$/i
 
+/** The host of a URL names this computer itself. */
+export const isThisComputer = (hostname: string) => LOOPBACK.test(hostname)
+
 export function sendsSecretsSafely(address: string): boolean {
   try {
     const url = new URL(address)
     if (url.protocol === 'https:') return true
-    return url.protocol === 'http:' && LOOPBACK.test(url.hostname)
+    return url.protocol === 'http:' && isThisComputer(url.hostname)
   } catch {
     return false
   }

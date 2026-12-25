@@ -197,15 +197,18 @@ Steerloom with this message instead of an error page.
 
 ### History limits
 
-The connector loads up to 5,000 cards and 20,000 relevant actions. It fails
-explicitly at the event limit rather than silently reporting truncated history.
-Cards without a verified creation/list-history chain are excluded with a visible
-warning. Archived completions remain in history; archived cards do not count as
-active WIP. Card moves between boards can make history incomplete. List names
-and positions are not used to invent transition timestamps.
+The connector loads up to 5,000 cards and 25,000 relevant actions: cards
+created, moved and archived. It fails explicitly at the event limit rather than
+silently reporting truncated history. Cards without a verified
+creation/list-history chain are excluded with a visible warning. Archived
+completions remain in history; other archived cards count as active WIP up to
+the day they were archived. Card moves between boards can make history
+incomplete. List names and positions are not used to invent transition
+timestamps.
 
-Trello supports current WIP, cycle-time trends, and throughput. Period-end WIP
-comparisons are unavailable because archive/restore history is not collected.
+Trello supports current WIP, cycle-time trends, throughput, and what changed
+since an earlier day. Period-end WIP comparisons are left out: of a card that
+was archived and restored, only the last archiving is read.
 
 ## Azure DevOps (Azure Boards), preview
 
@@ -330,10 +333,17 @@ Reads that a provider throttles or briefly fails (429, 502, 503, 504) are
 tried up to three times in all, honouring `Retry-After`. Board history is streamed
 to the browser as newline-delimited JSON and gzip-compressed per line when the
 browser accepts it. The server keeps the last twenty loaded boards in memory
-for ten minutes (payloads only, never credentials): opening the same board
-again, or another person opening it, costs no provider requests; `?fresh=1`
-(the Refresh action) bypasses the copy, and disconnecting forgets the
-connection's boards.
+for ten minutes each, then drops them (payloads only, never credentials):
+opening the same board again, or another person opening it, costs no provider
+requests; `?fresh=1` (**Refresh board**, **Read again**) bypasses the copy, and
+disconnecting forgets the connection's boards, one that is still being read
+included.
+
+On a person's own computer, opening Steerloom reads the saved boards one after
+the other, at most twelve. A refused sign-in stops the reading for that
+connection: its other boards are not asked. A "too many requests" answer or no
+network stops it for every connection to that host. A read that breaks off
+after the provider had answered is about its own board only.
 
 ## Network proxies
 
@@ -343,16 +353,16 @@ from source. Restart after changing it (`steerloom stop; steerloom`, or the
 development server). Proxy routing is installation-wide; account credential
 isolation is unchanged. TLS verification stays enabled for every proxy.
 
-| Variable                    | Applies to                                                                                      |
-| --------------------------- | ----------------------------------------------------------------------------------------------- |
-| `HTTPS_PROXY`               | Outbound connector requests (Jira API requests use this installation proxy).                    |
-| `FLOWLENS_TRELLO_PROXY`     | Trello only. Unset reuses the installation's Jira proxy; `direct` bypasses it. Jira unaffected. |
-| `STEERLOOM_ATLASSIAN_PROXY` | Atlassian OAuth requests only; otherwise the installation `HTTPS_PROXY`/`HTTP_PROXY` is used.   |
-| `STEERLOOM_GOOGLE_PROXY`    | Google token and signing-key requests only; see [authentication](authentication.md).            |
-| `STEERLOOM_SUPABASE_PROXY`  | Supabase requests; overrides the `HTTPS_PROXY`/`HTTP_PROXY` fallback.                           |
-| `FLOWLENS_AI_PROXY`         | Requests to the AI provider only (local installs).                                              |
-| `NO_PROXY`                  | Addresses reached directly: Jira, Azure DevOps Server and AI endpoints, e.g. `*.example.com`.   |
-| `STEERLOOM_SYSTEM_PROXY`    | `off`: the local app does not read the computer's own proxy settings (see below).               |
+| Variable                    | Applies to                                                                                                 |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `HTTPS_PROXY`               | Outbound connector requests (Jira API requests use this installation proxy).                               |
+| `FLOWLENS_TRELLO_PROXY`     | Trello only: an address, or `direct` for none. Unset shares `HTTPS_PROXY` and its exceptions.              |
+| `STEERLOOM_ATLASSIAN_PROXY` | Atlassian OAuth requests only. Unset shares `HTTPS_PROXY`/`HTTP_PROXY` and their exceptions.               |
+| `STEERLOOM_GOOGLE_PROXY`    | Google token and signing-key requests only; see [authentication](authentication.md).                       |
+| `STEERLOOM_SUPABASE_PROXY`  | Supabase requests; overrides the `HTTPS_PROXY`/`HTTP_PROXY` fallback.                                      |
+| `FLOWLENS_AI_PROXY`         | Requests to the AI provider only (local installs).                                                         |
+| `NO_PROXY`                  | Exceptions to `HTTPS_PROXY` and `FLOWLENS_AI_PROXY`: boards, code hosts and AI endpoints reached directly. |
+| `STEERLOOM_SYSTEM_PROXY`    | `off`: the local app does not read the computer's own proxy settings (see below).                          |
 
 When neither `HTTPS_PROXY` nor `HTTP_PROXY` is set, the local app reads the
 computer's own fixed proxy and its exceptions once at each start, as the
@@ -360,9 +370,16 @@ browser does (`scutil --proxy` on macOS, `reg query` on Windows; nothing on
 Linux). `STEERLOOM_SYSTEM_PROXY=off`, or `systemProxyLookup` in the
 [policy file](software-request.md#the-policy-file), stops that. Automatic
 proxy files (PAC) are not followed, and a proxy that asks for a sign-in of
-its own is not supported. A company Jira listed in those exceptions is
-reached directly. When the proxy answers for Jira
-with a web page, the error says so: add the Jira address to `NO_PROXY`.
+its own is not supported. A board, code host or AI service named in those
+exceptions is reached directly, and `NO_PROXY=*.example.com` names one more by
+hand.
+This computer itself, such as a model on `localhost`, is always reached directly.
+A proxy set for one service alone (Trello, the Atlassian sign-in) is used as it
+stands. When the proxy answers for Jira with a web page, the error says so: add
+the Jira address to `NO_PROXY`. A web page in place of Trello, Jira Cloud,
+Azure DevOps, GitHub, Figma or the AI service is reported as such, and the
+other boards of that connection are not asked. A proxy that hangs up is asked
+once per attempt.
 When the computer has no proxy at all and the company network still answers
 with a web page, the company usually expects its own proxy tool on each
 computer (it signs in to the company proxy and listens locally): the error
@@ -412,7 +429,7 @@ when the route says "azure". Model names are passed as given, including
 provider prefixes such as `anthropic/claude-sonnet-5-5`. Many such gateways
 block the model list: then the chat check, not the list, decides whether the
 key is accepted, and an empty model field asks for the model name instead of
-calling the key wrong.
+calling the key wrong, with what the gateway said.
 
 **Paste an example request.** Under the endpoint field, the Company form
 takes the `curl` example a company AI team hands out. Steerloom reads the

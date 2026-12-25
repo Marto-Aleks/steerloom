@@ -194,7 +194,8 @@ export interface WorkspaceSession {
   }
   needsWorkspaceName?: boolean
   workspaceName: string
-  connections: WorkspaceConnection[]
+  /** On a person's own computer with the host each one is read from. */
+  connections: Array<WorkspaceConnection & { site?: string }>
   dashboards: SavedDashboard[]
   ai?: WorkspaceAiSettings
   github?: WorkspaceGithubSettings

@@ -154,6 +154,26 @@ describe('startFinishBalance', () => {
     ).toBe(false)
   })
 
+  it('counts work that was archived since, and is absent when nobody knows when', () => {
+    const snapshot = growing()
+    // In progress on 9 March, archived some time after its last move.
+    const archived = (archivedAt?: string) => ({
+      ...snapshot,
+      issues: snapshot.issues.map((item) =>
+        item.key === 'OLD'
+          ? { ...item, archived: true, ...(archivedAt ? { archivedAt } : {}) }
+          : item,
+      ),
+    })
+    expect(
+      startFinishBalance(archived('2026-03-20T00:00:00Z'), selected),
+    ).toMatchObject({ activeThen: 3, activeNow: 6 })
+    expect(
+      startFinishBalance(archived('2026-03-01T00:00:00Z'), selected),
+    ).toMatchObject({ activeThen: 2, activeNow: 6 })
+    expect(startFinishBalance(archived(), selected)).toBeNull()
+  })
+
   it('is absent when the history does not reach the window', () => {
     const snapshot = growing()
     snapshot.transitions = snapshot.transitions.filter(

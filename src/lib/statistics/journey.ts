@@ -63,8 +63,15 @@ export function stageZoneLookup(
         ? 'paused'
         : 'after'
   }
+  const dropped = droppedStatuses(board)
+  lookup.cancelled = (statusId) => dropped.has(statusId)
+  return lookup
+}
+
+/** The statuses that say by their own or their column's name: not delivered. */
+export function droppedStatuses(board: FlowBoard): Set<string> {
   // Column names count too: a status may be absent while its column is not.
-  const cancelledIds = new Set(
+  return new Set(
     [
       ...board.statuses,
       ...board.columns.flatMap((column) =>
@@ -74,8 +81,6 @@ export function stageZoneLookup(
       .filter(({ name }) => isCancelledResolution(name))
       .map(({ id }) => id),
   )
-  lookup.cancelled = (statusId) => cancelledIds.has(statusId)
-  return lookup
 }
 
 export type JourneyOutcome =
