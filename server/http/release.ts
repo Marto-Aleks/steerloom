@@ -12,16 +12,20 @@
  * package, so it must describe the program as it is now.
  */
 export const RELEASE = {
-  version: '2026.12.24',
+  version: '2026.12.25',
   notes: [
-    'On your own computer the Steerloom AI chat survives a reload: Steerloom keeps it in memory while it runs, for at most eight hours, and never writes it to disk',
-    'Steerloom AI says “Limited mode” when the AI service takes no tools, and what that leaves out: board search, pull-request lookups and what-if forecasts',
-    'Company computers: a policy file can switch Steerloom AI off, limit which boards and AI services Steerloom may reach, and turn off the update check. The workspace page shows the rules in force',
-    'The package carries SOFTWARE-REQUEST.md for the people who approve software: what is installed, what runs, every address it can contact, what is stored, and how to check and remove it',
-    'The log starts every line with the time, records each board read as counts and seconds, and names an error by its kind and its place in the code, never by its text',
-    'Every request to Steerloom on your own computer passes one check first: it must come from Steerloom’s own page or command on this computer. STEERLOOM_SYSTEM_PROXY=off stops the proxy lookup',
-    'steerloom says when Node.js is too old to use the computer’s own certificates (older than 22.19)',
-    'The package carries the licence texts of the libraries it bundles, as THIRD-PARTY-LICENSES.txt. The app serves them at /third-party-licenses.txt',
+    'With two or more boards on your own computer, Steerloom opens on a card for each team, the one that needs you first on top. It reads your saved boards for that, up to twelve',
+    'Weekly status, on a team’s card and in a briefing, copies a message for stakeholders: what finished, what is in progress, when it could be done and what you need from them. It needs no AI key',
+    'A briefing says what changed since the last working day: what finished, what is newly late, and the date when it moved. Copy briefing says it too',
+    'In Terminal or PowerShell, steerloom brief "Name" prints a briefing and --week a weekly status, while Steerloom runs. steerloom boards lists your dashboards',
+    'Copy briefing replaces Copy for Teams: one short message for any chat or email',
+    'The proxy exceptions set on your computer now count for Trello, GitHub and the AI service too, not only for a company Jira. A proxy that asks for a sign-in of its own is named',
+    'When a web page answers in place of a board, a code host or an AI service, Steerloom says so. A refused AI key shows the service’s own reason',
+    'Sprints: an item whose status says Won’t Do or Cancelled counts as taken out, not as done',
+    'Refresh board keeps what you change while it reads: saved team notes, the period you choose and what you fill in under Adjust report',
+    'An AI model on your own computer is always asked directly, never through a proxy',
+    'The automatic session on your own computer also needs a key that only Steerloom’s page holds, and it ends when Steerloom stops',
+    'steerloom replaces an earlier version that is still running, and the AI chat moves along',
   ],
 } as const
 
