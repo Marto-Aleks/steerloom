@@ -12,20 +12,11 @@
  * package, so it must describe the program as it is now.
  */
 export const RELEASE = {
-  version: '2026.12.25',
+  version: '2026.12.25.2',
   notes: [
-    'With two or more boards on your own computer, Steerloom opens on a card for each team, the one that needs you first on top. It reads your saved boards for that, up to twelve',
-    'Weekly status, on a team’s card and in a briefing, copies a message for stakeholders: what finished, what is in progress, when it could be done and what you need from them. It needs no AI key',
-    'A briefing says what changed since the last working day: what finished, what is newly late, and the date when it moved. Copy briefing says it too',
-    'In Terminal or PowerShell, steerloom brief "Name" prints a briefing and --week a weekly status, while Steerloom runs. steerloom boards lists your dashboards',
-    'Copy briefing replaces Copy for Teams: one short message for any chat or email',
-    'The proxy exceptions set on your computer now count for Trello, GitHub and the AI service too, not only for a company Jira. A proxy that asks for a sign-in of its own is named',
-    'When a web page answers in place of a board, a code host or an AI service, Steerloom says so. A refused AI key shows the service’s own reason',
-    'Sprints: an item whose status says Won’t Do or Cancelled counts as taken out, not as done',
-    'Refresh board keeps what you change while it reads: saved team notes, the period you choose and what you fill in under Adjust report',
-    'An AI model on your own computer is always asked directly, never through a proxy',
-    'The automatic session on your own computer also needs a key that only Steerloom’s page holds, and it ends when Steerloom stops',
-    'steerloom replaces an earlier version that is still running, and the AI chat moves along',
+    'In a briefing, an item that passed the usual limit since the last working day says “newly late” in the card that lists it',
+    'When the 85% date has moved, the forecast card says what it was before, and on which day',
+    'The “Since Friday” line above a briefing’s cards is gone, because it repeated them. The team cards and Copy briefing still say what changed',
   ],
 } as const
 
