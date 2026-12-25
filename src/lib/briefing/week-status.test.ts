@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   active,
   board,
@@ -8,6 +8,7 @@ import {
   steady,
   type Row,
 } from '../../test/flow-board'
+import { inTimeZone } from '../../test/time-zone'
 import type {
   AnalysisFilters,
   FlowBoardSnapshot,
@@ -580,15 +581,13 @@ describe('the forecast', () => {
 
   it('does not call a date a day away on that very day', () => {
     // In the far east the 30th has begun while the forecast's day is the 29th.
-    vi.stubEnv('TZ', 'Pacific/Auckland')
+    inTimeZone('Pacific/Auckland')
     const now = Date.parse('2026-12-29T20:00:00Z')
     expect(new Date(now).getDate()).toBe(30)
     const support = Array.from({ length: 84 }, (_, day) =>
       [0.1, 0.4, 0.7].map((into) => finished(day + into, 1)),
     ).flat()
-    const { Forecast } = lines(board([...support, active(0.5)], { now }))
-    vi.unstubAllEnvs()
-    expect(Forecast).toBe(
+    expect(lines(board([...support, active(0.5)], { now })).Forecast).toBe(
       '85% likely that the next item is finished by Wed 30 Dec.',
     )
   })

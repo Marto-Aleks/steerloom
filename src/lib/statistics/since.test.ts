@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   active,
   board,
@@ -8,6 +8,7 @@ import {
   steady,
   type Row,
 } from '../../test/flow-board'
+import { inTimeZone } from '../../test/time-zone'
 import type { FlowBoardSnapshot } from '../../types'
 import { computeReport } from '../briefing/report'
 import { CALM_DEMO_FILTERS, calmDemoSnapshot } from '../workspace/demo-calm'
@@ -362,8 +363,6 @@ describe('at risk', () => {
 })
 
 describe('the week the clocks change', () => {
-  afterEach(() => vi.unstubAllEnvs())
-
   it.each([
     // The last Sundays of October and March, in the first and the last hour
     // of the Monday after, when a day of 24 hours ends on another weekday.
@@ -372,7 +371,7 @@ describe('the week the clocks change', () => {
     ['2027-03-29T00:30:00'],
     ['2027-03-29T23:30:00'],
   ])('compares %s with Friday and moves no date', (monday) => {
-    vi.stubEnv('TZ', 'Europe/Sofia')
+    inTimeZone('Europe/Sofia')
     const now = Date.parse(monday)
     expect(new Date(now).getDay()).toBe(1)
     const { since, dateLater } = changes(
