@@ -350,6 +350,38 @@ describe('data-quality assessment', () => {
     expect(assessDataQuality(snapshot, filters, now).skippedStageCount).toBe(5)
   })
 
+  it('counts what went past the measured stages before anything has finished', () => {
+    const snapshot = completedSnapshot(0)
+    snapshot.board.statuses = ['Offen', 'In Arbeit', 'Rückfrage', 'Live'].map(
+      (name) => ({ id: name, name }),
+    )
+    snapshot.board.columns = snapshot.board.statuses.map(({ id, name }) => ({
+      id,
+      name,
+      statusIds: [id],
+    }))
+    for (const id of ['1', '2', '3', '4']) {
+      snapshot.issues.push({
+        id,
+        key: id,
+        issueTypeId: 'card',
+        issueTypeName: 'Card',
+        createdAt: '2026-07-10T09:00:00Z',
+      })
+      snapshot.transitions.push(
+        { issueId: id, statusId: 'Offen', enteredAt: '2026-07-10T09:00:00Z' },
+        { issueId: id, statusId: 'Live', enteredAt: '2026-07-12T09:00:00Z' },
+      )
+    }
+    expect(
+      assessDataQuality(
+        snapshot,
+        { ...filters, selectedColumnIds: ['In Arbeit'] },
+        now,
+      ).skippedStageCount,
+    ).toBe(4)
+  })
+
   it('notices work in progress that has not moved for months', () => {
     const snapshot = completedSnapshot(12)
     snapshot.issues.push({

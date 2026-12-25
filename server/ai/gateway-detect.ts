@@ -205,9 +205,14 @@ export async function detectGateway(
       // guessed address says nothing about the gateway.
       if (!tried.page && ![400, 401, 403, 404, 405].includes(tried.status))
         throw caught
-      // The gateway names the model or deployment: the format is right.
+      // The gateway names the model or deployment: the format is right. Not
+      // where it only repeats the path. A refusal may say what its keys are
+      // for, so it has to name the very model that was asked for.
+      const words = tried.reason.replace(/(?<![\w.-])\/\S+/g, '')
       if (
-        /model|deployment/i.test(tried.reason) &&
+        (isRefusal(tried)
+          ? !!secret.model && words.includes(secret.model)
+          : /model|deployment/i.test(words)) &&
         !/api[- ]?version/i.test(tried.reason)
       )
         throw caught
@@ -270,25 +275,31 @@ function explain(all: Try[], last: unknown): Error {
   // or where the key is missing.
   const tries = all.filter(({ page }) => !page)
   const pages = all.length - tries.length
-  const said = tries.find((tried) => tried.reason)?.reason
-  const gateway = said ? ` The gateway said: ${said}` : ''
+  const words = tries.map(({ reason }) => reason).filter(Boolean)
+  // Said in one place only: most likely where the key was read.
+  const own = words.find(
+    (word) => words.indexOf(word) === words.lastIndexOf(word),
+  )
+  const said = own ?? words[0]
+  const quoted = (reason?: string) =>
+    reason ? ` The gateway said: ${reason}` : ''
   // Something in between refuses it all: not a question of the key's place.
   if (pages && !tries.length) return last as Error
   // The gateway looks for the key in one place. If only one led to a page, it
   // is that one: the key was let through there, and refused as missing in
   // the others.
   if (pages === 1 && tries.every(isRefusal))
-    return new AiUpstreamError(502, PAGE_INSTEAD_OF_AI)
+    return new AiUpstreamError(502, `${PAGE_INSTEAD_OF_AI}${quoted(own)}`)
   if (tries.length && tries.every(isRefusal))
     return new AiUpstreamError(
       401,
-      `The AI gateway did not accept this key in any of the usual places (Authorization, api-key, x-api-key, Ocp-Apim-Subscription-Key, x-goog-api-key). Check that the key is complete and still active, or paste the example request your AI team gave you.${gateway}`,
+      `The AI gateway did not accept this key in any of the usual places (Authorization, api-key, x-api-key, Ocp-Apim-Subscription-Key, x-goog-api-key). Check that the key is complete and still active, or paste the example request your AI team gave you.${quoted(said)}`,
       said ?? '',
     )
   if (tries.some((t) => t.status === 404))
     return new AiUpstreamError(
       404,
-      `The AI gateway answered, but found nothing at this address in OpenAI, Anthropic or Gemini style, also with an api-version. Check the address with your AI team, or paste the example request they gave you. If the address is right, enter the model name.${gateway}`,
+      `The AI gateway answered, but found nothing at this address in OpenAI, Anthropic or Gemini style, also with an api-version. Check the address with your AI team, or paste the example request they gave you. If the address is right, enter the model name.${quoted(said)}`,
       said ?? '',
     )
   return last instanceof Error

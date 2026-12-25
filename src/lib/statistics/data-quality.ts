@@ -205,7 +205,7 @@ export function assessDataQuality(
     selectedStatusIds.size > 0
       ? boardJourneys(snapshot, filters.selectedColumnIds)
       : new Map<string, IssueJourney>()
-  const endOf = workEnds(snapshot, filters.selectedColumnIds)
+  const endOf = workEnds(snapshot, filters.selectedColumnIds, true)
   const events = orderedEventsByIssue(snapshot)
 
   uniqueIssues.forEach((issue) => {

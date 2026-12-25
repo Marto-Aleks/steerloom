@@ -12,6 +12,14 @@ it('passes on messages written for people', () => {
   expect(publicMessage(new JiraError('Jira refused the token.'), 'x')).toBe(
     'Jira refused the token.',
   )
+  // Also our own sentences with what a service said behind them.
+  const quoted = 'The AI gateway did not accept this key. '.padEnd(600, 'x')
+  expect(publicMessage(new Error(quoted), 'Failed.')).toBe(quoted)
+})
+
+it('hides what is too long to be written for people', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  expect(publicMessage(new Error('x'.repeat(601)), 'Failed.')).toBe('Failed.')
 })
 
 it('hides programming, parse and network errors behind the fallback', () => {

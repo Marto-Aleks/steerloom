@@ -289,6 +289,39 @@ describe('on-prem AI response parsing', () => {
     expect(providerReason('<html>proxy</html>', 'k')).toBe('')
   })
 
+  it('takes the bare name of a status or a code for no reason', () => {
+    // What many frameworks write there says no more than the status does.
+    for (const error of [
+      'Unauthorized',
+      'unauthorized.',
+      'Forbidden',
+      'Not Found',
+      'Not found',
+      'Bad Request',
+      'Too Many Requests',
+      'Internal Server Error',
+      'Service Unavailable',
+      'Gateway Timeout',
+      ' Gateway Time-out ',
+      'invalid_token',
+      'rate_limit_exceeded',
+      'ERR-401.2',
+    ])
+      expect(providerReason({ status: 401, error }, 'k'), error).toBe('')
+    for (const error of [
+      'Key expired on 1 December',
+      'Model not found',
+      'Not found: gpt-fictional',
+      'Clé expirée',
+      '密钥已过期',
+    ])
+      expect(providerReason({ error }, 'k'), error).toBe(`${error}.`)
+    // A service that gives its words a place of their own means them.
+    expect(providerReason({ error: { message: 'Not found' } }, 'k')).toBe(
+      'Not found.',
+    )
+  })
+
   it('lists chat models with readable names and drops others', () => {
     expect(
       readModelList({

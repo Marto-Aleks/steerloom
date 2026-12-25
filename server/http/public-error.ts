@@ -17,6 +17,8 @@ const INTERNAL_NAMES = new Set([
   'URIError',
   'AggregateError',
 ])
+/** Room for our own sentences with what a service said behind them. */
+const LONGEST = 600
 
 export function publicMessage(caught: unknown, fallback: string): string {
   if (!(caught instanceof Error)) return fallback
@@ -25,7 +27,7 @@ export function publicMessage(caught: unknown, fallback: string): string {
     INTERNAL_NAMES.has(caught.name) ||
     (typeof code === 'string' && /^(E[A-Z0-9_]+|ERR_|UND_ERR)/.test(code)) ||
     !caught.message.trim() ||
-    caught.message.length > 400
+    caught.message.length > LONGEST
   if (!internal) return caught.message
   console.error(`[hidden error] ${errorSummary(caught)}`)
   return fallback

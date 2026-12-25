@@ -343,7 +343,11 @@ export default function App() {
       const saved = again
         ? open
         : (savedNow.current.find(({ id }) => id === asked.id) ?? asked)
-      const mappingChanged = stagesChanged(loaded, saved.filters)
+      // Setup that is open stays as it is, also with no stage picked just now.
+      const inSetup = again && at === 'setup'
+      const mappingChanged =
+        !(inSetup && !saved.filters.selectedColumnIds.length) &&
+        stagesChanged(loaded, saved.filters)
       // A member cannot save a new mapping: say so before showing anything.
       if (mappingChanged && session?.workspaceRole === 'member')
         throw new Error(
@@ -363,12 +367,11 @@ export default function App() {
           : saved,
       )
       rememberLastDashboard(session, saved.id)
-      navigate(
-        configure || mappingChanged || (again && at === 'setup')
-          ? 'setup'
-          : 'report',
-        { id: saved.id, replace },
-      )
+      if (!inSetup || mappingChanged)
+        navigate(configure || mappingChanged ? 'setup' : 'report', {
+          id: saved.id,
+          replace,
+        })
       if (mappingChanged)
         setNotice(
           'This board’s workflow changed. Review the suggested stages before continuing.',
@@ -682,7 +685,9 @@ export default function App() {
               key={
                 view === 'home'
                   ? view
-                  : `${view}:${dashboard?.id}:${snapshot?.loadedAt}`
+                  : view === 'setup'
+                    ? `${view}:${dashboard?.id}`
+                    : `${view}:${dashboard?.id}:${snapshot?.loadedAt}`
               }
               part="This view"
             >

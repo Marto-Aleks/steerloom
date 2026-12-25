@@ -1639,6 +1639,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * A status's name or a code ("Not Found", "invalid_token"), which many
+ * frameworks write there: it says no more than the status does.
+ */
+const NO_REASON =
+  /^(?:[\w.-]+|bad request|payment required|not found|method not allowed|not acceptable|too many requests|internal server error|not implemented|bad gateway|service unavailable|gateway time-?out)[.!]?$/i
+
+/**
  * The provider's own error text (Anthropic and OpenAI both use
  * { error: { message } }), shortened and with the key masked just in case.
  */
@@ -1649,6 +1656,8 @@ export function providerReason(payload: unknown, apiKey: string): string {
     ? payload.error.message
     : payload.error
   if (typeof message !== 'string') return ''
+  if (typeof payload.error === 'string' && NO_REASON.test(message.trim()))
+    return ''
   const masked = apiKey ? message.split(apiKey).join('[key]') : message
   const reason = masked.replace(/\s+/g, ' ').trim().slice(0, 240)
   return reason && !/[.!?]$/.test(reason) ? `${reason}.` : reason

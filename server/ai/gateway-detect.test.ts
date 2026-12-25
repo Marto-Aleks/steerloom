@@ -145,7 +145,7 @@ describe('finding how a company AI gateway wants to be called', () => {
       path: /./,
     })
     await expect(save('https://gateway.example.com/v1', agent)).rejects.toThrow(
-      /did not accept this key in any of the usual places/,
+      /did not accept this key in any of the usual places.* The gateway said: Access denied due to missing key\.$/,
     )
     expect(calls.length).toBeLessThanOrEqual(20)
   })
@@ -158,6 +158,133 @@ describe('finding how a company AI gateway wants to be called', () => {
     })
     await expect(save('https://gateway.example.com/v1', agent)).rejects.toThrow(
       /found nothing at this address/,
+    )
+  })
+})
+
+describe('a gateway that says in plain text what is wrong', () => {
+  /** What it answers to a key in such a place at such a path. */
+  type Said = [status: number, says: string, type?: 'text/html']
+  const OK = JSON.stringify({
+    model: 'gpt-company',
+    choices: [{ message: { role: 'assistant', content: 'OK' } }],
+  })
+  function saving(
+    endpoint: string,
+    model: string,
+    says: (header: string, path: string) => Said | 'answers',
+  ) {
+    const agent = new MockAgent()
+    agent.disableNetConnect()
+    const asked: string[] = []
+    agent
+      .get('https://gateway.example.com')
+      .intercept({ path: () => true, method: 'POST' })
+      .reply((options) => {
+        const header = Object.keys(options.headers as Headers).find((name) =>
+          (options.headers as Headers)[name]?.endsWith(key),
+        )!
+        const path = String(options.path)
+        asked.push(`${header.toLowerCase()} ${path}`)
+        const said = says(header.toLowerCase(), path)
+        return said === 'answers'
+          ? { statusCode: 200, data: OK }
+          : {
+              statusCode: said[0],
+              data: said[2] ? said[1] : JSON.stringify({ error: said[1] }),
+              responseOptions: {
+                headers: { 'content-type': said[2] ?? 'application/json' },
+              },
+            }
+      })
+      .persist()
+    const saved = connectAiKey(
+      { provider: 'custom', apiKey: key, endpoint, model },
+      { dispatcher: agent },
+    )
+    return { saved, asked }
+  }
+
+  it.each([
+    'No API key for this model gateway',
+    'A key is required to use this deployment',
+  ])('goes on to the next place for the key after "%s"', async (words) => {
+    const { saved } = saving(
+      'https://gateway.example.com/v1',
+      'gpt-fictional',
+      (header) => (header === 'api-key' ? 'answers' : [401, words]),
+    )
+    await expect(saved).resolves.toMatchObject({ keyHeader: 'api-key' })
+  })
+
+  it('goes on to the next address where only the path names a model', async () => {
+    const { saved } = saving(
+      'https://gateway.example.com/azure/openai',
+      'gpt-fictional',
+      (_, path) =>
+        path.includes('/deployments/')
+          ? [404, `No route for ${path.split('?')[0]}`]
+          : 'answers',
+    )
+    await expect(saved).resolves.toMatchObject({ format: 'openai' })
+  })
+
+  it('stops where the key may not use the very model', async () => {
+    const { saved, asked } = saving(
+      'https://gateway.example.com/v1',
+      'gpt-fictional',
+      () => [401, 'This key may not use gpt-fictional'],
+    )
+    await expect(saved).rejects.toThrow(
+      'The AI provider says: This key may not use gpt-fictional.',
+    )
+    expect(asked).toHaveLength(1)
+  })
+
+  it('passes on what it says where the key was read, not what it says elsewhere', async () => {
+    const { saved } = saving(
+      'https://gateway.example.com/v1',
+      'gpt-fictional',
+      (header) => [
+        401,
+        header === 'api-key'
+          ? 'Key expired on 1 December'
+          : 'Please send a key with your request',
+      ],
+    )
+    await expect(saved).rejects.toThrow(
+      /did not accept this key .* The gateway said: Key expired on 1 December\.$/,
+    )
+  })
+
+  it('says it, too, where a page stands in one place for the key', async () => {
+    const { saved } = saving(
+      'https://gateway.example.com/v1',
+      'gpt-fictional',
+      (header) =>
+        header === 'authorization'
+          ? [403, '<!doctype html><title>Blocked</title>', 'text/html']
+          : [
+              401,
+              header === 'api-key'
+                ? 'Key expired on 1 December'
+                : 'Please send a key with your request',
+            ],
+    )
+    await expect(saved).rejects.toThrow(
+      /^A web page answered .* The gateway said: Key expired on 1 December\.$/,
+    )
+    // What it says wherever no key is found is no reason.
+    const { saved: again } = saving(
+      'https://gateway.example.com/v1',
+      'gpt-fictional',
+      (header) =>
+        header === 'authorization'
+          ? [403, '<!doctype html><title>Blocked</title>', 'text/html']
+          : [401, 'Please send a key with your request'],
+    )
+    await expect(again).rejects.toThrow(
+      /^A web page answered .* check the details of the AI connection\.$/,
     )
   })
 })
