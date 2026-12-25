@@ -60,7 +60,6 @@ import {
 import { MetricEvidenceView } from './MetricEvidenceView'
 import { stagger } from './motion'
 import { ReportMenu } from './ReportMenu'
-import { SinceStrip } from './SinceStrip'
 import { TerminalBrief } from './TerminalBrief'
 import { HeroSignal, TodayPanel } from './TodayPanel'
 import { WorkStagesPanel } from './WorkStagesPanel'
@@ -303,16 +302,18 @@ export function FlowAnalysis({
     )
     return trail?.total ? trail : undefined
   }, [sprintBriefing, review, report, agingWork])
-  const delayedItems = useMemo(
-    () =>
-      review
-        ? focusNow.delayedWorkInProgress.map(
-            (item) =>
-              activeItems.find((active) => active.item === item.item) ?? item,
-          )
-        : focusNow.delayedWorkInProgress,
-    [review, focusNow, activeItems],
-  )
+  // The hero's late items, with their code and, in the same line, which of
+  // them passed the usual limit since the last working day.
+  const delayedItems = useMemo(() => {
+    const newlyLate = new Set(changes.since?.newlyLate?.map(({ item }) => item))
+    return focusNow.delayedWorkInProgress.map((late) => {
+      const item =
+        activeItems.find((active) => active.item === late.item) ?? late
+      return newlyLate.has(item.item)
+        ? { ...item, currentStatus: `${item.currentStatus} · newly late` }
+        : item
+    })
+  }, [changes, focusNow, activeItems])
   const stageFlowLabel = selectedColumns
     .map((column) => column.name)
     .join(' → ')
@@ -808,8 +809,6 @@ export function FlowAnalysis({
             </div>
           </header>
 
-          <SinceStrip report={report} />
-
           <div
             className="briefing-stage"
             data-hero={heroSignal ? 'signal' : 'forecast'}
@@ -826,7 +825,12 @@ export function FlowAnalysis({
                 onShowAll={() => setAgingOpen(true)}
               />
             ) : (
-              <ForecastPanel result={forecast} onAsk={requestAiDraft} hero />
+              <ForecastPanel
+                result={forecast}
+                since={changes.since}
+                onAsk={requestAiDraft}
+                hero
+              />
             )}
             {loads.length ? (
               <WorkStagesPanel
@@ -889,6 +893,7 @@ export function FlowAnalysis({
           {heroSignal && (
             <ForecastPanel
               result={forecast}
+              since={changes.since}
               onAsk={requestAiDraft}
               style={stagger(forecastStep)}
             />

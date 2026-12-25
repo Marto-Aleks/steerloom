@@ -311,9 +311,8 @@
   margin-top: var(--space-3);
 }
 
-/* What changed since the last working day: rows on a team's card, one line
-   on its briefing. Red says that something got worse, and the words and the
-   arrow say it too. */
+/* What changed since the last working day: rows on a team's card. Red says
+   that something got worse, and the words and the arrow say it too. */
 .since {
   display: grid;
   gap: var(--space-2);
@@ -360,62 +359,8 @@
   font-weight: var(--font-weight-medium);
 }
 
-.since__row[data-worse='true'] dd,
-.since__row[data-worse='true'] .since__open {
+.since__row[data-worse='true'] dd {
   color: var(--status-danger-text);
-}
-
-.since[data-layout='strip'] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--space-8);
-  border: 1px solid var(--separator-soft);
-  border-radius: var(--radius-control);
-  background: var(--surface-glass);
-  padding: var(--space-1) var(--space-5);
-}
-
-.since[data-layout='strip'] .since__label {
-  font-size: var(--text-small);
-}
-
-.since[data-layout='strip'] .since__rows {
-  display: flex;
-  /* Below its label where there is no room beside it. */
-  flex: 1 1 16rem;
-  flex-wrap: wrap;
-  gap: 0 var(--space-8);
-}
-
-.since[data-layout='strip'] .since__row {
-  min-height: var(--touch-target);
-  align-items: center;
-  justify-content: start;
-  gap: var(--space-2);
-}
-
-.since[data-layout='strip'] .since__row dd {
-  font-size: var(--text-body);
-}
-
-.since__open {
-  min-width: var(--touch-target);
-  min-height: var(--touch-target);
-  margin-inline: calc((var(--touch-target) - 1ch) / -2 + var(--space-2));
-  border: 0;
-  background: transparent;
-  color: var(--accent);
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-  cursor: pointer;
-}
-
-.since__open:focus-visible {
-  border-radius: var(--radius-small);
-  outline: 3px solid var(--focus-ring);
-  outline-offset: -4px;
 }
 
 /* ⋯ report menu */

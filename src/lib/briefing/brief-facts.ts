@@ -9,8 +9,8 @@ import { forecastDay, sinceText } from './since-text'
  * What a copied brief says under its signals: when the current work could
  * finish, how the team is trending and what changed since the last working
  * day. They are the numbers of the briefing's own cards ("When current work
- * could finish", "How the team is trending", "Since Friday"), one sentence
- * each. A line with nothing to say is left out.
+ * could finish", "How the team is trending") and of the team's card on the
+ * opening screen ("Since Friday"), one sentence each. A line with nothing to say is left out.
  */
 export function briefFacts({
   forecast,

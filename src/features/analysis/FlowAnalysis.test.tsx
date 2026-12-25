@@ -63,62 +63,28 @@ it('shows every key number with its trend, and the way to the late work, on any 
   expect(screen.getByRole('button', { name: /^Show / })).toBeInTheDocument()
 })
 
-it('says what changed under the headline, and opens the items behind each count', async () => {
-  const snapshot = demoSnapshot('demo-product')
-  render(
-    <FlowAnalysis snapshot={snapshot} filters={DEMO_FILTERS} aiChat={false} />,
-  )
-  const strip = await screen.findByRole('group', { name: 'Since last week' })
-  expect(strip).toHaveTextContent(
-    /^Since last weekFinished3Newly late285% likely by\d+.* → before, now \d+/,
-  )
-
-  fireEvent.click(
-    within(strip).getByRole('button', { name: '3 finished, show them' }),
-  )
-  const done = screen.getByRole('dialog', { name: 'Finished since last week' })
-  const rows = within(done).getAllByRole('listitem')
-  expect(rows).toHaveLength(3)
-  for (const row of rows)
-    expect(row).toHaveTextContent(
-      /^DEMO-\d+.*took [\d.]+ days?\w{3} \d+ \w{3}$/,
-    )
-  fireEvent.click(within(done).getByRole('button', { name: 'Close dialog' }))
-  expect(done).not.toHaveAttribute('open')
-
-  fireEvent.click(
-    within(strip).getByRole('button', { name: '2 newly late, show them' }),
-  )
-  const late = screen.getByRole('dialog', {
-    name: 'Newly late since last week',
-  })
-  const ages = within(late)
-    .getAllByRole('listitem')
-    .map((row) => /([\d.]+) days, usual 7$/.exec(row.textContent!)?.[1])
-    .map(Number)
-  expect(ages).toHaveLength(2)
-  // Oldest first, and past the limit.
-  expect(ages[0]).toBeGreaterThanOrEqual(ages[1]!)
-  expect(ages[1]).toBeGreaterThan(7)
-})
-
-it('says when a board last moved, once nothing has moved for a week', async () => {
-  // Two weeks of quiet: nobody touched the board since.
-  const snapshot = demoSnapshot('demo-product')
-  const last = Date.parse(snapshot.loadedAt)
+it('says what changed in the cards it is about, not in a line of its own', async () => {
   render(
     <FlowAnalysis
-      snapshot={{
-        ...snapshot,
-        loadedAt: new Date(last + 14 * 86_400_000).toISOString(),
-      }}
+      snapshot={demoSnapshot('demo-product')}
       filters={DEMO_FILTERS}
       aiChat={false}
     />,
   )
-  const strip = await screen.findByRole('group', { name: /^Since/ })
-  expect(strip).toHaveTextContent(/Last move\w{3} \d+ \w{3}/)
-  expect(strip).not.toHaveTextContent('Finished')
+  const late = await screen.findByRole('list', { name: /^Oldest items past/ })
+  const rows = within(late).getAllByRole('listitem')
+  // Four are late, and two of them passed the limit since then.
+  expect(rows).toHaveLength(4)
+  expect(rows.map((row) => / · newly late/.test(row.textContent!))).toEqual([
+    false,
+    false,
+    true,
+    true,
+  ])
+  expect(
+    screen.getByText(/chance that the next 9 items are finished/),
+  ).toHaveTextContent(/^Was \w+ \w+ last week\. \d+% chance/)
+  expect(screen.queryByRole('group', { name: /^Since/ })).toBeNull()
 })
 
 it('has no comparison before the board has a history to compare with', async () => {
@@ -140,7 +106,7 @@ it('has no comparison before the board has a history to compare with', async () 
     />,
   )
   await screen.findByLabelText('Key measures')
-  expect(screen.queryByRole('group', { name: /^Since/ })).toBeNull()
+  expect(screen.queryByText(/newly late|^Was /)).toBeNull()
 })
 
 it('gives the same weekly status from either tab, under the dashboard’s own name', async () => {

@@ -1,27 +1,11 @@
 import { useId } from 'react'
-import type { SinceRow, SinceRows } from '../lib/briefing/since-text'
+import type { SinceRows } from '../lib/briefing/since-text'
 
-/**
- * What changed since the last working day: rows on a team's card, one line on
- * its briefing. A count opens the items behind it where a list is at hand.
- */
-export function SinceFacts({
-  label,
-  rows,
-  layout = 'rows',
-  onOpen,
-}: SinceRows & {
-  layout?: 'rows' | 'strip'
-  onOpen?: (row: SinceRow['id']) => void
-}) {
+/** What changed since the last working day: rows on a team's card. */
+export function SinceFacts({ label, rows }: SinceRows) {
   const labelId = useId()
   return (
-    <div
-      className="since"
-      data-layout={layout}
-      role="group"
-      aria-labelledby={labelId}
-    >
+    <div className="since" role="group" aria-labelledby={labelId}>
       <p id={labelId} className="since__label">
         {label}
       </p>
@@ -37,18 +21,7 @@ export function SinceFacts({
                   <span className="sr-only"> before, now </span>
                 </>
               )}
-              {onOpen && /^[1-9]\d*$/.test(value) ? (
-                <button
-                  type="button"
-                  className="since__open"
-                  aria-label={`${value} ${name.toLowerCase()}, show ${value === '1' ? 'it' : 'them'}`}
-                  onClick={() => onOpen(id)}
-                >
-                  {value}
-                </button>
-              ) : (
-                value
-              )}
+              {value}
             </dd>
           </div>
         ))}

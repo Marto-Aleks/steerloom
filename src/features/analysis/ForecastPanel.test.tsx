@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { DateMove, FlowSince } from '../../lib/statistics/since'
 import { ForecastPanel } from './ForecastPanel'
 
 const basis = {
@@ -84,6 +85,68 @@ describe('ForecastPanel', () => {
     expect(region).toHaveAttribute('data-variant', 'hero')
     expect(region).toHaveClass('briefing-hero')
     expect(screen.getByText(/85% likely by/)).toBeInTheDocument()
+  })
+
+  it('says what the date was only when it moved, and on which day', () => {
+    const chance = (
+      comparedWith: string,
+      date?: Pick<DateMove, 'then' | 'change'>,
+    ) => {
+      const since: FlowSince = {
+        comparedWith,
+        finished: [],
+        ...(date
+          ? {
+              date: {
+                now: '2026-06-09',
+                itemsThen: 5,
+                itemsNow: 5,
+                days: null,
+                ...date,
+              },
+            }
+          : {}),
+      }
+      const { container, unmount } = render(
+        <ForecastPanel
+          onAsk={vi.fn()}
+          since={since}
+          result={{
+            simulatedDays: 1,
+            daily: [],
+            forecast: {
+              basis,
+              finishCurrentWork: {
+                items: 5,
+                p50: '2026-06-05',
+                p70: '2026-06-07',
+                p85: '2026-06-09',
+                p95: '2026-06-12',
+                beyondYear: false,
+                withinTwoWeeksPercent: 62,
+              },
+              nextTwoWeeks: { atLeastItemsP85: 4, itemsP50: 6 },
+            },
+          }}
+        />,
+      )
+      const text = container.querySelector('.forecast__chance')!.textContent!
+      unmount()
+      return text
+    }
+    const then = '2026-06-02'
+    expect(chance('Friday', { then, change: 'later' })).toMatch(
+      /^Was (2 Jun|Jun 2) on Friday\. 62% chance/,
+    )
+    expect(chance('yesterday', { then, change: 'earlier' })).toMatch(
+      /^Was (2 Jun|Jun 2) yesterday\. 62% chance/,
+    )
+    expect(chance('Friday', { then: null, change: 'earlier' })).toMatch(
+      /^Was over a year away on Friday\. 62% chance/,
+    )
+    // Only the days that passed moved it, or there is nothing to compare.
+    expect(chance('Friday', { then })).toMatch(/^62% chance/)
+    expect(chance('Friday')).toMatch(/^62% chance/)
   })
 
   it('explains why no forecast is shown', () => {

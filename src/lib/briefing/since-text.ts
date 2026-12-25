@@ -3,9 +3,9 @@ import type { ThroughputForecastResult } from '../statistics/forecast'
 import { messageDay } from './format'
 
 /*
- * What changed, in words and in rows. The line in the copied message, the
- * strip on the briefing and the card on the opening screen all take them from
- * here, so they give the same figures and call a date "moved" by one rule.
+ * What changed, in words and in rows. The line in the copied message and the
+ * card on the opening screen both take them from here, so they give the same
+ * figures and call a date "moved" by one rule.
  */
 
 const DAY = 86_400_000
@@ -70,7 +70,7 @@ export interface SinceRows {
   rows: SinceRow[]
 }
 
-/** Finished, newly late and the 85% date, for the card and the strip. */
+/** Finished, newly late and the 85% date, for the card. */
 export function flowSinceRows({
   since,
   stillSince,

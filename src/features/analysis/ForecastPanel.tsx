@@ -1,6 +1,7 @@
 import { AskAiTag } from '../../components/AskAiTag'
 import type { CSSProperties } from 'react'
 import type { ThroughputForecastResult } from '../../lib/statistics/forecast'
+import type { FlowSince } from '../../lib/statistics/since'
 import { nextItems } from '../../lib/briefing/brief-facts'
 import { formatForecastDay as formatDay } from '../../lib/briefing/format'
 import { stagger, useCountUpOncePerSession } from './motion'
@@ -21,11 +22,14 @@ const DAY = 86_400_000
  */
 export function ForecastPanel({
   result,
+  since,
   onAsk,
   hero = false,
   style,
 }: {
   result: ThroughputForecastResult
+  /** What changed since the last working day: says where the date was then. */
+  since?: FlowSince
   onAsk: (prompt: string) => void
   /** Rendered as the briefing's hero element. */
   hero?: boolean
@@ -86,6 +90,7 @@ export function ForecastPanel({
         <p className="forecast__headline">{headline}</p>
         {finishCurrentWork && (
           <p className="forecast__chance">
+            {dateWas(since)}
             <strong>{finishCurrentWork.withinTwoWeeksPercent}%</strong> chance
             that {nextItems(finishCurrentWork.items)} finished within 14 days
           </p>
@@ -166,4 +171,18 @@ export function ForecastPanel({
       </button>
     </section>
   )
+}
+
+/**
+ * "Was 1 Jan on Friday. ", in front of the chance. Nothing when the date moved
+ * no more than the days that passed.
+ */
+function dateWas(since: FlowSince | undefined): string {
+  if (!since?.date?.change) return ''
+  const { comparedWith, date } = since
+  const day = date.then ? formatDay(date.then, false) : 'over a year away'
+  const then = ['yesterday', 'last week'].includes(comparedWith)
+    ? comparedWith
+    : `on ${comparedWith}`
+  return `Was ${day} ${then}. `
 }

@@ -131,11 +131,11 @@ Made-up boards have names ending in "· Demo" and a **Demo data** tag, on their
 card and in the top bar. They come after your own boards and never make the
 headline while you have one.
 
-The briefing reads top to bottom with each fact shown once: the headline; what
-changed since the last working day (**Since Friday**: finished, newly late, and
-the 85% date, with what it was if it moved; a count opens its items); the items
-past the usual limit with **Where work sits now** beside them; **Needs a decision today**, one row per signal; **When
-current work could finish**; and **How the team is trending**, three numbers
+The briefing reads top to bottom with each fact shown once: the headline; the
+items past the usual limit, where "newly late" marks those that passed it
+since the last working day, with **Where work sits now** beside them; **Needs a
+decision today**, one row per signal; **When current work could finish**, which
+says what the 85% date was on that day if it moved; and **How the team is trending**, three numbers
 (throughput, cycle time, usual limit) with their change against the previous
 period and a small trend line, above two charts side by side: items finished
 each week, and how long each finished item took. Method notes sit behind
@@ -238,7 +238,7 @@ today**, each as the claim, the facts behind it and one thing to agree. It is
 shorter than the cards: a signal lists at most three item keys and counts the
 rest, and sentences that only explain a rule are left out.
 
-Under the signals come up to three lines from the briefing's own cards:
+Under the signals come up to three lines on the team as a whole:
 **Forecast** (the date by which as many items as are active now are 85% likely
 to be finished), **Flow** (throughput and typical time, each with its change
 against the previous period when that period's history is complete) and **Since
