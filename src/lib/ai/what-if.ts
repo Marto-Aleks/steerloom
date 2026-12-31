@@ -1,4 +1,4 @@
-import { forecastThroughput } from '../statistics/forecast'
+import { forecastFrom } from '../statistics/forecast'
 import { confidentAtLeast } from '../statistics/sprint'
 import type { AiForecast, AiSprintContext } from './report-context'
 
@@ -10,8 +10,6 @@ import type { AiForecast, AiSprintContext } from './report-context'
 
 type RunningSprint = NonNullable<AiSprintContext['running']>
 type SprintItem = RunningSprint['items'][number]
-
-const DAY_MS = 86_400_000
 
 /** Items a result names one by one. */
 const LISTED = 10
@@ -172,28 +170,12 @@ export function finishDatesWhatIf(
   if (!forecast || 'unavailable' in forecast || !forecast.sampledDaily?.length)
     return undefined
   const { basis, sampledDaily } = forecast
-  const start = Date.parse(`${basis.sampleStart}T00:00:00.000Z`)
-  const end = Date.parse(`${basis.sampleEndExclusive}T00:00:00.000Z`)
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return undefined
-  // Each finished item again, at noon of its day: the same sample.
-  const completedExits = sampledDaily.flatMap((count, day) =>
-    Array.from({ length: count }, () =>
-      new Date(start + day * DAY_MS + DAY_MS / 2).toISOString(),
-    ),
-  )
-  const result = forecastThroughput({
-    completedExits,
-    asOf: new Date(end + DAY_MS / 2).toISOString(),
-    currentWorkInProgress: Math.min(
-      WHAT_IF_MAX_ITEMS,
-      Math.max(1, Math.floor(items)),
-    ),
-    historyStart: new Date(start).toISOString(),
-    sampleDays: sampledDaily.length,
-  })
-  if (!('forecast' in result) || !result.forecast.finishCurrentWork)
-    return undefined
-  const finish = result.forecast.finishCurrentWork
+  const finish = forecastFrom(
+    sampledDaily,
+    basis.sampleStart,
+    Math.min(WHAT_IF_MAX_ITEMS, Math.max(1, Math.floor(items))),
+  ).finishCurrentWork
+  if (!finish) return undefined
   const today = forecast.finishCurrentWork
   return {
     items: finish.items,

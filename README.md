@@ -49,8 +49,9 @@ can contact and the policy file that limits it.
   your boards and shows one card each: what to raise, what changed since the
   last working day, and when the work is likely to be done: a date, or how much
   of the running sprint.
-- **A weekly status in one click.** What finished, what is late, how the date
-  moved and what you need from the people you send it to. No AI key needed.
+- **A weekly status in one click**, for one team or for all of them. What
+  finished, what is late, how the date moved and what you need from the people
+  you send it to. No AI key needed.
 - **What needs a decision today.** Items past your team's own usual time,
   work piling up in one stage, and more started than finished, each with the
   items behind it.
@@ -58,12 +59,14 @@ can contact and the policy file that limits it.
   and merge next to the board stage, and a list of where the two disagree
   ("in progress" on the board, merged four days ago in the code).
 - **A forecast from your own history.** When the active work is likely to be
-  done, with the range, and what it assumes.
+  done, with the range, what it assumes and, when the date moved, why.
 - **Six flow numbers, each one explained.** Every number opens to show how it
-  was calculated and which items set it.
-- **Steerloom AI (optional).** Ask why something is stuck or what to raise
-  today. It answers from the briefing's evidence and bounded, read-only checks
-  on your board. It needs an AI key of your own (Anthropic, OpenAI, Gemini,
+  was calculated and which items set it. An arrow shows only when a change is
+  more than the team's usual ups and downs.
+- **Steerloom AI (optional).** Ask why something is stuck, what would win the
+  days back, or whether the team got better since October. It answers from the
+  briefing's evidence, forecasts and comparisons made in code, and bounded,
+  read-only checks on your board. It needs an AI key of your own (Anthropic, OpenAI, Gemini,
   Grok, or a company endpoint); the briefing works without one.
 
 Steerloom never scores individuals. Signals are about work and stages, not
@@ -82,8 +85,9 @@ about people.
   "server" is your own computer.
 - **No telemetry in the local version.** The hosted site keeps anonymous step
   counts, described in its [privacy notice](https://steerloom.app/privacy.html).
-- **AI sees the minimum.** A reduced report and bounded evidence you allowed;
-  never credentials, emails, attachments or worklogs.
+- **AI sees the minimum.** A reduced report, and only the items a question
+  needs; you can turn that reading off. Never credentials, emails, attachments
+  or worklogs.
 
 Details: [Using Steerloom](docs/using-steerloom.md) and
 [Providers, proxies and AI](docs/providers.md). Use Steerloom only with

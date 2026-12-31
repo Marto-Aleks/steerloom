@@ -1,13 +1,15 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { ProgressEvent } from '../../../src/lib/progress'
 import {
   contextFingerprint,
+  dayNamed,
   demoAiSetup,
   type DemoAiRecording,
   type DemoTeam,
   type RecordedAnswer,
 } from '../../../src/features/analysis/demo-ai'
+import { localEnvironment } from '../../http/local-env'
 import { finishAnswer, looksLikeCard } from '../answer-card'
 import type { SeenEvidence } from '../answer-check'
 import { runAgent } from '../agent'
@@ -38,22 +40,9 @@ const OUT = resolve(
 )
 
 function anthropicKey(): string {
-  const fromEnv = process.env.ANTHROPIC_API_KEY?.trim()
-  if (fromEnv) return fromEnv
-  const file = resolve('.env.local')
-  if (existsSync(file)) {
-    const line = readFileSync(file, 'utf8')
-      .split('\n')
-      .find((entry) => /^\s*ANTHROPIC_API_KEY\s*=/.test(entry))
-    const value = line
-      ?.split('=')
-      .slice(1)
-      .join('=')
-      .trim()
-      .replace(/^["']|["']$/g, '')
-    if (value) return value
-  }
-  throw new Error('Add ANTHROPIC_API_KEY to .env.local first.')
+  const key = localEnvironment().ANTHROPIC_API_KEY?.trim()
+  if (!key) throw new Error('Add ANTHROPIC_API_KEY to .env.local first.')
+  return key
 }
 
 async function main() {
@@ -107,22 +96,24 @@ async function main() {
         result,
         checked,
         finished,
-        // Meant as a card and not readable as one: nothing to show a visitor.
-        unreadable: !finished.card && looksLikeCard(raw),
+        // Nothing to show a visitor: meant as a card and not readable as one,
+        // or a date that is wrong tomorrow.
+        unusable:
+          !finished.card && looksLikeCard(raw)
+            ? 'it could not be read'
+            : dayNamed(finished) && `it names ${dayNamed(finished)}`,
       }
     }
-    // A model now and then writes a card that cannot be read. The demo must
-    // never replay that, so the question is asked again, three times at most.
+    // Now and then an answer is one the demo must never replay: then the
+    // question is asked again, three times at most.
     let attempt = await ask()
-    for (let again = 0; attempt.unreadable && again < 2; again++) {
-      console.log(
-        `↻ ${question.label}: the answer could not be read, asking again`,
-      )
+    for (let again = 0; attempt.unusable && again < 2; again++) {
+      console.log(`↻ ${question.label}: ${attempt.unusable}, asking again`)
       attempt = await ask()
     }
     const { started, trail, result, checked, finished } = attempt
-    if (!finished.message || attempt.unreadable)
-      throw new Error(`No readable answer for "${question.label}"`)
+    if (!finished.message || attempt.unusable)
+      throw new Error(`No usable answer for "${question.label}"`)
     const skill = result.skill as RecordedAnswer['skill']
     answers.push({
       ...question,

@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -114,7 +115,15 @@ describe('Steerloom AI contextual drafts', () => {
       'aborted',
       false,
     )
-    fireEvent.click(stop)
+    // The second click of a double click on Send is not meant for Stop.
+    fireEvent.click(stop, { detail: 2 })
+    expect(aiMocks.sendAiChat.mock.calls[0]?.[5]).toHaveProperty(
+      'aborted',
+      false,
+    )
+    // Stop becomes Send on the spot: unless the click is used up here, a
+    // browser submits the form with it, and the question goes out again.
+    expect(fireEvent.click(stop)).toBe(false)
     // The request ended, the question is back in the box, nothing reads as
     // an error and the chat holds no unanswered question.
     await waitFor(() => expect(composer).toHaveValue(prompt))
@@ -125,6 +134,8 @@ describe('Steerloom AI contextual drafts', () => {
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.queryByText('You')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }), { detail: 2 })
+    expect(aiMocks.sendAiChat).toHaveBeenCalledTimes(1)
   })
 
   it('says under a plain answer which items the AI was never given', async () => {
@@ -569,162 +580,169 @@ describe('Steerloom AI contextual drafts', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('remembers read-only Jira permission for later questions in the chat', async () => {
-    aiMocks.sendAiChat
-      .mockResolvedValueOnce({
-        message: '',
-        confirmation: {
-          plan: {
-            skillId: 'flow-diagnosis',
-            jiraSelector: 'delayed-wip',
-            jiraMode: 'overview',
-          },
-          skill: { id: 'flow-diagnosis', name: 'Flow diagnosis' },
-          lookup: {
-            mode: 'overview',
-            source: 'delayed work in progress',
-            keys: ['DEMO-1'],
-            availableCount: 1,
-            omittedCount: 0,
-          },
-        },
-        checkedJiraKeys: [],
-        unavailableJiraKeys: [],
-        omittedJiraKeys: 0,
-      })
-      .mockResolvedValue({
-        message: 'Fictional Jira evidence reviewed.',
-        checkedJiraKeys: ['DEMO-1'],
-        unavailableJiraKeys: [],
-        omittedJiraKeys: 0,
-      })
-
-    const { rerender } = render(
-      <AiChatPanel
-        context={context}
-        jiraScope={{ connectionId: 'fictional', projectKey: 'DEMO' }}
-      />,
-    )
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Open Steerloom AI chat' }),
-    )
-    const composer = await screen.findByLabelText(
-      'Ask a question about this report',
-    )
-    fireEvent.change(composer, {
-      target: { value: 'Inspect the unusually slow work.' },
+  it('reads the board without asking, until the person turns it off', async () => {
+    aiMocks.sendAiChat.mockResolvedValue({
+      message: 'Fictional Jira evidence reviewed.',
+      checkedJiraKeys: ['DEMO-1'],
+      unavailableJiraKeys: [],
+      omittedJiraKeys: 0,
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-    fireEvent.click(
-      await screen.findByRole('button', {
-        name: 'Allow Jira',
-      }),
-    )
+    const jiraScope = { connectionId: 'fictional', projectKey: 'DEMO' }
+    const openChat = async () => {
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Open Steerloom AI chat' }),
+      )
+      return screen.findByLabelText('Ask a question about this report')
+    }
+    const send = async (question: string, call: number) => {
+      fireEvent.change(
+        screen.getByLabelText('Ask a question about this report'),
+        { target: { value: question } },
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+      await waitFor(() =>
+        expect(aiMocks.sendAiChat).toHaveBeenCalledTimes(call),
+      )
+      const sent = aiMocks.sendAiChat.mock.calls[call - 1]
+      return { allowed: sent?.[4], declined: sent?.[7] }
+    }
 
-    await waitFor(() => expect(aiMocks.sendAiChat).toHaveBeenCalledTimes(2))
-    expect(await screen.findByText(/Jira read-only/)).toBeInTheDocument()
-
-    fireEvent.change(composer, {
-      target: { value: 'Which owner should we speak with?' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-
-    await waitFor(() => expect(aiMocks.sendAiChat).toHaveBeenCalledTimes(3))
-    expect(aiMocks.sendAiChat.mock.calls[2]?.[4]).toBe(true)
-
-    // Remembered for the person: a new chat, even on another board, reads
-    // without asking, says so, and can be turned off.
-    fireEvent.click(screen.getByRole('button', { name: 'Clear chat' }))
-    rerender(
-      <AiChatPanel
-        context={context}
-        jiraScope={{ connectionId: 'fictional', projectKey: 'OTHER' }}
-      />,
-    )
+    render(<AiChatPanel context={context} jiraScope={jiraScope} />)
+    await openChat()
     expect(
-      await screen.findByText(/Reads Jira when a question needs it/),
+      screen.getByText(/Reads Jira when a question needs it, read-only/),
     ).toBeInTheDocument()
-    fireEvent.change(composer, { target: { value: 'And the next one?' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-    await waitFor(() => expect(aiMocks.sendAiChat).toHaveBeenCalledTimes(4))
-    expect(aiMocks.sendAiChat.mock.calls[3]?.[4]).toBe(true)
+    expect(await send('Inspect the slow work.', 1)).toEqual({
+      allowed: true,
+      declined: false,
+    })
+
+    // Off means off: the next question is answered from the report alone,
+    // and nothing offers to read in between.
     fireEvent.click(screen.getByRole('button', { name: 'Turn off' }))
     expect(
-      screen.queryByText(/Reads Jira when a question needs it/),
-    ).not.toBeInTheDocument()
-    fireEvent.change(composer, { target: { value: 'One more?' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-    await waitFor(() => expect(aiMocks.sendAiChat).toHaveBeenCalledTimes(5))
-    expect(aiMocks.sendAiChat.mock.calls[4]?.[4]).toBe(false)
-  })
-  it('shows what the agent wants to read, and answers either way', async () => {
-    const asking = {
-      message: '',
-      confirmation: {
-        board: 'Azure DevOps',
-        requests: [
-          'Read #42 in detail: description, comments, history and links',
-        ],
-        skill: { id: 'item-investigation', name: 'Item investigation' },
-      },
-      checkedJiraKeys: [],
-      unavailableJiraKeys: [],
-      omittedJiraKeys: 0,
-    }
-    const answered = {
-      message: 'Fictional answer.',
-      checkedJiraKeys: [],
-      unavailableJiraKeys: [],
-      omittedJiraKeys: 0,
-    }
-    aiMocks.sendAiChat
-      .mockResolvedValueOnce(asking)
-      .mockResolvedValueOnce(answered)
-      .mockResolvedValueOnce(asking)
-      .mockResolvedValueOnce(answered)
+      screen.getByText(/Does not read Jira: answers come from this report/),
+    ).toBeInTheDocument()
+    expect(await send('And the next one?', 2)).toEqual({
+      allowed: false,
+      declined: true,
+    })
 
+    // It is remembered in this browser, on another board too.
+    cleanup()
     render(
       <AiChatPanel
         context={context}
-        jiraScope={{
-          connectionId: 'fictional',
-          projectKey: 'ADO',
-          provider: 'azure-devops',
-          boardId: '00000000-0000-0000-0000-000000000000',
-        }}
+        jiraScope={{ ...jiraScope, projectKey: 'OTHER' }}
       />,
     )
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Open Steerloom AI chat' }),
-    )
-    const composer = await screen.findByLabelText(
-      'Ask a question about this report',
-    )
-    fireEvent.change(composer, { target: { value: 'Why is #42 stuck?' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await openChat()
+    expect(await send('Still off?', 3)).toEqual({
+      allowed: false,
+      declined: true,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on' }))
+    expect(await send('On again?', 4)).toEqual({
+      allowed: true,
+      declined: false,
+    })
+  })
 
-    expect(
-      await screen.findByText(/Read #42 in detail: description, comments/),
-    ).toBeInTheDocument()
-    // Saying no answers from the report alone.
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Continue without Azure DevOps' }),
-    )
-    await waitFor(() => expect(aiMocks.sendAiChat).toHaveBeenCalledTimes(2))
-    expect(aiMocks.sendAiChat.mock.calls[1]?.[4]).toBe(false)
-    expect(aiMocks.sendAiChat.mock.calls[1]?.[7]).toBe(true)
+  describe('while an answer is being written', () => {
+    const jiraScope = { connectionId: 'fictional', projectKey: 'DEMO' }
+    const question = 'Inspect the slow work.'
+    /** Asks, and gives the signal that ends the request. */
+    const asking = async () => {
+      aiMocks.sendAiChat.mockImplementation(
+        (...call: unknown[]) =>
+          new Promise((_, reject) => {
+            const signal = call[5] as AbortSignal
+            signal.addEventListener('abort', () =>
+              reject(new DOMException('Aborted', 'AbortError')),
+            )
+          }),
+      )
+      render(
+        <AiChatPanel
+          context={context}
+          jiraScope={jiraScope}
+          draftRequest={{ id: 1, prompt: question }}
+        />,
+      )
+      await screen.findByLabelText('Ask a question about this report')
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+      await screen.findByRole('button', { name: 'Stop' })
+      return aiMocks.sendAiChat.mock.calls[0]?.[5] as AbortSignal
+    }
+    /** What a browser tells this tab about a change in another one. */
+    const otherTab = (key: string | null, value: string | null) => {
+      if (value) localStorage.setItem('steerloom:board-reading', value)
+      else localStorage.clear()
+      fireEvent(window, new StorageEvent('storage', { key }))
+    }
 
-    // Saying yes asks again with reading allowed, and remembers it.
-    fireEvent.change(composer, { target: { value: 'And #43?' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-    fireEvent.click(
-      await screen.findByRole('button', {
-        name: 'Allow Azure DevOps',
-      }),
-    )
-    await waitFor(() => expect(aiMocks.sendAiChat).toHaveBeenCalledTimes(4))
-    expect(aiMocks.sendAiChat.mock.calls[3]?.[4]).toBe(true)
-    expect(aiMocks.sendAiChat.mock.calls[3]?.[7]).toBe(false)
+    it('ends the answer when reading is turned off, and hands the question back', async () => {
+      const request = await asking()
+      expect(request.aborted).toBe(false)
+      fireEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+      expect(request.aborted).toBe(true)
+      await waitFor(() =>
+        expect(
+          screen.getByLabelText('Ask a question about this report'),
+        ).toHaveValue(question),
+      )
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+    })
+
+    it('stays off after a double click', async () => {
+      await asking()
+      fireEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+      // The second click meets "Turn on" in the same place.
+      fireEvent.click(screen.getByRole('button', { name: 'Turn on' }), {
+        detail: 2,
+      })
+      expect(
+        screen.getByRole('button', { name: 'Turn on' }),
+      ).toBeInTheDocument()
+      expect(localStorage.getItem('steerloom:board-reading')).toBe('off')
+    })
+
+    it('ends it as well when another tab turns reading off', async () => {
+      const request = await asking()
+      // Something else that is kept says nothing about reading.
+      otherTab('steerloom:update-later', 'off')
+      expect(request.aborted).toBe(false)
+      otherTab('steerloom:board-reading', 'off')
+      expect(request.aborted).toBe(true)
+      expect(
+        await screen.findByRole('button', { name: 'Turn on' }),
+      ).toBeInTheDocument()
+      // Turned on again there, or everything kept was cleared.
+      otherTab(null, null)
+      expect(
+        await screen.findByRole('button', { name: 'Turn off' }),
+      ).toBeInTheDocument()
+    })
+
+    it('reads nothing for a question sent before that word arrived', async () => {
+      render(<AiChatPanel context={context} jiraScope={jiraScope} />)
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Open Steerloom AI chat' }),
+      )
+      fireEvent.change(
+        await screen.findByLabelText('Ask a question about this report'),
+        { target: { value: question } },
+      )
+      localStorage.setItem('steerloom:board-reading', 'off')
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+      await waitFor(() => expect(aiMocks.sendAiChat).toHaveBeenCalledTimes(1))
+      const [sent] = aiMocks.sendAiChat.mock.calls
+      expect({ allowed: sent?.[4], declined: sent?.[7] }).toEqual({
+        allowed: false,
+        declined: true,
+      })
+    })
   })
 })
 
@@ -762,6 +780,64 @@ describe('Steerloom AI on a person’s own computer', () => {
   afterEach(() => {
     cleanup()
     localStorage.clear()
+  })
+
+  it('offers a question about the quarter once there is something to compare', async () => {
+    const starters = async (extra: Partial<AiReportContext>) => {
+      cleanup()
+      render(<AiChatPanel context={{ ...context, ...extra }} />)
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Open Steerloom AI chat' }),
+      )
+      const heading = await screen.findByRole('heading', {
+        name: 'What would you like to know?',
+      })
+      return within(heading.parentElement!)
+        .getAllByRole('button')
+        .map((button) => button.textContent)
+    }
+    const finishedWork = {
+      from: '2026-01-05',
+      items: Array.from({ length: 260 }, (_, day): [number, number] => [
+        day,
+        3,
+      ]),
+    }
+    // English words around it, so an English day, whatever the browser.
+    const quarter = '1 July'
+    expect(await starters({ finishedWork })).toContain(
+      `Did we get better since ${quarter}?`,
+    )
+    // Asked as written: the person can still change the day.
+    fireEvent.click(
+      screen.getByRole('button', { name: /^Did we get better since/ }),
+    )
+    expect(
+      screen.getByLabelText('Ask a question about this report'),
+    ).toHaveValue(`Did we get better since ${quarter}?`)
+
+    // Without tools the AI could only guess, so it is not offered there.
+    aiMocks.getAiConfiguration.mockResolvedValueOnce({
+      configured: true,
+      missing: [],
+      invalid: [],
+      source: 'custom',
+      limited: true,
+    })
+    expect(await starters({ finishedWork })).toContain(
+      'How has our flow changed compared with the previous period?',
+    )
+    expect(aiMocks.sendAiChat).not.toHaveBeenCalled()
+
+    // Four weeks of finished work: the answer would only be "too early".
+    const young = { from: '2026-09-01', items: finishedWork.items.slice(0, 28) }
+    for (const extra of [{}, { finishedWork: young }]) {
+      const questions = await starters(extra)
+      expect(questions).toHaveLength(4)
+      expect(questions).toContain(
+        'How has our flow changed compared with the previous period?',
+      )
+    }
   })
 
   it('shows the chat Steerloom kept, after a reload', async () => {
@@ -806,17 +882,109 @@ describe('Steerloom AI on a person’s own computer', () => {
     expect(aiMocks.keepChat).toHaveBeenLastCalledWith('board-1', [])
   })
 
-  it('keeps no question that is still waiting for its answer', async () => {
-    aiMocks.sendAiChat.mockResolvedValue({
-      message: '',
-      confirmation: {
-        skill: { id: 'item-investigation', name: 'Item investigation' },
-        requests: ['Read WEB-12 in detail'],
-      },
-      checkedJiraKeys: [],
-      unavailableJiraKeys: [],
-      omittedJiraKeys: 0,
+  /** From here on an answer ends only when its request is aborted. */
+  const unanswered = () =>
+    aiMocks.sendAiChat.mockImplementation(
+      (...call: unknown[]) =>
+        new Promise((_, reject) =>
+          (call[5] as AbortSignal).addEventListener('abort', () =>
+            reject(new DOMException('Aborted', 'AbortError')),
+          ),
+        ),
+    )
+  const box = () => screen.getByLabelText('Ask a question about this report')
+  /** Long enough for whatever an ended request still wants to do. */
+  const settled = () => act(() => new Promise((done) => setTimeout(done, 20)))
+
+  it('clears all of the chat, also while an answer is being written', async () => {
+    render(
+      <AiChatPanel
+        context={context}
+        chatKey="board-1"
+        draftRequest={{ id: 1, prompt: 'Why is WEB-12 late?', autoSend: true }}
+      />,
+    )
+    await screen.findByText('Fictional review ready.')
+    unanswered()
+    fireEvent.change(box(), { target: { value: 'And WEB-13?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await screen.findByRole('button', { name: 'Stop' })
+    fireEvent.click(screen.getByRole('button', { name: 'Clear chat' }))
+    await settled()
+    expect(screen.queryByText('Fictional review ready.')).toBeNull()
+    expect(screen.queryByText('Why is WEB-12 late?')).toBeNull()
+    expect(box()).toHaveValue('')
+    expect(aiMocks.keepChat).toHaveBeenLastCalledWith('board-1', [])
+  })
+
+  it('answers a waiting button once the answer before it is stopped, and loses neither question', async () => {
+    unanswered()
+    const first = { id: 1, prompt: 'Why is WEB-12 late?', autoSend: true }
+    const view = render(<AiChatPanel context={context} draftRequest={first} />)
+    await screen.findByRole('button', { name: 'Stop' })
+    const button = { prompt: 'Look at every aging item.', label: 'Aging items' }
+    view.rerender(
+      <AiChatPanel
+        context={context}
+        draftRequest={{ id: 2, ...button, autoSend: true }}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    await settled()
+    // The button's question alone went out, and stands above its answer.
+    expect(aiMocks.sendAiChat).toHaveBeenCalledTimes(2)
+    expect(aiMocks.sendAiChat.mock.calls[1]?.[1]).toEqual([
+      { role: 'user', content: button.prompt, display: button.label },
+    ])
+    expect(screen.getByText(button.label)).toBeInTheDocument()
+    expect(box()).toHaveValue(first.prompt)
+
+    // A button that only fills the box keeps its question there.
+    view.rerender(
+      <AiChatPanel
+        context={context}
+        draftRequest={{ id: 3, prompt: 'What to raise today?' }}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    await settled()
+    expect(aiMocks.sendAiChat).toHaveBeenCalledTimes(2)
+    expect(box()).toHaveValue('What to raise today?')
+  })
+
+  it('gives the question back when the period changes, or starts over on the hosted site', async () => {
+    unanswered()
+    const later = { ...context, generatedAt: '2026-09-30T09:00:00Z' }
+    const asked = { id: 1, prompt: 'Why is WEB-12 late?', autoSend: true }
+    const change = async () => {
+      const view = render(
+        <AiChatPanel
+          context={context}
+          chatKey="board-1"
+          draftRequest={asked}
+        />,
+      )
+      await screen.findByRole('button', { name: 'Stop' })
+      view.rerender(
+        <AiChatPanel context={later} chatKey="board-1" draftRequest={asked} />,
+      )
+      await settled()
+      expect(screen.queryByText('You')).toBeNull()
+      const left = (box() as HTMLTextAreaElement).value
+      cleanup()
+      return left
+    }
+    expect(await change()).toBe(asked.prompt)
+    aiMocks.getAiConfiguration.mockResolvedValue({
+      configured: true,
+      missing: [],
+      invalid: [],
     })
+    expect(await change()).toBe('')
+  })
+
+  it('keeps no question that is still waiting for its answer', async () => {
+    aiMocks.sendAiChat.mockReturnValue(new Promise(() => {}))
     render(
       <AiChatPanel
         context={context}
@@ -825,7 +993,8 @@ describe('Steerloom AI on a person’s own computer', () => {
         draftRequest={{ id: 1, prompt: 'Why is WEB-12 late?', autoSend: true }}
       />,
     )
-    await screen.findByRole('button', { name: 'Allow Jira' })
+    await screen.findByRole('button', { name: 'Stop' })
+    expect(aiMocks.sendAiChat).toHaveBeenCalledTimes(1)
     expect(aiMocks.keepChat).not.toHaveBeenCalled()
   })
 
@@ -888,7 +1057,7 @@ describe('Steerloom AI on a person’s own computer', () => {
 
 describe('Steerloom AI with a service that takes no tools', () => {
   const LIMITED =
-    /Limited mode\..*takes no\s+tools: no board search, pull-request lookups or what-if\s+forecasts\./
+    /Limited mode\..*takes no\s+tools: no board search, pull-request lookups, what-if forecasts or comparing\s+of periods\./
 
   beforeEach(() => {
     for (const mock of Object.values(aiMocks)) mock.mockReset()

@@ -25,10 +25,15 @@ export interface TeamCard {
   /** What the card speaks about, so its briefing opens on the same view. */
   shows: { view: 'briefing' } | { view: 'sprint'; sprintId: string }
   week: WeekStatus
+  /**
+   * Why the team stands so and when its work lands, for people who do not know
+   * the board: its line in the message about all teams.
+   */
+  summary: string
 }
 
-/** What a card says about its board, without the message to send. */
-export type CardFigures = Omit<TeamCard, 'week'>
+/** What a card says about its board, without the messages to send. */
+export type CardFigures = Omit<TeamCard, 'week' | 'summary'>
 
 /** One saved dashboard, with its figures or with what stands in the way. */
 export interface Team {
@@ -84,15 +89,40 @@ export function orderTeams(teams: Team[]): Team[] {
   )
 }
 
+/** Made-up teams speak only while there is no real one. */
+export function speaking(ordered: Team[]): Team[] {
+  const real = ordered.filter(({ madeUp }) => !madeUp)
+  return real.length ? real : ordered
+}
+
+/** From this many teams on, how many stand how is no longer seen at a glance. */
+const COUNTED_FROM = 4
+
+/** "1 at risk, 2 to watch"; empty for a few teams, or when none is either. */
+export function countedStandings(teams: Array<Pick<Team, 'card'>>): string {
+  const standings = teams.flatMap(({ card }) => card?.standing ?? [])
+  if (standings.length < COUNTED_FROM) return ''
+  return (
+    [
+      ['risk', 'at risk'],
+      ['watch', 'to watch'],
+    ] as const
+  )
+    .map(([which, words]) => {
+      const count = standings.filter((each) => each === which).length
+      return count ? `${count} ${words}` : ''
+    })
+    .filter(Boolean)
+    .join(', ')
+}
+
 /**
  * The opening screen in one line. "Needs you first" is said only of a team at
  * risk. It never says that no team is: the rule is careful, so it misses some
  * teams that are in trouble.
  */
 export function teamsHeadline(ordered: Team[]): string {
-  // Made-up teams speak only while there is no real one.
-  const real = ordered.filter(({ madeUp }) => !madeUp)
-  const teams = real.length ? real : ordered
+  const teams = speaking(ordered)
   const [first] = teams
   if (!first) return 'Your dashboards'
   const name = teamName(first)
@@ -103,14 +133,14 @@ export function teamsHeadline(ordered: Team[]): string {
     if (first.missing === 'unread') return 'Your dashboards'
     return alone ? `${name} could not be read` : 'No board could be read'
   }
-  const { standing, raised } = first.card
+  const { standing, raised, rank, quiet = '' } = first.card
   if (standing === 'risk')
     return alone ? `${name} needs you` : `${name} needs you first`
   if (standing === 'watch') {
     if (!alone) return `Start with ${name}`
     return raised
       ? `${name} has something to raise`
-      : `${name}: the date moved later`
+      : `${name}: ${rank.slipping ? 'the date moved later' : quiet.toLowerCase()}`
   }
   // Figures that could not be renewed give no all-clear for today.
   if (teams.every(({ old }) => old))

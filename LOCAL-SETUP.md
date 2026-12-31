@@ -182,14 +182,17 @@ another site with a token.
 - **Steerloom AI, only if you set it up:** each question goes to the AI service
   you configured, with a reduced copy of the report: figures, the project
   key, item keys, and the names of the board, its stages, its item types and
-  its sprint, with the sprint goal and your team notes (with GitHub
-  connected, also pull request references, sizes and timings). If you allow
-  it to read the board, the titles, descriptions, comments, assignees and
-  comment authors of the items it reads go there too. That permission is
-  remembered in this browser for every board; the chat panel says when it is
-  on and lets you turn it off. Leave AI unconfigured, or use your
-  organization's approved AI endpoint, if your work content must not reach
-  another service.
+  its sprints, with their goals and your team notes (with GitHub
+  connected, also pull request references, sizes and timings), and the name of
+  a person who holds at least 40% of the active items. When a question needs the
+  board, the titles, descriptions, comments and other fields of the items it
+  reads go there too, such as labels, priority, sprint and dates, with the
+  history of their changes, the names of assignees, comment authors and whoever
+  made a change, and the titles and states of parent, child and linked items,
+  also from other projects. It does not ask first. The chat panel says so
+  and lets you turn it off, for every board in this browser. Leave AI unconfigured,
+  or use your organization's approved AI endpoint, if your work content must not
+  reach another service.
 
 Every host Steerloom can contact, and what turns each one off, is listed in
 [facts for a software request](https://github.com/Marto-Aleks/steerloom/blob/main/docs/software-request.md#what-it-can-contact).

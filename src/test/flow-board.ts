@@ -51,6 +51,26 @@ export const steady: Row[] = Array.from({ length: 12 }, (_, week) =>
   ].map(([into, days]) => finished(7 * week + into!, days!)),
 ).flat()
 
+/** Four a week for half a year; in the last 30 days they took 9 days, not 3. */
+export const slower: Row[] = [
+  ...Array.from({ length: 26 * 4 }, (_, index) => {
+    const ago = 0.3 + 1.75 * index
+    return finished(ago, (ago < 30 ? 9 : 3) + (index % 3) / 2)
+  }),
+  active(1),
+  active(2),
+]
+
+/** The same items with nobody working for so many days, up to `ended` days ago. */
+export const withBreak = (rows: Row[], days: number, ended: number): Row[] =>
+  rows.map((row) => ({
+    ...row,
+    moves: row.moves.map(([column, ago]) => [
+      column,
+      ago > ended ? ago + days : ago,
+    ]),
+  }))
+
 /** The same items, everything that many days earlier. */
 export const earlier = (rows: Row[], days: number): Row[] =>
   rows.map((row) => ({

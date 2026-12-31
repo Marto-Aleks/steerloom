@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   contextFingerprint,
+  dayNamed,
   demoAiSetup,
   recordedAnswer,
   type DemoAiRecording,
@@ -40,13 +41,17 @@ describe("the demo's recorded Steerloom AI answers", () => {
 
   it('name no dates, which would go stale as the board moves with today', () => {
     for (const answer of recording.answers) {
-      const text = `${answer.message} ${JSON.stringify(answer.card ?? {})}`
       // An answer Steerloom could not read is nothing to replay.
-      expect(answer.message, answer.label).not.toMatch(/could not read/)
-      expect(text, answer.label).not.toMatch(
-        /\b\d{4}-\d\d-\d\d\b|\b\d{1,2} (?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b|\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b \d{1,2}\b/,
+      expect(answer.message, answer.label).not.toMatch(
+        /Steerloom could not read/,
       )
+      expect(dayNamed(answer), answer.label).toBeUndefined()
     }
+    const said = (message: string) => dayNamed({ message })
+    expect(said('Done by 14 January.')).toBe('14 January')
+    expect(said('Merged Dec 3, see 2026-12-03.')).toBe('Dec 3')
+    expect(said('Ask Ana on Friday.')).toBe('Friday')
+    expect(said('It may take 3 more days; 85% within 7.')).toBeUndefined()
   })
 
   it('match a question whatever its spacing', () => {
@@ -98,13 +103,15 @@ describe("the Scrum demo's recorded Steerloom AI answers", () => {
 
   it('name no dates and no weekdays, which would go stale', () => {
     for (const answer of scrum.answers) {
-      const text = `${answer.message} ${JSON.stringify(answer.card ?? {})}`
       // An answer Steerloom could not read is nothing to replay.
-      expect(answer.message, answer.label).not.toMatch(/could not read/)
-      expect(text, answer.label).not.toMatch(
-        /\b\d{4}-\d\d-\d\d\b|\b\d{1,2} (?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b|\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b \d{1,2}\b|\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/,
+      expect(answer.message, answer.label).not.toMatch(
+        /Steerloom could not read/,
       )
-      expect(text, answer.label).not.toMatch(/stand-?up/i)
+      expect(dayNamed(answer), answer.label).toBeUndefined()
+      expect(
+        `${answer.message} ${JSON.stringify(answer.card ?? {})}`,
+        answer.label,
+      ).not.toMatch(/stand-?up/i)
     }
   })
 })

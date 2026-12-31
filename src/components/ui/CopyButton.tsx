@@ -3,14 +3,17 @@ import { Check, Copy } from 'lucide-react'
 import { UiIcon } from '../UiIcon'
 import { GlassButton } from './GlassButton'
 
-interface CopyButtonProps extends Omit<
-  ButtonHTMLAttributes<HTMLButtonElement>,
-  'children'
-> {
+interface CopyFaceProps {
   /** What it copies, as in "Copy briefing". */
   label: string
   /** True for the moment after it copied (hooks/useCopied.ts). */
   copied: boolean
+}
+
+interface CopyButtonProps
+  extends
+    CopyFaceProps,
+    Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
   /** quiet: a plain icon and a link-like label, where several stand together. */
   variant?: 'secondary' | 'quiet'
 }
@@ -34,6 +37,27 @@ export function CopyButton({
       data-copied={copied || undefined}
       {...props}
     >
+      <CopyFace label={label} copied={copied} />
+    </GlassButton>
+  )
+}
+
+/** The button in a picture: it looks the same and cannot be pressed. */
+export function CopyPicture({ label }: Pick<CopyFaceProps, 'label'>) {
+  return (
+    <span
+      className="glass-button copy-button"
+      data-variant="secondary"
+      data-picture="true"
+    >
+      <CopyFace label={label} copied={false} />
+    </span>
+  )
+}
+
+function CopyFace({ label, copied }: CopyFaceProps) {
+  return (
+    <>
       <span className="copy-button__tile" aria-hidden="true">
         <UiIcon icon={Copy} size={16} strokeWidth={2.25} />
         <UiIcon icon={Check} size={16} strokeWidth={2.25} />
@@ -42,6 +66,6 @@ export function CopyButton({
         <span aria-hidden={copied || undefined}>{label}</span>
         <span aria-hidden={!copied || undefined}>Copied</span>
       </span>
-    </GlassButton>
+    </>
   )
 }

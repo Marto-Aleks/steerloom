@@ -3,6 +3,7 @@ import type {
   AiPullRequest,
   AiPullRequestEvidence,
 } from '../../../src/lib/ai/pull-request-evidence'
+import { toFinishedWork } from '../../../src/lib/ai/compare-periods'
 import type { AiJiraIssueEvidence } from '../../../src/lib/ai/jira-evidence'
 import type {
   AiForecast,
@@ -463,29 +464,73 @@ const pullRequests: AiPullRequestEvidence = {
   omittedItems: 0,
 }
 
-/** The briefing the AI sees, as Steerloom would build it for this board. */
+/** Eight weeks up to today, and what finished in them: day and days in work. */
+const SAMPLE_START = EVAL_NOW - (EVAL_NOW % DAY) - 56 * DAY
+const FINISHED: Array<[day: number, daysInWork: number]> = [
+  [4, 9],
+  [4, 3],
+  [4, 24],
+  [11, 8],
+  [11, 14],
+  [18, 6],
+  [25, 9],
+  [25, 21],
+  [25, 5],
+  [32, 12],
+  [39, 7],
+  [39, 9],
+  [46, 30],
+  [53, 10],
+  [53, 4],
+]
+
+const finishedAt = (day: number) =>
+  new Date(SAMPLE_START + day * DAY + DAY / 2).toISOString()
+
 /**
  * The board's forecast, made as the briefing makes it: fifteen items
  * finished in the eight weeks before today, in uneven batches, and eleven in
  * progress. With its daily sample, so a what-if forecast can be made again.
  */
 function evalForecast(): AiForecast {
-  const sampleStart = EVAL_NOW - (EVAL_NOW % DAY) - 56 * DAY
-  const finishedOnDay = [
-    4, 4, 4, 11, 11, 18, 25, 25, 25, 32, 39, 39, 46, 53, 53,
-  ]
   const result = forecastThroughput({
-    completedExits: finishedOnDay.map((day) =>
-      new Date(sampleStart + day * DAY + DAY / 2).toISOString(),
-    ),
+    completedExits: FINISHED.map(([day]) => finishedAt(day)),
     asOf: new Date(EVAL_NOW).toISOString(),
     currentWorkInProgress: 11,
-    historyStart: new Date(sampleStart).toISOString(),
+    historyStart: new Date(SAMPLE_START).toISOString(),
   })
   if (!('forecast' in result)) return { unavailable: result.unavailable }
-  return { ...result.forecast, sampledDaily: result.daily }
+  return {
+    ...result.forecast,
+    sampledDaily: result.daily,
+    // Two more items than a week ago; the pace is the same.
+    moved: {
+      comparedWith: 'last week',
+      from: '2026-12-23',
+      to: '2027-01-09',
+      itemsThen: 9,
+      itemsNow: 11,
+      daysPassed: 7,
+      daysFromWorkInProgress: 10,
+      daysFromPace: 0,
+    },
+  }
 }
 
+/**
+ * Since February the team has finished the same work every eight weeks, so
+ * nothing changed, however two periods of it may look.
+ */
+const finishedWork = toFinishedWork(
+  [4, 3, 2, 1, 0].flatMap((back) =>
+    FINISHED.map(([day, daysInWork]) => ({
+      cycleEnd: finishedAt(day - 56 * back),
+      cycleTime: daysInWork,
+    })),
+  ),
+)
+
+/** The briefing the AI sees, as Steerloom would build it for this board. */
 export const EVAL_CONTEXT: AiReportContext = {
   generatedAt: new Date(EVAL_NOW).toISOString(),
   sourceLabel: 'EVAL · Fictional test board',
@@ -568,6 +613,7 @@ export const EVAL_CONTEXT: AiReportContext = {
   },
   // Eleven items in progress against about two finished a week.
   forecast: evalForecast(),
+  ...(finishedWork ? { finishedWork } : {}),
   pullRequests,
   codeLookup: EVAL_CODE,
 }

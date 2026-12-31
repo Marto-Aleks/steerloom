@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type {
-  FlowPeriodComparison,
-  FlowPeriodSummary,
-} from '../statistics/flow-evidence'
 import type { ThroughputForecastResult } from '../statistics/forecast'
+import type { FigureChange, PeriodChange } from '../statistics/real-change'
 import { briefFacts } from './brief-facts'
 
 /* Fictional numbers: no real board. */
@@ -39,31 +36,18 @@ function forecast(
   }
 }
 
-function period(
-  throughput: number,
-  median: number | null,
-  historyCoverage: FlowPeriodSummary['historyCoverage'] = 'complete',
-): FlowPeriodSummary {
-  return {
-    period: {
-      start: '2026-10-27T00:00:00.000Z',
-      end: '2026-11-26T00:00:00.000Z',
-      days: 30,
-    },
-    completedObservations: 19,
-    medianCycleTimeDays: median,
-    percentile85CycleTimeDays: median === null ? null : median + 3,
-    exitThroughputPerWeek: throughput,
-    delayedWorkInProgress: 0,
-    reenteredWorkInProgress: 0,
-    historyCoverage,
-  }
-}
-
+const figure = (
+  before: number,
+  after: number,
+  clear: boolean,
+): FigureChange => ({ before, after, clear, usual: { from: 0, to: 9 } })
 const against = (
-  previous: FlowPeriodSummary,
-  current = period(4.4, 4),
-): FlowPeriodComparison => ({ current, previous })
+  throughput: FigureChange,
+  typicalTime: FigureChange | null,
+): PeriodChange => ({
+  days: 30,
+  figures: { throughput, typicalTime, p85: null },
+})
 
 const readAt = new Date('2026-11-26T09:00:00')
 const none = { throughputPerWeek: null, typicalDays: null, readAt }
@@ -112,89 +96,83 @@ describe('The forecast line of a copied brief', () => {
 describe('The flow line of a copied brief', () => {
   const quiet = forecast(null)
 
-  it('gives throughput and typical time with their change against the previous period', () => {
+  const flow = (
+    throughputPerWeek: number | null,
+    typicalDays: number | null,
+    change?: PeriodChange | null,
+  ) =>
+    briefFacts({
+      forecast: quiet,
+      readAt,
+      throughputPerWeek,
+      typicalDays,
+      change,
+    })
+
+  it('gives throughput and typical time with a clear change against the previous period', () => {
     expect(
-      briefFacts({
-        forecast: quiet,
-        readAt,
-        throughputPerWeek: 4.4,
-        typicalDays: 4,
-        comparison: against(period(3.8, 5)),
-      }),
+      flow(4.4, 4, against(figure(2.8, 4.4, true), figure(7, 4, true))),
     ).toEqual([
       {
         label: 'Flow',
-        text: '4.4 items finished per week (0.6 more), typical time 4 days (1 day quicker), against the previous 30 days.',
+        text: '4.4 items finished per week (1.6 more), typical time 4 days (3 days quicker), against the previous 30 days.',
       },
     ])
     expect(
-      briefFacts({
-        forecast: quiet,
-        readAt,
-        throughputPerWeek: 3,
-        typicalDays: 6.5,
-        comparison: against(period(4.2, 5), period(3, 6.5)),
-      })[0]?.text,
+      flow(3, 6.5, against(figure(6.2, 3, true), figure(5.5, 6.5, true)))[0]
+        ?.text,
     ).toBe(
-      '3 items finished per week (1.2 fewer), typical time 6.5 days (1.5 days slower), against the previous 30 days.',
+      '3 items finished per week (3.2 fewer), typical time 6.5 days (1 day slower), against the previous 30 days.',
     )
   })
 
-  it('calls a difference under 0.05 unchanged, as the metric cards do', () => {
+  it('names only the figure that clearly changed', () => {
     expect(
-      briefFacts({
-        forecast: quiet,
-        readAt,
-        throughputPerWeek: 4.4,
-        typicalDays: 4,
-        comparison: against(period(4.42, 4.04)),
-      })[0]?.text,
+      flow(4.4, 4, against(figure(2.8, 4.4, true), figure(5, 4, false)))[0]
+        ?.text,
     ).toBe(
-      '4.4 items finished per week (unchanged), typical time 4 days (unchanged), against the previous 30 days.',
+      '4.4 items finished per week (1.6 more), typical time 4 days, against the previous 30 days.',
     )
   })
 
-  it('gives the numbers without a change when the earlier period is missing or has partial history', () => {
+  it('says that nothing clearly changed, instead of leaving the reader to guess', () => {
+    const text =
+      '4.4 items finished per week, typical time 4 days; no clear change against the previous 30 days.'
+    expect(
+      flow(4.4, 4, against(figure(3.8, 4.4, false), figure(5, 4, false)))[0]
+        ?.text,
+    ).toBe(text)
+    // Nothing but the pace to compare.
+    expect(
+      flow(4.4, null, against(figure(3.8, 4.4, false), null))[0]?.text,
+    ).toBe(
+      '4.4 items finished per week, no clear change against the previous 30 days.',
+    )
+  })
+
+  it('says of a time nobody could compare that it was not', () => {
+    // It may have doubled: "no clear change" would be about the pace alone.
+    expect(flow(0.9, 12, against(figure(1.2, 0.9, false), null))[0]?.text).toBe(
+      '0.9 items finished per week, no clear change against the previous 30 days; typical time 12 days (too few items to compare).',
+    )
+    expect(flow(2, 12, against(figure(0.9, 2, true), null))[0]?.text).toBe(
+      '2 items finished per week (1.1 more), against the previous 30 days; typical time 12 days (too few items to compare).',
+    )
+  })
+
+  it('gives the numbers alone while it is too early to compare them', () => {
     const plain = '4.4 items finished per week, typical time 4 days.'
-    expect(
-      briefFacts({
-        forecast: quiet,
-        readAt,
-        throughputPerWeek: 4.4,
-        typicalDays: 4,
-      })[0]?.text,
-    ).toBe(plain)
-    expect(
-      briefFacts({
-        forecast: quiet,
-        readAt,
-        throughputPerWeek: 4.4,
-        typicalDays: 4,
-        comparison: against(period(3.8, 5, 'partial')),
-      })[0]?.text,
-    ).toBe(plain)
+    expect(flow(4.4, 4)[0]?.text).toBe(plain)
+    expect(flow(4.4, 4, null)[0]?.text).toBe(plain)
+    expect(flow(4.4, 4, { days: 30 })[0]?.text).toBe(plain)
   })
 
   it('leaves out what is not known', () => {
-    // No fixed period: no weekly rate. Nothing finished earlier: no change in time.
-    expect(
-      briefFacts({
-        forecast: quiet,
-        readAt,
-        throughputPerWeek: null,
-        typicalDays: 4,
-        comparison: against(period(3.8, null)),
-      })[0]?.text,
-    ).toBe('Typical time 4 days.')
-    expect(
-      briefFacts({
-        forecast: quiet,
-        readAt,
-        throughputPerWeek: 1,
-        typicalDays: null,
-        comparison: against(period(0, null), period(1, null)),
-      })[0]?.text,
-    ).toBe('1 item finished per week (1 more), against the previous 30 days.')
+    // No fixed period: no weekly rate, and nothing to compare with.
+    expect(flow(null, 4, null)[0]?.text).toBe('Typical time 4 days.')
+    expect(flow(1, null, against(figure(0, 1, true), null))[0]?.text).toBe(
+      '1 item finished per week (1 more), against the previous 30 days.',
+    )
     expect(briefFacts({ ...none, forecast: quiet })).toEqual([])
   })
 

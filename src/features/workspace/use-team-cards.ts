@@ -85,6 +85,8 @@ export interface TeamState {
 export interface TeamCards {
   /** In the order to show them. */
   teams: TeamState[]
+  /** In the order of need, for what is said about all of them. */
+  ranked: Team[]
   /** The first card is the team that needs its lead most. */
   sorted: boolean
   headline: string
@@ -654,6 +656,7 @@ export function useTeamCards({
   )
   return {
     teams,
+    ranked,
     sorted: state.order !== undefined,
     headline:
       state.headline ??

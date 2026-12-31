@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  countedStandings,
   orderTeams,
   teamName,
   teamsHeadline,
@@ -18,7 +19,8 @@ const figures = (
   since: { label: '', rows: [] },
   rank: { above, slipping },
   shows: { view: 'briefing' },
-  week: { to: '', lines: [], links: {} },
+  week: { to: '', lines: [], links: {}, waitsFor: [] },
+  summary: '',
 })
 const team = (name: string, more: Partial<Team> = {}): Team => ({
   id: name,
@@ -194,6 +196,18 @@ it.each<[string, Team[]]>([
   expect(teamsHeadline(orderTeams(teams))).toBe(headline)
 })
 
+it('says of a lone team with nothing to raise what got worse', () => {
+  const alone = (quiet: string, slipping = false) =>
+    teamsHeadline([
+      team('Checkout', {
+        card: { ...figures('watch', { slipping }), quiet },
+      }),
+    ])
+  expect(alone('The date moved', true)).toBe('Checkout: the date moved later')
+  expect(alone('Delivery slowed')).toBe('Checkout: delivery slowed')
+  expect(alone('Items take longer')).toBe('Checkout: items take longer')
+})
+
 it('never lets a made-up team lead or count while there is a real one', () => {
   const madeUp = team('Product · Demo', {
     madeUp: true,
@@ -212,6 +226,18 @@ it('never lets a made-up team lead or count while there is a real one', () => {
       ]),
     ),
   ).toBe('Product needs you first')
+})
+
+it('counts how many stand how from four teams with figures on', () => {
+  const of = (...standings: TeamStanding[]) =>
+    countedStandings([
+      team('Unread', { missing: 'unread' }),
+      ...standings.map((standing) => team('', { card: figures(standing) })),
+    ])
+  expect(of('risk', 'watch', 'track')).toBe('')
+  expect(of('risk', 'watch', 'watch', 'track')).toBe('1 at risk, 2 to watch')
+  expect(of('early', 'watch', 'track', 'track')).toBe('1 to watch')
+  expect(of('early', 'track', 'track', 'track')).toBe('')
 })
 
 it('calls a made-up team by its name alone, and leaves a real name as it is', () => {

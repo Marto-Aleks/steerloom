@@ -3,9 +3,16 @@ import { isServiceExpectation } from '../../src/lib/statistics/service-expectati
 import {
   AI_SIGNAL_LIMIT,
   type AiDataChecks,
+  type AiFigureChange,
   type AiFlaggedLastWeek,
+  type AiPeriodChange,
   type AiReportContext,
 } from '../../src/lib/ai/report-context'
+import {
+  FINISHED_WORK_LIMIT,
+  FINISHED_WORK_MAX_DAYS,
+  type AiFinishedWork,
+} from '../../src/lib/ai/compare-periods'
 import { TEAM_NOTES_LIMIT } from '../../src/lib/workspace/model'
 import {
   CODE_LOOKUP_LIMIT,
@@ -253,6 +260,8 @@ function parseContext(value: unknown): AiReportContext | null {
     parseReentered,
   )
   const periodComparison = parsePeriodComparison(value.periodComparison)
+  const periodChange = parsePeriodChange(value.periodChange)
+  const finishedWork = parseFinishedWork(value.finishedWork)
   const forecast = parseForecast(value.forecast)
   const workInProgressByStage =
     value.workInProgressByStage === undefined
@@ -302,6 +311,8 @@ function parseContext(value: unknown): AiReportContext | null {
     completedOutliers === null ||
     reenteredWorkInProgress === null ||
     periodComparison === null ||
+    periodChange === null ||
+    finishedWork === null ||
     forecast === null ||
     workInProgressByStage === null ||
     stageTime === null ||
@@ -344,6 +355,8 @@ function parseContext(value: unknown): AiReportContext | null {
     completedOutliers,
     reenteredWorkInProgress,
     ...(periodComparison ? { periodComparison } : {}),
+    ...(periodChange ? { periodChange } : {}),
+    ...(finishedWork ? { finishedWork } : {}),
     ...(forecast ? { forecast } : {}),
     ...(workInProgressByStage ? { workInProgressByStage } : {}),
     ...(stageTime?.length ? { stageTime } : {}),
@@ -595,6 +608,7 @@ function parseForecast(value: unknown): ParsedForecast | null | undefined {
   const finishCurrentWork = parseFinishForecast(value.finishCurrentWork)
   const backtest = parseBacktest(value.backtest)
   const sampledDaily = parseSampledDaily(value.sampledDaily, sampledDays)
+  const moved = parseDateMove(value.moved)
   if (
     !sampleStart ||
     !sampleEndExclusive ||
@@ -606,7 +620,8 @@ function parseForecast(value: unknown): ParsedForecast | null | undefined {
     atLeastItemsP85 > itemsP50 ||
     finishCurrentWork === undefined ||
     backtest === null ||
-    sampledDaily === null
+    sampledDaily === null ||
+    moved === null
   ) {
     return null
   }
@@ -615,7 +630,54 @@ function parseForecast(value: unknown): ParsedForecast | null | undefined {
     finishCurrentWork,
     nextTwoWeeks: { atLeastItemsP85, itemsP50 },
     ...(sampledDaily ? { sampledDaily } : {}),
+    ...(moved ? { moved } : {}),
     ...(backtest ? { backtest } : {}),
+  }
+}
+
+/** The forecast reaches a year: no date moves further than that. */
+const DATE_MOVE_MAX_DAYS = 1_000
+
+function parseDateMove(
+  value: unknown,
+): AvailableForecast['moved'] | null | undefined {
+  if (value === undefined) return undefined
+  if (!isRecord(value)) return null
+  const day = (date: unknown) => (date === null ? null : isoDay(date))
+  const days = (count: unknown) =>
+    typeof count === 'number' &&
+    Number.isInteger(count) &&
+    Math.abs(count) <= DATE_MOVE_MAX_DAYS
+      ? count
+      : null
+  const comparedWith = text(value.comparedWith, 40)
+  const from = day(value.from)
+  const to = day(value.to)
+  const itemsThen = boundedInteger(value.itemsThen, FORECAST_MAX_ITEMS)
+  const itemsNow = boundedInteger(value.itemsNow, FORECAST_MAX_ITEMS)
+  const daysPassed = days(value.daysPassed)
+  const daysFromWorkInProgress = days(value.daysFromWorkInProgress)
+  const daysFromPace = days(value.daysFromPace)
+  if (
+    comparedWith === null ||
+    from === undefined ||
+    to === undefined ||
+    itemsThen === null ||
+    itemsNow === null ||
+    daysPassed === null ||
+    daysFromWorkInProgress === null ||
+    daysFromPace === null
+  )
+    return null
+  return {
+    comparedWith,
+    from,
+    to,
+    itemsThen,
+    itemsNow,
+    daysPassed,
+    daysFromWorkInProgress,
+    daysFromPace,
   }
 }
 
@@ -735,6 +797,80 @@ function parsePeriodComparison(
   const current = parsePeriodSummary(value.current)
   const previous = parsePeriodSummary(value.previous)
   return current && previous ? { current, previous } : null
+}
+
+/** When items finished and how long they took: numbers only, no keys. */
+function parseFinishedWork(value: unknown): AiFinishedWork | null | undefined {
+  if (value === undefined) return undefined
+  if (!isRecord(value)) return null
+  const from = isoDay(value.from)
+  const items = parseArray(
+    value.items,
+    FINISHED_WORK_LIMIT,
+    (item: unknown): [number, number] | null => {
+      if (!Array.isArray(item) || item.length !== 2) return null
+      const day = boundedInteger(item[0], FINISHED_WORK_MAX_DAYS)
+      const daysInWork = number(item[1])
+      return day !== null &&
+        daysInWork !== null &&
+        daysInWork <= FINISHED_WORK_MAX_DAYS
+        ? [day, daysInWork]
+        : null
+    },
+  )
+  return from && items ? { from, items } : null
+}
+
+const FIGURE_VERDICTS = new Set(['up', 'down', 'no clear change'])
+
+function parsePeriodChange(value: unknown): AiPeriodChange | null | undefined {
+  if (value === undefined) return undefined
+  if (!isRecord(value)) return null
+  const days = boundedInteger(value.days, FORECAST_MAX_SAMPLE_DAYS)
+  if (!days) return null
+  if (value.figures === null) return { days, figures: null }
+  if (!isRecord(value.figures)) return null
+  const figure = (entry: unknown): AiFigureChange | null => {
+    if (!isRecord(entry)) return null
+    const before = number(entry.before)
+    const after = number(entry.after)
+    const usualFrom = number(entry.usualFrom)
+    const usualTo = number(entry.usualTo)
+    if (
+      before === null ||
+      after === null ||
+      usualFrom === null ||
+      usualTo === null ||
+      !FIGURE_VERDICTS.has(entry.verdict as string)
+    )
+      return null
+    return {
+      before,
+      after,
+      verdict: entry.verdict as AiFigureChange['verdict'],
+      usualFrom,
+      usualTo,
+    }
+  }
+  const { typicalTimeDays, percentile85Days } = value.figures
+  const itemsFinishedPerWeek = figure(value.figures.itemsFinishedPerWeek)
+  const typical = figure(typicalTimeDays)
+  const p85 = figure(percentile85Days)
+  // Too few items leave a time out; anything else has to be a figure.
+  if (
+    !itemsFinishedPerWeek ||
+    (typicalTimeDays !== null && !typical) ||
+    (percentile85Days !== null && !p85)
+  )
+    return null
+  return {
+    days,
+    figures: {
+      itemsFinishedPerWeek,
+      typicalTimeDays: typical,
+      percentile85Days: p85,
+    },
+  }
 }
 
 function parsePeriodSummary(value: unknown): ParsedPeriodSummary | null {

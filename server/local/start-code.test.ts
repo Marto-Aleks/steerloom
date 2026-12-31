@@ -122,24 +122,54 @@ it('makes way for this version: an earlier one stops with this person’s code',
       return { status: stopped ? 200 : 403, body: {} }
     }
   }
-  expect(await makeWay(work, running(stopKey))).toEqual({ replaced: true })
+  expect(await makeWay(work, '2026.12.28', running(stopKey))).toEqual({
+    replaced: 'An earlier version',
+  })
   // Another person's Steerloom, or a program that says it is one, stays; it
   // was shown no key, and a code that stops nothing but this person's.
-  expect(await makeWay(work, running(join(work, 'theirs.key')))).toEqual({
-    other: 5391,
-  })
+  expect(
+    await makeWay(work, '2026.12.28', running(join(work, 'theirs.key'))),
+  ).toEqual({ other: 5391 })
   expect([
     ...new Set(shown.flatMap((headers) => Object.keys(headers))),
   ]).toEqual(['X-Steerloom-Stop'])
-  // Nothing runs, or this person's own copy does: nobody is asked to stop.
-  shown.length = 0
+  // Nothing runs: nobody is asked to stop.
   const nothing: Ask = async () => Promise.reject(new Error('refused'))
-  expect(await makeWay(work, nothing)).toEqual({})
+  expect(await makeWay(work, '2026.12.28', nothing)).toEqual({})
+})
+
+it('runs the version that is typed, in place of another one that proves itself', async () => {
   const key = newAccessKey(join(work, '.flowlens', 'access.key'), 5391)
-  const mine: Ask = async (port, path, { headers = {} } = {}) => {
-    expect(path).toBe('/healthz')
-    const proof = proofOf(key, port, headers['X-Steerloom-Challenge'] ?? '')
-    return { status: 200, body: { ...claims, proof } }
+  /** This person's own Steerloom of this version; `stops` when it is asked. */
+  const mine = (version: string, stops = true) => {
+    const copy = { running: true, askedToStop: 0 }
+    const ask: Ask = async (port, path, { headers = {} } = {}) => {
+      if (!copy.running) throw new Error('refused')
+      if (path === '/api/local/stop') {
+        copy.askedToStop++
+        copy.running = !stops
+        return { status: stops ? 200 : 403, body: {} }
+      }
+      const proof = proofOf(key, port, headers['X-Steerloom-Challenge'] ?? '')
+      return { status: 200, body: { app: 'steerloom-local', version, proof } }
+    }
+    return { copy, ask }
   }
-  expect((await makeWay(work, mine)).own?.port).toBe(5391)
+  // The same version stays: `steerloom` opens its window.
+  const same = mine('2026.12.28')
+  expect((await makeWay(work, '2026.12.28', same.ask)).own?.port).toBe(5391)
+  expect(same.copy).toEqual({ running: true, askedToStop: 0 })
+  // Another one, earlier or later, ends first.
+  for (const version of ['2026.12.25.2', '2026.12.30']) {
+    const other = mine(version)
+    expect(await makeWay(work, '2026.12.28', other.ask)).toEqual({
+      replaced: `Steerloom ${version}`,
+    })
+    expect(other.copy).toEqual({ running: false, askedToStop: 1 })
+  }
+  // One that does not stop is named, and nothing starts beside it.
+  const stays = mine('2026.12.25.2', false)
+  expect((await makeWay(work, '2026.12.28', stays.ask)).own?.version).toBe(
+    '2026.12.25.2',
+  )
 })

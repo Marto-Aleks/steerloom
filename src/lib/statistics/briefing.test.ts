@@ -3,11 +3,12 @@ import type { AgingWorkItem } from './aging-work'
 import {
   buildBriefing,
   pileUpStage,
+  slowdown,
   stageLoads,
   type BriefingInput,
 } from './briefing'
 import type { FocusSignal } from './focus-now'
-import type { FlowPeriodComparison } from './flow-evidence'
+import type { FigureChange, PeriodChange } from './real-change'
 
 const healthy: FocusSignal = {
   id: 'healthy',
@@ -55,38 +56,24 @@ const steadyInput: BriefingInput = {
   dataQuality: 'ready',
 }
 
-function comparison(
-  currentMedian: number | null,
-  previousMedian: number | null,
-): FlowPeriodComparison {
-  const period = {
-    start: '2026-09-21T00:00:00.000Z',
-    end: '2026-10-21T00:00:00.000Z',
-    days: 30,
-  }
-  return {
-    current: {
-      period,
-      completedObservations: 20,
-      medianCycleTimeDays: currentMedian,
-      percentile85CycleTimeDays: 7,
-      exitThroughputPerWeek: 4.7,
-      delayedWorkInProgress: 0,
-      reenteredWorkInProgress: 0,
-      historyCoverage: 'complete',
-    },
-    previous: {
-      period: { ...period, start: '2026-08-22T00:00:00.000Z' },
-      completedObservations: 17,
-      medianCycleTimeDays: previousMedian,
-      percentile85CycleTimeDays: 6,
-      exitThroughputPerWeek: 4,
-      delayedWorkInProgress: 1,
-      reenteredWorkInProgress: 0,
-      historyCoverage: 'complete',
-    },
-  }
-}
+/** Against the 30 days before; `clear` as real-change.ts judged it. */
+const figure = (
+  before: number,
+  after: number,
+  clear: boolean,
+): FigureChange => ({ before, after, clear, usual: { from: 3, to: 8 } })
+const typicalTime = (
+  after: number,
+  before: number,
+  clear: boolean,
+): PeriodChange => ({
+  days: 30,
+  figures: {
+    throughput: figure(4, 4, false),
+    typicalTime: figure(before, after, clear),
+    p85: null,
+  },
+})
 
 describe('buildBriefing', () => {
   it('never gives an all-clear without a completed sample', () => {
@@ -172,6 +159,47 @@ describe('buildBriefing', () => {
     ).toBe('attention')
   })
 
+  it('is not steady while the team clearly slows down', () => {
+    const slowed = slowdown({
+      days: 30,
+      figures: {
+        throughput: figure(7.7, 3, true),
+        typicalTime: figure(3, 3, false),
+        p85: null,
+      },
+    })
+    const headline =
+      'Delivery is moving, but fewer items finish than in the previous 30 days.'
+    // Known from months of work, however little finished in this period.
+    for (const completedCount of [20, 4])
+      expect(
+        buildBriefing({ ...steadyInput, completedCount, slowed }),
+      ).toMatchObject({ tone: 'watch', headline })
+    expect(
+      buildBriefing({ ...steadyInput, slowed, dateLater: true }).headline,
+    ).toBe('Delivery is moving, but the date moved later.')
+  })
+
+  it('says beside a steady headline that only the slowest items took longer', () => {
+    const summary = (p85: FigureChange) =>
+      buildBriefing({
+        ...steadyInput,
+        change: {
+          days: 30,
+          figures: {
+            throughput: figure(4, 4, false),
+            typicalTime: figure(3, 3, false),
+            p85,
+          },
+        },
+      }).summary
+    expect(summary(figure(5, 14, true))).toBe(
+      'Half of the 20 finished items took 5 days or less; 85% within 7 days; the slowest items take longer than in the previous 30 days.',
+    )
+    for (const p85 of [figure(14, 5, true), figure(5, 14, false)])
+      expect(summary(p85)).not.toContain('slowest')
+  })
+
   it('does not call a board steady or moving on which nothing moves', () => {
     const still = (more: Partial<BriefingInput>) =>
       buildBriefing({ ...steadyInput, still: true, ...more }).headline
@@ -239,21 +267,23 @@ describe('buildBriefing', () => {
     )
   })
 
-  it('describes the typical-time trend only when it changed', () => {
-    expect(
-      buildBriefing({ ...steadyInput, comparison: comparison(5, 6.5) }).summary,
-    ).toContain('typical time is 1.5 days quicker than the previous 30 days')
-    expect(
-      buildBriefing({ ...steadyInput, comparison: comparison(5, 4) }).summary,
-    ).toContain('typical time is 1 day slower than the previous 30 days')
-    expect(
-      buildBriefing({ ...steadyInput, comparison: comparison(5, 5.01) })
-        .summary,
-    ).not.toContain('typical time is')
-    expect(
-      buildBriefing({ ...steadyInput, comparison: comparison(5, null) })
-        .summary,
-    ).not.toContain('typical time is')
+  it('names the typical time only when it clearly changed', () => {
+    const summary = (change?: PeriodChange | null) =>
+      buildBriefing({ ...steadyInput, change }).summary
+    expect(summary(typicalTime(5, 9.5, true))).toContain(
+      'typical time is 4.5 days quicker than the previous 30 days',
+    )
+    expect(summary(typicalTime(5, 2, true))).toContain(
+      'typical time is 3 days slower than the previous 30 days',
+    )
+    for (const change of [
+      // A day and a half, and no more than this team's usual ups and downs.
+      typicalTime(5, 6.5, false),
+      { days: 30 },
+      null,
+      undefined,
+    ])
+      expect(summary(change)).not.toContain('typical time is')
   })
 
   it('adds a data-quality caveat without changing the tone', () => {
@@ -357,5 +387,45 @@ describe('stage loads', () => {
         { id: 'b', name: 'Review', count: 1 },
       ]),
     ).toBeNull()
+  })
+})
+
+describe('slowdown', () => {
+  const said = (
+    throughput: FigureChange,
+    typicalTime: FigureChange | null,
+    p85: FigureChange | null = null,
+  ) => slowdown({ days: 30, figures: { throughput, typicalTime, p85 } })
+  const level = figure(5, 6, false)
+
+  it('says which figure got worse, for a card and for a sentence', () => {
+    expect(said(figure(7.7, 3, true), level)).toEqual({
+      title: 'Delivery slowed',
+      figures: '3 items a week, 7.7 in the previous 30 days',
+      text: 'fewer items finish than in the previous 30 days',
+    })
+    expect(said(level, figure(3, 8.8, true))).toEqual({
+      title: 'Items take longer',
+      figures: 'Typically 8.8 days, 3 in the previous 30 days',
+      text: 'items take longer than in the previous 30 days',
+    })
+    expect(said(figure(3.4, 1, true), figure(3, 8.8, true))).toEqual({
+      title: 'Delivery slowed',
+      figures: '1 item a week, 3.4 in the previous 30 days',
+      text: 'fewer items finish and they take longer than in the previous 30 days',
+    })
+    // Too few items for their times: the pace alone is judged.
+    expect(said(figure(7.7, 3, true), null)?.title).toBe('Delivery slowed')
+  })
+
+  it('takes neither growth nor closing old items for a slowdown', () => {
+    // Twice as many items, some of them larger than before.
+    expect(said(figure(4, 8, true), figure(3, 6, true))).toBeUndefined()
+    // Items from months ago are closed: only the slowest took longer.
+    expect(said(level, level, figure(9, 40, true))).toBeUndefined()
+    expect(said(figure(4, 8, true), figure(6, 3, true))).toBeUndefined()
+    expect(said(level, level, level)).toBeUndefined()
+    expect(slowdown({ days: 30 })).toBeUndefined()
+    expect(slowdown(null)).toBeUndefined()
   })
 })

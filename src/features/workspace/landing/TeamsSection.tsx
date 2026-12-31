@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { CopyPicture } from '../../../components/ui'
 import { messageDay } from '../../../lib/briefing/format'
 import { movedDate } from '../../../lib/briefing/since-text'
 import { TeamFace, type TeamFigures } from '../TeamFace'
@@ -6,8 +7,8 @@ import { useRevealOnce } from './reveal'
 
 /*
  * "Three teams. One needs you first.": the opening screen of a person's own
- * copy. The teams are made up; the cards are the app's own, and what they say
- * are the program's own words, held by TeamsSection.test.tsx.
+ * copy. The teams are made up; the cards and the button are the app's own, and
+ * what they say are the program's own words, held by TeamsSection.test.tsx.
  */
 const inDays = (now: Date, days: number) => {
   const day = new Date(now)
@@ -69,10 +70,13 @@ export function TeamsSection({
     >
       <div
         role="img"
-        aria-label="Three made-up teams under the headline Checkout needs you first. Checkout is at risk: 3 things to raise today, 2 items newly late since Friday, and the likely finish moved twelve days later. Mobile app is on watch, with work piling up in Review. Platform is on track, with nothing to raise."
+        aria-label="Three made-up teams under the headline Checkout needs you first. Checkout is at risk: 3 things to raise today, 2 items newly late since Friday, and the likely finish moved twelve days later. Mobile app is on watch, with work piling up in Review. Platform is on track, with nothing to raise. A button copies the weekly status of all teams."
       >
         <div className="teams-section__screen" aria-hidden="true">
-          <p className="teams-section__headline">Checkout needs you first</p>
+          <div className="teams-section__head">
+            <p className="teams-section__headline">Checkout needs you first</p>
+            <CopyPicture label="Weekly status, all teams" />
+          </div>
           <div className="teams-section__cards">
             {teams().map(({ name, ...figures }, index) => (
               <div
@@ -98,8 +102,8 @@ export function TeamsSection({
           <span className="codeview__accent">One needs you first.</span>
         </h2>
         <p className="assistant__lead">
-          Open Steerloom and it reads your boards, puts the team that needs you
-          most first, and has the weekly status ready to copy.
+          Open Steerloom and it reads your boards and puts the team that needs
+          you most first. One click copies the weekly status of all of them.
         </p>
         <p className="assistant__meta">
           Read-only · No AI key needed · People’s names stay out

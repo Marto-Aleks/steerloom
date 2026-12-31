@@ -108,11 +108,14 @@ at `127.0.0.1` and never through a proxy, and start no other program. They
 show it an access key: a random value Steerloom makes at every start, keeps in
 the data folder, and removes when it stops. First that Steerloom proves that
 it holds the same key, by answering a random question with it; a program that
-cannot is never shown the key. (An earlier version cannot either. `steerloom`
-asks it to stop, with a one-time code that does nothing else.) The key opens
-the list of dashboards, their briefings and their weekly statuses, and nothing
-else: no setting, no credential, no question to an AI service. A program that already runs as that
+cannot is never shown the key. The key opens the list of dashboards, their
+briefings and their weekly statuses, and nothing else: no setting, no
+credential, no question to an AI service. A program that already runs as that
 person could read the key, as it could read the rest of the data folder.
+
+After an update, the version that is typed is the one that runs: if another
+one still runs, `steerloom` asks it to stop, with a one-time code that does
+nothing else, and starts in its place.
 
 Steerloom is meant for a computer one person uses at a time. `127.0.0.1` is
 shared by everyone signed in to the same machine, so on a terminal server each
@@ -182,12 +185,17 @@ to the service they chose, with:
 
 - the question, and the earlier turns of the same chat;
 - a reduced copy of the report: figures, the project key, item keys, and the
-  names of the board, its stages, its item types and its sprint, with the
-  sprint goal and the notes the team wrote in Steerloom. With GitHub
+  names of the board, its stages, its item types and its sprints, with their
+  goals, and the notes the team wrote in Steerloom. When one person holds
+  at least 40% of the active items, also that person's name. With GitHub
   connected, also pull request references, sizes and timings;
-- only if the person allows Steerloom AI to look things up: the title,
-  description, comments, assignee and comment authors of the items it reads
-  for that question. The chat panel shows when this is on and turns it off.
+- when a question needs the board: the title, description, comments and other
+  fields of the items Steerloom AI reads for it, such as labels, priority,
+  sprint and dates; the history of their changes; the names of assignees,
+  comment authors and whoever made a change; and the titles and states of
+  parent, child and linked items, which can belong to other projects. It does
+  not ask first. The chat panel says that it reads the
+  board, and the person can turn it off there.
 
 Credentials, emails, attachments and worklogs are never sent. To keep work
 content inside the company, allow only the company's own AI address with
@@ -250,8 +258,8 @@ a file, to the log or to the browser's storage.
 The browser keeps one cookie, the session, which scripts and other sites
 cannot read, and a few small notes for the page, none with board content: the
 page key, which opens nothing without the cookie; which dashboard a tab has
-open, so that a reload returns to it; whether lookups are allowed for Steerloom AI; which version's update
-notice to show later; and that an opening animation already played.
+open, so that a reload returns to it; that Steerloom AI is not to read the board, if the person turned that
+off; which version's update notice to show later; and that an opening animation already played.
 
 ### The log
 

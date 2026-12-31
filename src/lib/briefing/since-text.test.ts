@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { ThroughputForecastResult } from '../statistics/forecast'
 import type { DateMove, FlowChange } from '../statistics/since'
-import { flowSinceRows, forecastDay, sinceText } from './since-text'
+import {
+  dateReasons,
+  flowSinceRows,
+  forecastDay,
+  sinceText,
+} from './since-text'
 
 /* Fictional numbers: no real board. */
 const readAt = new Date('2026-12-28T09:00:00')
@@ -28,6 +33,8 @@ const move = (
   then: string | null,
   now: string | null,
   changed?: DateMove['change'],
+  named?: NonNullable<DateMove['causes']>['named'],
+  passed = 7,
 ): DateMove => ({
   then,
   now,
@@ -35,6 +42,7 @@ const move = (
   itemsNow: 9,
   days: null,
   ...(changed ? { change: changed } : {}),
+  ...(named ? { causes: { passed, work: 5, pace: 1, named } } : {}),
 })
 const forecast = (
   p85: string | null | 'nothing in progress',
@@ -107,6 +115,43 @@ describe('what changed, as a sentence', () => {
       sinceText(change({ date: move(null, '2027-01-12', 'earlier') }), readAt),
     ).toBe(
       'nothing finished, the 85% date moved from over a year away to 12 Jan.',
+    )
+  })
+})
+
+describe('why a date moved', () => {
+  const later = (...rest: Array<'work' | 'pace'>) =>
+    move('2026-12-31', '2027-01-12', 'later', rest)
+
+  it('follows the date, with the week that passed', () => {
+    expect(
+      sinceText(change({ finished: 3, date: later('work') }), readAt),
+    ).toBe(
+      '3 finished, the 85% date moved from 31 Dec to 12 Jan: a week passed and 3 more items are in progress.',
+    )
+    expect(dateReasons(later('pace', 'work'))).toBe(
+      'a week passed, fewer items finished lately and 3 more items are in progress',
+    )
+  })
+
+  it('is not that a day or two passed', () => {
+    expect(
+      dateReasons(move('2026-12-31', '2027-01-12', 'later', ['work'], 3)),
+    ).toBe('3 more items are in progress')
+  })
+
+  it('is not that time passed when the date came nearer', () => {
+    const nearer = move('2027-01-12', '2026-12-31', 'earlier', ['work', 'pace'])
+    expect(dateReasons({ ...nearer, itemsNow: 5 })).toBe(
+      '1 fewer item is in progress and more items finished lately',
+    )
+  })
+
+  it('is left out where nothing stands out, and where the date did not move', () => {
+    expect(dateReasons(later())).toBe('')
+    expect(dateReasons(move('2026-12-31', '2027-01-12', 'later'))).toBe('')
+    expect(sinceText(change({ finished: 3, date: later() }), readAt)).toBe(
+      '3 finished, the 85% date moved from 31 Dec to 12 Jan.',
     )
   })
 })

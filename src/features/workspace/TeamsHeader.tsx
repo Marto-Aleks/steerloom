@@ -1,11 +1,9 @@
+import type { ReactNode } from 'react'
 import { ProgressStatus, StatusMessage } from '../../components/ui'
 import { formatReadAt } from '../../lib/briefing/format'
-import type { TeamStanding } from '../../lib/briefing/team-order'
+import { countedStandings } from '../../lib/briefing/team-order'
 import { focusHeading } from '../../lib/focus-heading'
 import type { TeamCards, TeamState } from './use-team-cards'
-
-/** From this many teams on, the line also says how many stand how. */
-const COUNTED_FROM = 4
 
 const STEPS = [{ step: 'boards', label: 'Reading your boards' }]
 
@@ -19,16 +17,24 @@ const teamsOf = (count: number) => `${count} ${count === 1 ? 'team' : 'teams'}`
 
 /**
  * The opening screen in one line: which team needs its lead first. Under it,
- * which board is being read, or when the figures were.
+ * which board is being read, or when the figures were; beside it, what can be
+ * done with all teams at once.
  */
-export function TeamsHeader({ cards }: { cards: TeamCards }) {
+export function TeamsHeader({
+  cards,
+  children,
+}: {
+  cards: TeamCards
+  children?: ReactNode
+}) {
   const { teams, headline, ready, reading, readAt, withoutCode, readAgain } =
     cards
   const real = teams.filter(isReal)
   const read = real.filter(({ card }) => card)
+  const counts = countedStandings(read)
   const says = real.length
     ? read.length
-      ? `${read.length < real.length ? `${read.length} of ` : ''}${teamsOf(real.length)}, read ${formatReadAt(new Date(readAt!))}.${counts(read)}${withoutCode ? MISSING[withoutCode] : ''}`
+      ? `${read.length < real.length ? `${read.length} of ` : ''}${teamsOf(real.length)}, read ${formatReadAt(new Date(readAt!))}.${counts && ` ${counts}.`}${withoutCode ? MISSING[withoutCode] : ''}`
       : // Why none could be read stands above the cards or on them.
         real.some(({ problem }) => !problem) &&
         'Open a briefing to see what to raise.'
@@ -66,21 +72,9 @@ export function TeamsHeader({ cards }: { cards: TeamCards }) {
           {ready ? headline : ''}
         </p>
       </div>
+      {children}
     </header>
   )
-}
-
-function counts(read: TeamState[]): string {
-  if (read.length < COUNTED_FROM) return ''
-  const standing = (which: TeamStanding) =>
-    read.filter(({ card }) => card?.standing === which).length
-  const risk = standing('risk')
-  const watch = standing('watch')
-  const said = [
-    ...(risk ? [`${risk} at risk`] : []),
-    ...(watch ? [`${watch} to watch`] : []),
-  ]
-  return said.length ? ` ${said.join(', ')}.` : ''
 }
 
 /** "Platform, 2 of 3 · 120 of 340 items", with a bar for all boards. */

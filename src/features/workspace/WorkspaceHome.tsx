@@ -53,6 +53,9 @@ import type { TeamCards as Cards } from './use-team-cards'
 const TeamCards = lazy(() =>
   import('./TeamCards').then((module) => ({ default: module.TeamCards })),
 )
+const AllTeams = lazy(() =>
+  import('./AllTeams').then((module) => ({ default: module.AllTeams })),
+)
 
 interface Props {
   session: WorkspaceSession
@@ -581,7 +584,11 @@ export function WorkspaceHome({
       )}
       {hasDashboards && cards ? (
         <>
-          <TeamsHeader cards={cards} />
+          <TeamsHeader cards={cards}>
+            <Suspense fallback={null}>
+              <AllTeams cards={cards} />
+            </Suspense>
+          </TeamsHeader>
           <TeamsTrouble cards={cards} />
         </>
       ) : hasDashboards ? (

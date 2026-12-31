@@ -888,6 +888,7 @@ const local = (dashboards: SavedDashboard[] = []): WorkspaceSession => ({
 })
 const cardsOf = ({ dashboards }: WorkspaceSession): TeamCards => ({
   teams: dashboards.map((dashboard) => ({ dashboard })),
+  ranked: [],
   sorted: false,
   headline: 'Your dashboards',
   ready: false,

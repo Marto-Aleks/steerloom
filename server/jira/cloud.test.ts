@@ -215,6 +215,9 @@ describe('Cloud delivery evidence', () => {
     expect(boardQueries[1]).toContain('updated >= -365d')
     expect(result.issues).toHaveLength(1)
     expect(result.historyWarnings?.[0]).toMatch(/last 12 months/)
+    // Finished work before that has gaps, so nothing is compared with it.
+    const days = (Date.now() - Date.parse(result.finishedFrom!)) / 86_400_000
+    expect(days).toBeCloseTo(365, 1)
     expect(events[0]).toEqual({
       step: 'board',
       label: 'Reading board settings',

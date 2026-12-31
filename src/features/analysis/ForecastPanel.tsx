@@ -4,6 +4,7 @@ import type { ThroughputForecastResult } from '../../lib/statistics/forecast'
 import type { FlowSince } from '../../lib/statistics/since'
 import { nextItems } from '../../lib/briefing/brief-facts'
 import { formatForecastDay as formatDay } from '../../lib/briefing/format'
+import { because } from '../../lib/briefing/since-text'
 import { stagger, useCountUpOncePerSession } from './motion'
 
 const LEVELS = [
@@ -69,6 +70,7 @@ export function ForecastPanel({
         return date ? [{ key, label, date, days: daysUntil(date) }] : []
       })
     : []
+  const slipped = since?.date?.change === 'later' ? since.date : undefined
   const span = Math.max(14, ...marks.map((mark) => mark.days)) * 1.08
   const headline = finishCurrentWork?.p85
     ? `${confidence}% likely by ${formatDay(finishCurrentWork.p85)}`
@@ -163,19 +165,23 @@ export function ForecastPanel({
         className="briefing-link forecast__ask"
         onClick={() =>
           onAsk(
-            'Explain the forecast for our current work: what the dates mean, what could make them slip, and what we should do to land the work.',
+            slipped
+              ? 'Why did our forecast date move, and what would win the days back?'
+              : 'Explain the forecast for our current work: what the dates mean, what could make them slip, and what we should do to land the work.',
           )
         }
       >
-        <AskAiTag /> what could change this <span aria-hidden="true">→</span>
+        <AskAiTag />{' '}
+        {slipped ? 'what would win the days back' : 'what could change this'}{' '}
+        <span aria-hidden="true">→</span>
       </button>
     </section>
   )
 }
 
 /**
- * "Was 1 Jan on Friday. ", in front of the chance. Nothing when the date moved
- * no more than the days that passed.
+ * "Was 1 Jan on Friday: 3 more items are in progress. ", in front of the
+ * chance. Nothing when the date moved no more than the days that passed.
  */
 function dateWas(since: FlowSince | undefined): string {
   if (!since?.date?.change) return ''
@@ -184,5 +190,5 @@ function dateWas(since: FlowSince | undefined): string {
   const then = ['yesterday', 'last week'].includes(comparedWith)
     ? comparedWith
     : `on ${comparedWith}`
-  return `Was ${day} ${then}. `
+  return `Was ${day} ${then}${because(date)}. `
 }

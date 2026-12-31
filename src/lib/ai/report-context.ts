@@ -16,6 +16,13 @@ import type { FocusSignal } from '../statistics/focus-now'
 import type { FlaggedReplay } from '../statistics/flagged-replay'
 import type { FlowPeriodComparison } from '../statistics/flow-evidence'
 import type {
+  FigureChange,
+  PeriodChange,
+  RealChange,
+} from '../statistics/real-change'
+import type { DateMove, FlowChanges } from '../statistics/since'
+import type { AiFinishedWork } from './compare-periods'
+import type {
   ThroughputForecast,
   ThroughputForecastResult,
 } from '../statistics/forecast'
@@ -72,6 +79,13 @@ export interface AiReportContext {
     current: AiPeriodSummary
     previous: AiPeriodSummary
   }
+  /**
+   * Which figures really changed against the period before: the metric cards
+   * go by the same verdicts. Absent without a fixed period.
+   */
+  periodChange?: AiPeriodChange
+  /** For the compare_periods tool. Never written into the prompt. */
+  finishedWork?: AiFinishedWork
   delayedWorkInProgress: Array<{
     key: string
     status: string
@@ -278,8 +292,48 @@ export type AiForecast =
        * into the prompt: a what-if forecast is rerun from it, in code.
        */
       sampledDaily?: number[]
+      /** The 85% date, when it moved more than time alone moves it. */
+      moved?: AiDateMove
     })
   | { unavailable: string }
+
+/** The move the forecast card names, and what its days come from. */
+export interface AiDateMove {
+  /** The day compared with: "Friday", "yesterday", "last week". */
+  comparedWith: string
+  /** yyyy-mm-dd; null means beyond a year. */
+  from: string | null
+  to: string | null
+  itemsThen: number
+  itemsNow: number
+  /** These three are the whole move. */
+  daysPassed: number
+  daysFromWorkInProgress: number
+  daysFromPace: number
+}
+
+/** A figure in two periods, and whether it changed. */
+export interface AiFigureChange {
+  before: number
+  after: number
+  /** "no clear change": within the team's usual ups and downs. */
+  verdict: 'up' | 'down' | 'no clear change'
+  /** Where the later figure can lie when nothing has changed. */
+  usualFrom: number
+  usualTo: number
+}
+
+/** null: too few items finished to compare their times. */
+export interface AiPeriodChange {
+  /** The length of each of the two periods. */
+  days: number
+  /** null: too little history to tell. */
+  figures: {
+    itemsFinishedPerWeek: AiFigureChange
+    typicalTimeDays: AiFigureChange | null
+    percentile85Days: AiFigureChange | null
+  } | null
+}
 
 interface AiPeriodSummary {
   start: string
@@ -313,6 +367,11 @@ interface BuildAiReportContextInput {
   forecast?: ThroughputForecastResult | null
   /** The same forecast replayed at earlier dates on this board. */
   forecastCheck?: ForecastBacktest | null
+  /** The period against the one before it, by the metric cards' own rule. */
+  change?: PeriodChange | null
+  finishedWork?: AiFinishedWork
+  /** Since the last working day, and over the week. */
+  changes?: Pick<FlowChanges, 'since' | 'week'>
   /** Every active item with its current stage (the aging work list) */
   currentWork?: Array<{
     item: string
@@ -352,6 +411,9 @@ export function buildAiReportContext({
   periodComparison,
   forecast,
   forecastCheck,
+  change,
+  finishedWork,
+  changes,
   currentWork,
   dataQuality,
   stageLoads,
@@ -419,6 +481,15 @@ export function buildAiReportContext({
           },
         }
       : {}),
+    ...(change
+      ? {
+          periodChange: {
+            days: change.days,
+            figures: change.figures ? toAiFigures(change.figures) : null,
+          },
+        }
+      : {}),
+    ...(finishedWork ? { finishedWork } : {}),
     delayedWorkInProgress: delayedWorkInProgress
       .slice(0, TICKET_LIMIT)
       .map((item) => ({
@@ -466,7 +537,9 @@ export function buildAiReportContext({
           },
         }
       : {}),
-    ...(forecast ? { forecast: toAiForecast(forecast, forecastCheck) } : {}),
+    ...(forecast
+      ? { forecast: toAiForecast(forecast, forecastCheck, changes) }
+      : {}),
     ...(dataQuality
       ? {
           dataChecks: {
@@ -487,14 +560,21 @@ export function buildAiReportContext({
 function toAiForecast(
   result: ThroughputForecastResult,
   check?: ForecastBacktest | null,
+  changes?: Pick<FlowChanges, 'since' | 'week'>,
 ): AiForecast {
   if ('unavailable' in result) return { unavailable: result.unavailable }
   const { basis, finishCurrentWork, nextTwoWeeks } = result.forecast
+  // As the forecast card says it; else what the week says, as the opening
+  // screen does.
+  const moved =
+    toAiDateMove(changes?.since?.date, changes?.since?.comparedWith) ??
+    toAiDateMove(changes?.week?.date, 'last week')
   return {
     basis: { ...basis },
     finishCurrentWork: finishCurrentWork ? { ...finishCurrentWork } : null,
     nextTwoWeeks: { ...nextTwoWeeks },
     sampledDaily: [...result.daily],
+    ...(moved ? { moved } : {}),
     ...(check
       ? {
           backtest: {
@@ -506,6 +586,68 @@ function toAiForecast(
           },
         }
       : {}),
+  }
+}
+
+/**
+ * The report without what only the assistant's tools use: every item's code
+ * trail, the daily counts behind the forecast, and when each item finished.
+ * The prompt is written from this.
+ */
+export function withoutToolData(context: AiReportContext): AiReportContext {
+  const { forecast } = context
+  return {
+    ...context,
+    codeLookup: undefined,
+    finishedWork: undefined,
+    forecast:
+      forecast && !('unavailable' in forecast)
+        ? { ...forecast, sampledDaily: undefined }
+        : forecast,
+  }
+}
+
+/** The judged figures of two periods, as the assistant is given them. */
+export function toAiFigures({
+  throughput,
+  typicalTime,
+  p85,
+}: RealChange): NonNullable<AiPeriodChange['figures']> {
+  const figure = (change: FigureChange): AiFigureChange => ({
+    before: rounded(change.before),
+    after: rounded(change.after),
+    verdict: !change.clear
+      ? 'no clear change'
+      : change.after > change.before
+        ? 'up'
+        : 'down',
+    usualFrom: rounded(change.usual.from),
+    usualTo: rounded(change.usual.to),
+  })
+  return {
+    itemsFinishedPerWeek: figure(throughput),
+    typicalTimeDays: typicalTime && figure(typicalTime),
+    percentile85Days: p85 && figure(p85),
+  }
+}
+
+/** To one decimal, rounded as the page rounds what it shows. */
+const rounded = (value: number) => Number(value.toFixed(1))
+
+function toAiDateMove(
+  move: DateMove | undefined,
+  comparedWith = '',
+): AiDateMove | undefined {
+  if (!move?.change || !move.causes) return undefined
+  return {
+    comparedWith,
+    from: move.then,
+    to: move.now,
+    itemsThen: move.itemsThen,
+    itemsNow: move.itemsNow,
+    daysPassed: move.causes.passed,
+    daysFromWorkInProgress: move.causes.work,
+    daysFromPace: move.causes.pace,
   }
 }
 

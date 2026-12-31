@@ -89,7 +89,9 @@ export function lookingAt({
   if (FORECAST.test(question)) return 'Checking the forecast'
   if (STUCK.test(question)) return 'Looking at what’s stuck'
   if (NUMBERS.test(question)) return 'Checking the numbers'
-  return followUp ? 'Following up' : 'Reading your board'
+  // Not "your board": its items are read only when a later line says so, and
+  // never once the person turned that off.
+  return followUp ? 'Following up' : 'Reading the briefing'
 }
 
 /** The line between reads: what has been read so far, being weighed. */

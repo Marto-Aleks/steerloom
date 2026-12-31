@@ -143,7 +143,7 @@ afterEach(() => {
 async function serve(
   provider: 'openai' | 'anthropic' | 'gemini',
   agent: MockAgent,
-  reader: BoardReader,
+  reader: BoardReader = fakeBoard().reader,
 ) {
   // Gemini's own format is what company gateways on "google" routes speak.
   const secret =
@@ -350,6 +350,41 @@ it('falls back to the planner when the gateway refuses tools', async () => {
   expect(later.message).toBe('A second answer without tools.')
   expect(later.limited).toBe(true)
   expect(bodies.every((body) => body.tools === undefined)).toBe(true)
+})
+
+it('answers without tools where the refusal does not say that they are the reason', async () => {
+  const refused = (status: number, body: object) => ({ status, body })
+  const question = {
+    jiraScope: undefined,
+    messages: [{ role: 'user', content: 'What should the team discuss?' }],
+  }
+  const unnamed = refused(422, { detail: [{ loc: ['body'], msg: 'extra' }] })
+  const { agent, bodies } = model(
+    'https://api.openai.com',
+    '/v1/chat/completions',
+    [
+      unnamed,
+      openAiText('Answer without tools.'),
+      openAiText('Answer with tools.'),
+      refused(404, { error: { message: 'No model of this name' } }),
+      refused(404, { error: { message: 'No model of this name' } }),
+    ],
+  )
+  // A made-up team, whose questions once went out without tools.
+  const ask = await serve('openai', agent)
+  const offered = () => bodies.map(({ tools }) => tools !== undefined)
+  const first = await ask({ context: calculable, ...question })
+  expect(first.message).toBe('Answer without tools.')
+  expect(offered()).toEqual([true, false])
+  // There are other reasons to refuse: the next question is offered them.
+  expect(first.limited).toBeUndefined()
+  const second = await ask({ context: calculable, ...question })
+  expect(second.message).toBe('Answer with tools.')
+  // What is refused either way is said as before, after one more try.
+  bodies.length = 0
+  const third = await ask({ context: calculable, ...question })
+  expect(third.error).toContain('No model of this name')
+  expect(offered()).toEqual([true, false])
 })
 
 it('speaks Anthropic tool use: tool_result travels in the next user turn', async () => {
@@ -800,8 +835,47 @@ it('sends an answer that names unread items back to read those items', async () 
   expect(answer.message).toBe('DEMO-36 waits for a design decision.')
   const push = (bodies[1]!.messages as Array<Record<string, unknown>>).at(-1)!
   expect(String(push.content)).toContain('read DEMO-36 with detail')
+  // Or the next answer speaks of a draft that nobody has seen.
+  expect(String(push.content)).toContain('do not mention it')
   expect(String(push.content)).not.toContain('piles up')
   expect(answer.stats).toMatchObject({ nudged: true })
+})
+
+it('asks once more for a card nobody could read, before saying so', async () => {
+  const card = {
+    verdict: '**The plan holds.**',
+    next: 'Keep the plan.',
+    reasons: [],
+  }
+  const cut = openAiText('{"verdict": "**The plan holds.**", "next": "Ke')
+  const question = {
+    jiraScope: undefined,
+    messages: [{ role: 'user', content: 'What should we raise today?' }],
+  }
+  const { agent, bodies } = model(
+    'https://api.openai.com',
+    '/v1/chat/completions',
+    [
+      cut,
+      openAiCard(card),
+      // One without its next step cannot be shown either.
+      openAiCard({ ...card, next: '' }),
+      cut,
+    ],
+  )
+  const ask = await serve('openai', agent)
+  const mended = await ask({ context: calculable, ...question })
+  expect(mended.card).toMatchObject({ verdict: card.verdict })
+  const [, second] = bodies
+  expect(
+    String(
+      (second!.messages as Array<Record<string, unknown>>).at(-1)!.content,
+    ),
+  ).toContain('not valid JSON')
+  // Never more than once: it is the person's money.
+  const failed = await ask({ context: calculable, ...question })
+  expect(failed.message).toContain('could not read')
+  expect(bodies).toHaveLength(4)
 })
 
 /** The progress lines one question shows, with a scripted model. */
@@ -1154,4 +1228,170 @@ it('says so plainly when the model declines to answer', async () => {
   expect(isDeclined(openAiText('All fine.'))).toBe(false)
   expect(isDeclined({ stop_reason: 'end_turn', content: [] })).toBe(false)
   expect(isDeclined({ candidates: [{ finishReason: 'STOP' }] })).toBe(false)
+})
+
+/** The report with why the date moved, and with finished work to compare. */
+const calculable = {
+  ...EVAL_SPRINT_CONTEXT,
+  sprint: undefined,
+  forecast: {
+    ...EVAL_SPRINT_CONTEXT.forecast,
+    moved: {
+      comparedWith: 'last week',
+      from: '2027-01-02',
+      to: '2027-01-09',
+      itemsThen: 9,
+      itemsNow: 11,
+      daysPassed: 7,
+      daysFromWorkInProgress: 5,
+      daysFromPace: -5,
+    },
+  },
+  finishedWork: {
+    from: '2026-01-05',
+    items: Array.from({ length: 88 }, (_, item) => [
+      Math.floor(item * 3.5),
+      3 + (item % 2),
+    ]),
+  },
+}
+
+it('still calculates with board reading turned off, and reads nothing', async () => {
+  const board = fakeBoard()
+  const { agent, bodies } = model(
+    'https://api.openai.com',
+    '/v1/chat/completions',
+    [
+      // Models ask for a tool they were not offered now and then.
+      openAiToolCall({ keys: ['DEMO-36'], detail: true }),
+      openAiToolCall({ after_start: '2026-09-28' }, 'compare_periods', 'c2'),
+      openAiText('No clear change since 28 September.'),
+    ],
+  )
+  const ask = await serve('openai', agent, board.reader)
+  const reply = await ask({
+    context: calculable,
+    declineBoard: true,
+    messages: [{ role: 'user', content: 'Did we get better since 28 Sept?' }],
+  })
+  expect(reply.message).toBe('No clear change since 28 September.')
+  expect(reply.confirmation).toBeUndefined()
+  expect(board.reads).toEqual([])
+  const offered = (
+    bodies[0]!.tools as Array<{ function: { name: string } }>
+  ).map((tool) => tool.function.name)
+  expect(offered).toEqual(
+    expect.arrayContaining(['finish_dates_what_if', 'compare_periods']),
+  )
+  expect(offered).not.toContain('get_items')
+  expect(offered).not.toContain('search_items')
+  const answered = (body: Record<string, unknown>) =>
+    JSON.parse(
+      String((body.messages as Array<{ content: unknown }>).at(-1)!.content),
+    ) as unknown
+  expect(answered(bodies[1]!)).toEqual({
+    error: 'Reading Jira is turned off. Answer from the report.',
+  })
+  expect(answered(bodies[2]!)).toMatchObject({
+    itemsFinishedPerWeek: { before: 2, after: 2, verdict: 'no clear change' },
+  })
+})
+
+it('calculates for a made-up team, which has no board to read', async () => {
+  const { agent, bodies } = model(
+    'https://api.openai.com',
+    '/v1/chat/completions',
+    [
+      openAiToolCall({ keys: ['DEMO-36'] }),
+      openAiToolCall({ items: 9 }, 'finish_dates_what_if', 'c2'),
+      openAiText('With nine items again it would be 85% likely by 2 January.'),
+    ],
+  )
+  const ask = await serve('openai', agent)
+  const reply = await ask({
+    context: calculable,
+    jiraScope: undefined,
+    messages: [{ role: 'user', content: 'What would win the days back?' }],
+  })
+  expect(reply.message).toContain('With nine items again')
+  // Nobody is asked whether a board may be read that is not there.
+  expect(reply.confirmation).toBeUndefined()
+  const offered = (
+    bodies[0]!.tools as Array<{ function: { name: string } }>
+  ).map((tool) => tool.function.name)
+  // Nothing that reads the board; the code of the briefing is there already.
+  expect(offered).toEqual([
+    'get_code',
+    'finish_dates_what_if',
+    'compare_periods',
+  ])
+  const [system] = bodies[0]!.messages as Array<{ content: string }>
+  expect(system!.content).toContain('No board is connected behind it')
+  expect(system!.content).not.toContain('turned off reading')
+  const answered = (body: Record<string, unknown>) =>
+    JSON.parse(
+      String((body.messages as Array<{ content: unknown }>).at(-1)!.content),
+    ) as unknown
+  expect(answered(bodies[1]!)).toEqual({
+    error: 'No board is connected here. Answer from the report.',
+  })
+  expect(answered(bodies[2]!)).toMatchObject({ items: 9 })
+})
+
+it('does not send an answer Steerloom worked out back to read items', async () => {
+  const board = fakeBoard()
+  const modelCalls = async (
+    question: string,
+    context: object,
+    first: AgentStep[] = [],
+  ) => {
+    let calls = 0
+    const steps = [
+      ...first,
+      { text: 'Two more items came in.', toolCalls: [], raw: null },
+      { text: 'The same, with items read.', toolCalls: [], raw: null },
+    ]
+    await runAgent({
+      client: {
+        agentStep: () => Promise.resolve(steps[calls++]),
+      } as unknown as AiClient,
+      reader: board.reader,
+      context: context as never,
+      messages: [{ role: 'user', content: question }],
+      boardAllowed: true,
+      boardDeclined: false,
+      report: () => {},
+      signal: new AbortController().signal,
+    })
+    return calls
+  }
+  const why =
+    'Why did our forecast date move, and what would win the days back?'
+  // The report says why, in days.
+  expect(await modelCalls(why, calculable)).toBe(1)
+  // It does not say it here: the answer has to come from the board.
+  expect(
+    await modelCalls(why, {
+      ...calculable,
+      forecast: { ...calculable.forecast, moved: undefined },
+    }),
+  ).toBe(2)
+  // About the work, not about the date.
+  expect(await modelCalls('Why is review so slow?', calculable)).toBe(2)
+  // A comparison made in code is its own evidence.
+  expect(
+    await modelCalls('Did we get slower, and why?', calculable, [
+      {
+        text: '',
+        toolCalls: [
+          {
+            id: 'c1',
+            name: 'compare_periods',
+            args: { after_start: '2026-09-28' },
+          },
+        ],
+        raw: null,
+      },
+    ]),
+  ).toBe(2)
 })

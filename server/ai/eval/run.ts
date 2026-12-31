@@ -7,6 +7,7 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { localEnvironment } from '../../http/local-env'
 import { RELEASE } from '../../http/release'
 import { loadInstallationProxy } from '../../jira/config'
 import { systemProxy } from '../../local/system-proxy'
@@ -100,24 +101,8 @@ function aiConfig(): AiServerConfig {
   return aiConfigFromKey(key, { proxyUrl })
 }
 
-/** ANTHROPIC_API_KEY from the environment or .env.local, as the recorder reads it. */
-function anthropicKey(): string | undefined {
-  const fromEnv = process.env.ANTHROPIC_API_KEY?.trim()
-  if (fromEnv) return fromEnv
-  const file = resolve('.env.local')
-  if (!existsSync(file)) return undefined
-  const line = readFileSync(file, 'utf8')
-    .split('\n')
-    .find((entry) => /^\s*ANTHROPIC_API_KEY\s*=/.test(entry))
-  return (
-    line
-      ?.split('=')
-      .slice(1)
-      .join('=')
-      .trim()
-      .replace(/^["']|["']$/g, '') || undefined
-  )
-}
+/** ANTHROPIC_API_KEY from the environment or .env.local, read as the app does. */
+const anthropicKey = () => localEnvironment().ANTHROPIC_API_KEY?.trim()
 
 /** "38400 in (31000 cached), 2100 out": what the provider counted. */
 function tokens(
@@ -245,7 +230,7 @@ interface Run {
   /** Figures of the answer found nowhere in what the model was given. */
   untraced?: string[]
   /** Forecasts made again for a changed plan. */
-  whatIfs?: number
+  calculations?: number
 }
 
 async function ask(
@@ -263,7 +248,7 @@ async function ask(
   let followUps: string[] = []
   let unchecked: string[] = []
   let untraced: string[] = []
-  let whatIfs = 0
+  let calculations = 0
   let error: string | undefined
   try {
     const result = await runAgent({
@@ -280,7 +265,8 @@ async function ask(
       signal: AbortSignal.timeout(240_000),
     })
     const given = result.seen as SeenEvidence | undefined
-    whatIfs = (result.stats as { whatIfs?: number } | undefined)?.whatIfs ?? 0
+    calculations =
+      (result.stats as { calculations?: number } | undefined)?.calculations ?? 0
     // As the reader sees it: a checked card's text, or the plain answer.
     const finished = finishAnswer(
       typeof result.message === 'string' ? result.message : '',
@@ -317,7 +303,7 @@ async function ask(
         answer,
         board.readKeys(),
         card ? 'card' : 'text',
-        whatIfs,
+        calculations,
       )
   let graded: Verdict | undefined
   if (grader && !error && answer)
@@ -343,7 +329,7 @@ async function ask(
     ...(graded ? { judge: graded.why } : {}),
     ...(unchecked.length ? { unchecked } : {}),
     ...(untraced.length ? { untraced } : {}),
-    whatIfs,
+    calculations,
   }
 }
 
@@ -372,7 +358,7 @@ async function regrade(path: string, grader: AiClient | null) {
         answer: string
         card?: AnswerCard
         followUps?: string[]
-        whatIfs?: number
+        calculations?: number
         seconds?: number
         reads: Array<{ keys: string[] }>
       }>
@@ -397,7 +383,7 @@ async function regrade(path: string, grader: AiClient | null) {
         run.answer,
         new Set(run.reads.flatMap((read) => read.keys)),
         'card' in run ? (run.card ? 'card' : 'text') : undefined,
-        'whatIfs' in run ? run.whatIfs : undefined,
+        'calculations' in run ? run.calculations : undefined,
       )
       const graded =
         grader && run.answer

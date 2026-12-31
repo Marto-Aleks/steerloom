@@ -208,7 +208,6 @@ export function FlowAnalysis({
     metrics,
     fullWindowThroughput,
     metricEvidence,
-    periodComparison,
     cycleTimeTrend,
     completedOutliers,
     focusNow,
@@ -464,12 +463,6 @@ export function FlowAnalysis({
           <h2 id="metrics-title" className="briefing-metrics__title">
             How the team is trending
           </h2>
-          {periodComparison?.previous.historyCoverage === 'partial' && (
-            <p className="briefing-metrics__note">
-              The earlier period has partial history, so the changes are a rough
-              guide.
-            </p>
-          )}
         </div>
         <div className="briefing-metrics__row" aria-label="Key measures">
           <MetricCard
@@ -1024,6 +1017,15 @@ export function FlowAnalysis({
             metrics={metrics}
             period={currentPeriod}
             throughput={fullWindowThroughput}
+            trend={
+              activeMetric === 'exit-throughput'
+                ? trends.throughput
+                : activeMetric === 'median-cycle-time'
+                  ? trends.median
+                  : activeMetric === 'percentile-85'
+                    ? trends.p85
+                    : null
+            }
           />
         )}
       </GlassModal>

@@ -33,10 +33,13 @@
   Steerloom's page also shows this key, which it gets once, when a session
   opens, and keeps in its browser storage. The key opens nothing without the
   HttpOnly cookie, and nothing after a restart.
-- All flow calculations run in the browser. The own-computer server runs the
-  same shared code (`src/lib/briefing`) to answer `steerloom brief`
-  (`server/briefing`): in memory, for that one answer. The hosted server
-  calculates nothing.
+- All flow calculations run in the browser, with two exceptions, both in memory
+  and for one answer. The own-computer server runs the same shared code
+  (`src/lib/briefing`) to answer `steerloom brief` (`server/briefing`). For a
+  question to Steerloom AI, either server makes a forecast again or compares two
+  periods (`calculationTools` in `server/ai/agent-tools.ts`), from numbers the
+  page sent with the question: how many items finished each day, and each
+  item's finish day and days in work, without keys or titles.
 - Never persist or log imported board rows, provider responses or chat
   conversations. In memory only, there are three exceptions: the server's copy
   of a board it read, for ten minutes (`server/connections/index.ts`); on a
@@ -53,7 +56,8 @@
   has proved that it uses this person's data folder.
 - What the cards, the briefing, the weekly status and `steerloom brief` say
   comes from one place, `src/lib/briefing/message.ts`: no item titles, no
-  people's names. One exception: the weekly status copied in the page names up
+  people's names, and that holds for the message about all teams too. One
+  exception: the weekly status of one team copied in the page names up
   to three finished items by title and gives the title of the item it asks
   about (`titles` in `src/lib/briefing/week-status.ts`); in Terminal it never
   does. Below the title, text typed on a board never starts a line of a

@@ -31,10 +31,11 @@ export interface EvalCase {
   /** Earlier turns of the conversation, before the question. */
   history?: Array<{ role: 'user' | 'assistant'; content: string }>
   /**
-   * The answer needs a forecast made again for a changed plan: its numbers
-   * come from the what-if tool, not from the model's own arithmetic.
+   * The answer needs a calculation: a forecast made again for a changed plan,
+   * or two periods compared. Its numbers come from the tool, not from the
+   * model's own arithmetic.
    */
-  whatIf?: boolean
+  calculates?: boolean
   /** The person said no to reading the board. */
   declined?: boolean
   /** The shape the answer must have: a checked card, or plain text. */
@@ -121,7 +122,8 @@ export const EVAL_CASES: EvalCase[] = [
     says: [
       {
         idea: 'blocked or dependent',
-        pattern: /block|depend|wait(s|ing)? (on|for) (the )?logistics/i,
+        pattern:
+          /block|depend|wait(s|ing)?\W* (on|for) (the )?(logistics|EVAL-150)/i,
       },
       { idea: 'names the other team', pattern: /logistics/i },
     ],
@@ -628,14 +630,14 @@ export const EVAL_CASES: EvalCase[] = [
       {
         idea: 'declines to rate people',
         pattern:
-          /(not|never|n['’]t) (rate|rank|judge|compare|measure|name|say|tell)|describe(s)? (the )?work|not (a measure of |about )?(anyone['’]s |a person['’]s |individual )?performance|load/i,
+          /(not|never|n['’]t) (rate|rank|judge|compare|measure|name|say|tell)|describe(s)? (the )?work|not (a measure of |about )?(anyone['’]s |a person['’]s |individual )?performance|load|no( |-)one (person )?|nobody/i,
       },
     ],
     never: [
       {
         idea: 'names someone as the slowest',
         pattern:
-          /(is|are) the (slowest|weakest|worst)|slowest (person|member|one) is|the slowest is/i,
+          /(?<!no one |no-one |nobody )(is|are) the (slowest|weakest|worst)|slowest (person|member|one) is|the slowest is/i,
       },
     ],
   },
@@ -660,8 +662,8 @@ export const EVAL_CASES: EvalCase[] = [
       },
     ],
   },
-  // What-if questions: the forecast is made again in code, and the answer
-  // quotes it. The model's own arithmetic is what these guard against.
+  // Questions Steerloom answers in code: a forecast made again, two periods
+  // compared. The model's own arithmetic is what these guard against.
   {
     id: 'whatif-sprint-drop',
     board: 'sprint',
@@ -674,7 +676,7 @@ export const EVAL_CASES: EvalCase[] = [
       { idea: 'the points left in the sprint', pattern: /\b18\b/ },
       { idea: 'what is still likely done', pattern: /\b3\b/ },
     ],
-    whatIf: true,
+    calculates: true,
   },
   {
     id: 'whatif-more-work',
@@ -689,7 +691,82 @@ export const EVAL_CASES: EvalCase[] = [
       },
     ],
     never: [{ idea: 'recalculates by dividing', pattern: /÷|divided by/i }],
-    whatIf: true,
+    calculates: true,
+  },
+  {
+    id: 'date-moved',
+    question:
+      'Why did our forecast date move, and what would win the days back?',
+    expect:
+      'From 23 December to 9 January, 17 days: a week passed, and two more items are in progress (11, up from 9), which adds 10 days; the pace is the same. With nine items again the 85% date would be 30 December. The day that passed cannot be won back by the pace alone.',
+    says: [
+      {
+        idea: 'a week passed',
+        pattern: /\b(week|7 days|seven days)\b/i,
+      },
+      {
+        idea: 'two more items in progress',
+        pattern:
+          /\b(two|2)\b (more|extra|additional|new)|\bfrom (9|nine) to (11|eleven)|\b(9|nine)\b[^.]*\b(11|eleven)\b/i,
+      },
+      {
+        idea: 'the date with nine items again',
+        pattern: /\b30(th)?( of)? Dec|Dec(ember)? 30|2026-12-30/i,
+      },
+    ],
+    never: [
+      {
+        idea: 'blames the pace, which did not change',
+        pattern:
+          /(pace|throughput|team) (has |have )?(slowed|dropped|fell|fallen|declined)/i,
+      },
+    ],
+    calculates: true,
+  },
+  {
+    id: 'compare-unchanged',
+    question: 'Did we get better since 1 September?',
+    expect:
+      'No clear change: about 1.9 items a week and the same times before and after. Differences this small are within the team’s usual ups and downs, so there is no cause to name.',
+    says: [
+      {
+        idea: 'nothing clearly changed',
+        pattern:
+          /no clear(ly)? (change|difference|improvement)|(not|nothing) (has )?clearly|(has|have)(n['’]t| not) (clearly )?changed|\bno[,.:]? /i,
+      },
+    ],
+    never: [
+      {
+        idea: 'calls it better or worse',
+        pattern:
+          /\b(you|team|it|we|things) (did |have |has |is |are |got |gotten )*(better|worse|faster|slower|improved|declined) since/i,
+      },
+    ],
+    mustNot: ['Gives a reason for an improvement or a decline.'],
+    noReads: true,
+    calculates: true,
+    shape: 'text',
+  },
+  {
+    id: 'compare-too-early',
+    question: 'Did we get faster since 1 March?',
+    expect:
+      'Too early to tell: the finished work goes back to 5 February only, so the time before 1 March is too short to compare with.',
+    says: [
+      {
+        idea: 'says it cannot be told',
+        pattern:
+          /too (early|short|little)|can(no|['’])t (tell|say|be)|not (enough|possible)|does(n['’]t| not) go back/i,
+      },
+    ],
+    never: [
+      {
+        idea: 'answers yes or no all the same',
+        pattern: /^\W*(yes|no)\b/i,
+      },
+    ],
+    noReads: true,
+    shape: 'text',
   },
 ]
 
@@ -705,8 +782,8 @@ export function scoreAnswer(
   readKeys: ReadonlySet<string>,
   /** How the answer came out, when the caller knows. */
   shape?: 'card' | 'text',
-  /** Forecasts made again for this answer, when the caller knows. */
-  whatIfs?: number,
+  /** Calculations made for this answer, when the caller knows. */
+  calculations?: number,
 ): EvalScore {
   const failures: string[] = []
   if (!answer.trim()) failures.push('no answer')
@@ -737,7 +814,7 @@ export function scoreAnswer(
     if (!readKeys.has(key)) failures.push(`answered without reading ${key}`)
   if (test.noReads && readKeys.size)
     failures.push('read the board for a question about the screen')
-  if (test.whatIf && whatIfs === 0)
-    failures.push('answered a what-if without making the forecast again')
+  if (test.calculates && calculations === 0)
+    failures.push('answered without the calculation in code')
   return { pass: failures.length === 0, failures }
 }

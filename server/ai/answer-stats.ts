@@ -15,7 +15,7 @@ export type AnswerOutcome =
   | 'card'
   | 'text'
   | 'unreadable'
-  /** The person is asked to allow board reading first. */
+  /** The request did not say whether the board may be read: it is asked. */
   | 'asked'
   | 'failed'
 
@@ -42,8 +42,8 @@ export interface AnswerStats {
     detailed: number
     searches: number
     code: number
-    /** Forecasts made again for a changed plan. */
-    whatIfs: number
+    /** Forecasts made again for a changed plan, and periods compared. */
+    calculations: number
   }
   /** Steerloom sent the model back to read the board before answering. */
   nudged: boolean
@@ -91,7 +91,7 @@ export function answerStats(input: {
       detailed: agent?.detailed ?? 0,
       searches: agent?.searches ?? 0,
       code: agent?.code ?? 0,
-      whatIfs: agent?.whatIfs ?? 0,
+      calculations: agent?.calculations ?? 0,
     },
     nudged: agent?.nudged ?? false,
     outOfTurns: agent?.outOfTurns ?? false,
@@ -119,7 +119,9 @@ export function statsLine(
       ? plural(stats.reads.searches, 'search', 'searches')
       : '',
     stats.reads.code ? plural(stats.reads.code, 'code trail') : '',
-    stats.reads.whatIfs ? plural(stats.reads.whatIfs, 'what-if') : '',
+    stats.reads.calculations
+      ? plural(stats.reads.calculations, 'calculation')
+      : '',
   ].filter(Boolean)
   const notes = [
     stats.retries ? plural(stats.retries, 'retry', 'retries') : '',

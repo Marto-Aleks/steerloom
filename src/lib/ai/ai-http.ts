@@ -35,7 +35,7 @@ export interface AiConfigurationInfo {
   invalid: string[]
   /**
    * This AI service refused Steerloom's tools: no board search, no
-   * pull-request lookups, no what-if forecasts.
+   * pull-request lookups, no what-if forecasts, no comparing of periods.
    */
   limited?: boolean
   /** Steerloom on a person's own computer keeps the chat while it runs. */

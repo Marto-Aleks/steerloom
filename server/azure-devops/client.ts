@@ -305,8 +305,10 @@ export class AzureDevOpsClient {
     // past: two years covers items that started well before the 12-month
     // window and are still moving.
     let since: string | undefined
+    let finishedFrom: string | undefined
     if (ids.length > FULL_HISTORY_LIMIT) {
       since = new Date(Date.now() - 730 * 86_400_000).toISOString()
+      finishedFrom = new Date(Date.now() - 365 * 86_400_000).toISOString()
       onProgress?.({ ...BOARD_PROGRESS.items, detail: LARGE_BOARD_DETAIL })
       ids = await this.query(
         team,
@@ -347,6 +349,7 @@ export class AzureDevOpsClient {
       stateCategories,
       items,
       ...(warnings.length ? { historyWarnings: warnings } : {}),
+      ...(finishedFrom ? { finishedFrom } : {}),
     }
   }
 

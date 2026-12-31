@@ -114,6 +114,7 @@ async function convertBoard(
     issues: Awaited<ReturnType<JiraBoardGateway['getBoardIssues']>>
     changes: Awaited<ReturnType<JiraBoardGateway['getStatusChanges']>>
     historyWarnings?: unknown
+    finishedFrom?: unknown
     sprints?: unknown
   }
   const sprints = readSprintData(jira.sprints)
@@ -131,6 +132,9 @@ async function convertBoard(
   return {
     ...snapshot,
     ...(historyWarnings.length ? { historyWarnings } : {}),
+    ...(typeof jira.finishedFrom === 'string'
+      ? { finishedFrom: jira.finishedFrom }
+      : {}),
     ...(sprints ? { sprints } : {}),
     source: {
       ...snapshot.source,

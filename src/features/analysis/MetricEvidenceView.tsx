@@ -5,6 +5,7 @@ import {
   type MetricEvidenceReport,
 } from '../../lib/statistics/flow-evidence'
 import type { ExitPeriod } from '../../lib/statistics/snapshot-filter'
+import type { TrendDescriptor } from '../../lib/briefing/trends'
 import type { FlowMetrics } from '../../types'
 import {
   formatCompactDays,
@@ -25,12 +26,15 @@ export function MetricEvidenceView({
   metrics,
   period,
   throughput,
+  trend,
 }: {
   metric: FlowMetricId
   evidence: MetricEvidenceReport
   metrics: FlowMetrics
   period: ExitPeriod | null
   throughput: number | null
+  /** The card's own trend: what it compares, and what is usual here. */
+  trend?: TrendDescriptor | null
 }) {
   const tickets = [...evidence.includedTickets].sort((left, right) =>
     metric === 'median-cycle-time' || metric === 'percentile-85'
@@ -73,6 +77,13 @@ export function MetricEvidenceView({
           <p className="metric-evidence__how">{explanation.how}</p>
         )}
       </section>
+
+      {trend && period && (
+        <section className="metric-evidence__section">
+          <h3>Compared with the previous {period.days} days</h3>
+          <p>{trend.explanation}</p>
+        </section>
+      )}
 
       <section className="metric-evidence__section">
         <h3>What counts</h3>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FlowMetrics } from '../../types'
 import { forecastThroughput } from '../statistics/forecast'
-import { buildAiReportContext } from './report-context'
+import { buildAiReportContext, withoutToolData } from './report-context'
 
 const metrics: FlowMetrics = {
   uniqueItemCount: 4,
@@ -335,5 +335,114 @@ describe('AI report context', () => {
     const quiet = buildAiReportContext({ ...base, flagged: null })
     expect(quiet).not.toHaveProperty('stageTime')
     expect(quiet).not.toHaveProperty('flaggedLastWeek')
+  })
+
+  it('says which figures changed, why the date moved, and when items finished', () => {
+    const base = {
+      generatedAt: '2026-09-18T09:00:00Z',
+      sourceLabel: 'DEMO · Fictional board',
+      boardName: 'Fictional board',
+      filters: {
+        ticketTypes: [],
+        windowDays: 30,
+        selectedColumnIds: ['progress'],
+      },
+      selectedColumnNames: ['In Progress'],
+      metrics,
+      exitThroughputPerWeek: 0.7,
+      focusSignals: [],
+      weeklyCycleTimeTrend: [],
+      delayedWorkInProgress: [],
+      completedOutliers: [],
+      reenteredWorkInProgress: [],
+      forecast: forecastThroughput({
+        completedExits: Array.from({ length: 28 }, (_, day) =>
+          new Date(
+            Date.parse('2026-09-17T12:00:00Z') - day * 86_400_000,
+          ).toISOString(),
+        ),
+        asOf: '2026-09-18T09:00:00Z',
+        currentWorkInProgress: 3,
+      }),
+    }
+    const figure = {
+      before: 2.468,
+      // The card writes it as 4.5, and so must the AI.
+      after: 4.55,
+      usual: { from: 1.23, to: 3.71 },
+      clear: true,
+    }
+    const context = buildAiReportContext({
+      ...base,
+      change: {
+        days: 30,
+        figures: {
+          throughput: figure,
+          typicalTime: { ...figure, clear: false },
+          p85: null,
+        },
+      },
+      finishedWork: { from: '2026-01-05', items: [[0, 4.5]] },
+      changes: {
+        since: null,
+        week: {
+          comparedWith: 'last week',
+          finished: [],
+          newlyLate: [],
+          date: {
+            then: '2026-09-18',
+            now: '2026-09-21',
+            itemsThen: 2,
+            itemsNow: 3,
+            change: 'later',
+            causes: { passed: 7, work: 1, pace: -5 },
+          },
+        },
+      } as never,
+    })
+    expect(context.periodChange).toEqual({
+      days: 30,
+      figures: {
+        itemsFinishedPerWeek: {
+          before: 2.5,
+          after: 4.5,
+          verdict: 'up',
+          usualFrom: 1.2,
+          usualTo: 3.7,
+        },
+        typicalTimeDays: expect.objectContaining({
+          verdict: 'no clear change',
+        }) as unknown,
+        percentile85Days: null,
+      },
+    })
+    expect(context.forecast).toMatchObject({
+      moved: {
+        comparedWith: 'last week',
+        from: '2026-09-18',
+        to: '2026-09-21',
+        itemsThen: 2,
+        itemsNow: 3,
+        daysPassed: 7,
+        daysFromWorkInProgress: 1,
+        daysFromPace: -5,
+      },
+    })
+    // What only the tools use never reaches the prompt.
+    const prompt = withoutToolData(context)
+    expect(prompt.periodChange).toEqual(context.periodChange)
+    expect(prompt.forecast).toHaveProperty('moved')
+    expect(JSON.stringify(context)).toContain('finishedWork')
+    expect(JSON.stringify(prompt)).not.toMatch(
+      /finishedWork|sampledDaily|codeLookup/,
+    )
+    // Too little history: said so, not left out.
+    expect(
+      buildAiReportContext({ ...base, change: { days: 30 } }).periodChange,
+    ).toEqual({ days: 30, figures: null })
+    const quiet = buildAiReportContext({ ...base, change: null })
+    expect(quiet).not.toHaveProperty('periodChange')
+    expect(quiet).not.toHaveProperty('finishedWork')
+    expect(quiet.forecast).not.toHaveProperty('moved')
   })
 })

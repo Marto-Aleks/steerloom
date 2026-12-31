@@ -610,7 +610,7 @@ export const BROWSER_STORAGE: Record<
   'src/features/analysis/AiChatPanel.tsx': {
     where: 'localStorage',
     holds:
-      'Whether the person allowed Steerloom AI to look things up: on or nothing.',
+      'That the person turned off board reading for Steerloom AI: off or nothing.',
   },
   'src/features/analysis/motion.ts': {
     where: 'sessionStorage',

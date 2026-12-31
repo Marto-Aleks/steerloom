@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  describeTrend,
   formatRefreshed,
   formatWeekLabel,
   isPartialWeek,
@@ -8,41 +7,6 @@ import {
   metricTitle,
   sparklinePath,
 } from './format'
-
-describe('describeTrend', () => {
-  it('returns null when either period lacks a value', () => {
-    expect(describeTrend(null, 3, 'count', 'higher', 30)).toBeNull()
-    expect(describeTrend(3, null, 'count', 'higher', 30)).toBeNull()
-  })
-
-  it('treats tiny differences as unchanged', () => {
-    expect(describeTrend(5, 5.04, 'days', 'lower', 30)).toMatchObject({
-      direction: 'flat',
-      tone: 'neutral',
-      label: 'Unchanged vs previous 30 days',
-    })
-  })
-
-  it('judges direction against what is better for the metric', () => {
-    expect(describeTrend(20, 17, 'count', 'higher', 30)).toMatchObject({
-      direction: 'up',
-      tone: 'positive',
-      label: '+3 vs previous 30 days',
-    })
-    expect(describeTrend(7, 6, 'days', 'lower', 30)).toMatchObject({
-      direction: 'up',
-      tone: 'negative',
-      label: '+1d vs previous 30 days',
-      description:
-        'Up 1d compared with the previous 30 days; unfavourable movement',
-    })
-    expect(describeTrend(4, 4.5, 'throughput', 'higher', 90)).toMatchObject({
-      direction: 'down',
-      tone: 'negative',
-      label: '−0.5/week vs previous 90 days',
-    })
-  })
-})
 
 describe('isPartialWeek', () => {
   const now = new Date('2026-10-21T10:00:00Z') // Wednesday

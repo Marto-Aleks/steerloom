@@ -1,22 +1,24 @@
 import type { BriefFact } from '../statistics/brief-text'
-import type { FlowPeriodComparison } from '../statistics/flow-evidence'
 import type { ThroughputForecastResult } from '../statistics/forecast'
+import type { FigureChange, PeriodChange } from '../statistics/real-change'
 import type { FlowSince } from '../statistics/since'
 import { formatNumber } from './format'
 import { forecastDay, sinceText } from './since-text'
+import { dayCount } from './trends'
 
 /*
  * What a copied brief says under its signals: when the current work could
  * finish, how the team is trending and what changed since the last working
  * day. They are the numbers of the briefing's own cards ("When current work
  * could finish", "How the team is trending") and of the team's card on the
- * opening screen ("Since Friday"), one sentence each. A line with nothing to say is left out.
+ * opening screen ("Since Friday"), one sentence each. A line with nothing to
+ * say is left out.
  */
 export function briefFacts({
   forecast,
   throughputPerWeek,
   typicalDays,
-  comparison,
+  change,
   since,
   stillSince,
   readAt,
@@ -26,7 +28,8 @@ export function briefFacts({
   throughputPerWeek: number | null
   /** The median cycle time; null while nothing has finished. */
   typicalDays: number | null
-  comparison?: FlowPeriodComparison | null
+  /** Against the period before; null without a fixed period. */
+  change?: PeriodChange | null
   since?: FlowSince
   /** The last move, on a board where nothing has moved for a week. */
   stillSince?: number
@@ -35,7 +38,7 @@ export function briefFacts({
 }): BriefFact[] {
   return [
     forecastFact(forecast, readAt),
-    flowFact(throughputPerWeek, typicalDays, comparison ?? null),
+    flowFact(throughputPerWeek, typicalDays, change ?? null),
     since
       ? {
           label: `Since ${since.comparedWith}`,
@@ -71,72 +74,61 @@ export const nextItems = (count: number) =>
   count === 1 ? 'the next item is' : `the next ${count} items are`
 
 /**
- * Throughput and typical time, each with its change against the previous
- * period. A change is said only when that period's history is complete: the
- * briefing itself calls the others a rough guide.
+ * Throughput and typical time. A change against the previous period is said
+ * only when it is more than the team's usual ups and downs; when neither is,
+ * that is said instead, so that nobody works one out and calls it a trend.
+ * Where too few items finished to compare their times, that is said too.
  */
 function flowFact(
   throughputPerWeek: number | null,
   typicalDays: number | null,
-  comparison: FlowPeriodComparison | null,
+  change: PeriodChange | null,
 ): BriefFact | null {
-  const earlier =
-    comparison?.previous.historyCoverage === 'complete' ? comparison : null
-  const parts: string[] = []
-  let compared = false
-  const withChange = (text: string, change: string | null) => {
-    if (change) compared = true
-    parts.push(change ? `${text} (${change})` : text)
-  }
-  if (throughputPerWeek !== null)
-    withChange(
-      `${formatNumber(throughputPerWeek)} ${throughputPerWeek === 1 ? 'item' : 'items'} finished per week`,
-      earlier
-        ? changeOf(
-            earlier.current.exitThroughputPerWeek -
-              earlier.previous.exitThroughputPerWeek,
-            (size) => `${formatNumber(size)} more`,
-            (size) => `${formatNumber(size)} fewer`,
-          )
-        : null,
-    )
-  if (typicalDays !== null) {
-    const now = earlier?.current.medianCycleTimeDays ?? null
-    const before = earlier?.previous.medianCycleTimeDays ?? null
-    withChange(
-      `typical time ${days(typicalDays)}`,
-      now !== null && before !== null
-        ? changeOf(
-            now - before,
-            (size) => `${days(size)} slower`,
-            (size) => `${days(size)} quicker`,
-          )
-        : null,
-    )
-  }
-  if (!parts.length) return null
-  const text = parts.join(', ')
+  const { throughput, typicalTime } = change?.figures ?? {}
+  const pace =
+    throughputPerWeek === null
+      ? ''
+      : `${formatNumber(throughputPerWeek)} ${throughputPerWeek === 1 ? 'item' : 'items'} finished per week${changeOf(
+          throughput,
+          (size) => `${formatNumber(size)} more`,
+          (size) => `${formatNumber(size)} fewer`,
+        )}`
+  const time =
+    typicalDays === null
+      ? ''
+      : `typical time ${dayCount(typicalDays)}${changeOf(
+          typicalTime,
+          (size) => `${dayCount(size)} slower`,
+          (size) => `${dayCount(size)} quicker`,
+        )}`
+  if (!pace && !time) return null
+  const paceOnly = typicalTime === null && pace !== '' && time !== ''
+  const compared = [pace, paceOnly ? '' : time].filter(Boolean)
+  const unchanged =
+    compared.length > 1 ? '; no clear change' : ', no clear change'
+  const text = [
+    compared.join(', '),
+    ...(change?.figures
+      ? [
+          throughput?.clear || typicalTime?.clear ? ',' : unchanged,
+          ` against the previous ${change.days} days`,
+        ]
+      : []),
+    ...(paceOnly ? [`; ${time} (too few items to compare)`] : []),
+  ].join('')
   return {
     label: 'Flow',
-    text: `${text.charAt(0).toUpperCase()}${text.slice(1)}${
-      compared && earlier
-        ? `, against the previous ${earlier.previous.period.days} days`
-        : ''
-    }.`,
+    text: `${text.charAt(0).toUpperCase()}${text.slice(1)}.`,
   }
 }
 
-/** Differences under 0.05 count as no change, as on the metric cards. */
+/** " (1.1 more)", or nothing when the figure did not clearly change. */
 function changeOf(
-  difference: number,
+  change: FigureChange | null | undefined,
   up: (size: number) => string,
   down: (size: number) => string,
 ): string {
-  if (Math.abs(difference) < 0.05) return 'unchanged'
-  return difference > 0 ? up(difference) : down(-difference)
-}
-
-function days(value: number): string {
-  const shown = formatNumber(value)
-  return `${shown} ${shown === '1' ? 'day' : 'days'}`
+  if (!change?.clear) return ''
+  const difference = change.after - change.before
+  return ` (${difference > 0 ? up(difference) : down(-difference)})`
 }

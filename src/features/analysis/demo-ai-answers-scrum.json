@@ -1,35 +1,35 @@
 {
   "model": "claude-sonnet-5-5",
-  "recordedAt": "2026-12-07T11:25:47.180Z",
-  "boardNow": "2026-12-07T11:22:51.411Z",
-  "fingerprint": "7586cf1a",
+  "recordedAt": "2026-12-31T12:14:05.915Z",
+  "boardNow": "2026-12-31T12:10:40.976Z",
+  "fingerprint": "46c2a43b",
   "answers": [
     {
       "label": "What to raise today",
       "question": "What should we raise today in Sprint 24, on day 10 of 14? Look at the sprint's items at risk, not started, rolled over or added mid-sprint, read the ones that matter with detail, and give at most four points, each with the question for its owner.",
       "starter": true,
-      "message": "**Checkout v2 for 10% of shoppers is unlikely by day 14**: SHOP-231 is blocked outside the team and the unassigned rollout switch SHOP-247 has an 8% chance.\nPossible · Jira only: Only Jira shows it.\n- SHOP-231: Blocked by PAY-88 (provider sandbox), third sprint, no fix date. Ask Lea: test after the fix, or move it out now?\n- SHOP-247: The rollout switch the goal needs has had no owner for 14 days. Ask the team: who takes it today, and is 5 points still right?\n- SHOP-246: Waiting on marketing copy, and the branch has been quiet for 4 days. Ask Omar who is sending the copy and by when.\n- SHOP-248, SHOP-251: Nobody has started either, and both dropped out of 'likely' since yesterday. Ask the product owner: which one to move out of Sprint 24?\nNext step: Ask Lea today whether SHOP-231 can leave Sprint 24 with its code done, and ask the team who takes SHOP-247, the rollout switch, tomorrow morning. Check: By tomorrow SHOP-247 has an assignee and SHOP-231 is either moved out or has a provider date.\nCan the rollout switch SHOP-247 be built and tested without a working 3-D Secure step?\n\nWhy:\n- SHOP-231: Lea wrote 6 days ago that the code is done and only the 3-D Secure test is missing. Marco wrote 2 days ago that the provider's fix ships next week, with no date. PAY-88 is still In Progress. (Jira)\n- SHOP-247, SHOP-248, SHOP-251: All three are unassigned in To Do. SHOP-247 and SHOP-248 have not changed for 14 days, and SHOP-251 was added 2 days ago. (Jira)\n- SHOP-246: Omar wrote 1 day ago that the emails cannot go to review until marketing sends the copy. The item has been In Progress for 5 days. (Jira)\n- Ruled out: SHOP-231: Taking SHOP-231 out changes nothing in the forecast: 8 items are likely done before and after. Moving it out clears the goal conflict and the plan, not the numbers. (Board)\n\nOptions:\nA. Move SHOP-231 to Sprint 25 and say openly that the 10% rollout slips The goal is missed, but the plan becomes honest and 8 points leave the sprint Check: The sprint shows 30 points instead of 38 by tomorrow (recommended)\nB. Keep SHOP-231 in Review and ask the provider for a date The fix lands 'next week' at best, after the sprint ends, so it will likely roll over a fourth time Check: A written provider date in PAY-88 or SHOP-231 by tomorrow\nC. Give SHOP-247 an owner now and move SHOP-251 and SHOP-248 out Frees capacity for the switch, but the size guide and returns label wait. SHOP-247 still has an 8% chance Check: SHOP-247 is In Progress by tomorrow and SHOP-251 and SHOP-248 are out of the sprint (recommended)\nRecommended because The goal cannot be met while 3-D Secure is untestable, so protect what can still finish and tell the product owner now.",
+      "message": "**The sprint goal is unlikely to be met**: SHOP-231 (5%) and SHOP-247 (8%) both serve it, and the provider's fix for SHOP-231 has no date.\nPossible · Jira only: Only Jira shows it.\n- SHOP-231: Blocked by PAY-88, with the fix promised 'next week'. Marco, can the provider give a date? Lea, can PR #412 be reviewed meanwhile?\n- SHOP-247: The rollout switch for 10% has no owner and no start. Who takes it today, and is it still needed for launch?\n- SHOP-246: Waiting on marketing copy since yesterday's comment. Omar, is there a date for the copy, or can it go to review without it?\n- SHOP-248, SHOP-251: Both unassigned and not started, and no longer likely since yesterday. Ask the product owner whether either is still needed this sprint.\nNext step: Ask Marco to get a firm date from the payment provider for the PAY-88 sandbox fix today, so the team knows whether SHOP-231 can finish this sprint. Check: PAY-88 gets a date, SHOP-247 gets an owner, and SHOP-246 shows a copy date by tomorrow.\nCan the 10% launch go ahead without the 3-D Secure step if the provider is late?\n\nWhy:\n- SHOP-231: Lea wrote 6 days ago that the code is done and testing needs the provider's sandbox. Marco wrote 2 days ago that the fix ships next week, no date. The card moved to Review 1 day ago after 36 days in progress. This is its third sprint. (Jira)\n- SHOP-247: Unassigned and untouched for 14 days since creation. It is the rollout switch the goal 'live for 10% of shoppers' depends on. (Jira)\n- SHOP-246: Omar wrote 1 day ago that the emails wait for marketing copy. The last commit on its branch is 4 days old, so the work is parked, not slow. (Jira)\n- Ruled out: SHOP-248, SHOP-251: Taking out SHOP-248 and SHOP-251 leaves 8 items likely done and lowers the 85% figure from 8 to 7. Descoping them would not save the goal. (Board)\n\nOptions:\nA. Get a date for PAY-88 and have PR #412 reviewed now, so SHOP-231 only waits on the sandbox. Also give SHOP-247 an owner today. Needs a reviewer for a 640-line change and someone to pick up SHOP-247 at once. SHOP-231 still depends on the provider. Check: PR #412 gets a first review and SHOP-247 starts by tomorrow. (recommended)\nB. Ask the product owner whether 10% can go live without 3-D Secure, or whether the goal should move to the next sprint. A goal conversation, and it may hold back the launch. Nothing on the board says whether payments can launch without this step. Check: A decision on the goal by tomorrow. (recommended)\nC. Move SHOP-248 and SHOP-251 out, and settle SHOP-246 once marketing gives a copy date. Little forecast gain, so it only clears the board. It cuts the work to track. Check: The sprint shows 11 items by tomorrow.\nRecommended because The goal rests on SHOP-231 and SHOP-247, so get them moving and agree early with the product owner what happens if the provider is late.",
       "card": {
-        "verdict": "**Checkout v2 for 10% of shoppers is unlikely by day 14**: SHOP-231 is blocked outside the team and the unassigned rollout switch SHOP-247 has an 8% chance.",
+        "verdict": "**The sprint goal is unlikely to be met**: SHOP-231 (5%) and SHOP-247 (8%) both serve it, and the provider's fix for SHOP-231 has no date.",
         "confidence": "possible",
         "basis": "Only Jira shows it",
         "sources": ["Jira"],
         "list": [
           {
             "keys": ["SHOP-231"],
-            "text": "Blocked by PAY-88 (provider sandbox), third sprint, no fix date. Ask Lea: test after the fix, or move it out now?"
+            "text": "Blocked by PAY-88, with the fix promised 'next week'. Marco, can the provider give a date? Lea, can PR #412 be reviewed meanwhile?"
           },
           {
             "keys": ["SHOP-247"],
-            "text": "The rollout switch the goal needs has had no owner for 14 days. Ask the team: who takes it today, and is 5 points still right?"
+            "text": "The rollout switch for 10% has no owner and no start. Who takes it today, and is it still needed for launch?"
           },
           {
             "keys": ["SHOP-246"],
-            "text": "Waiting on marketing copy, and the branch has been quiet for 4 days. Ask Omar who is sending the copy and by when."
+            "text": "Waiting on marketing copy since yesterday's comment. Omar, is there a date for the copy, or can it go to review without it?"
           },
           {
             "keys": ["SHOP-248", "SHOP-251"],
-            "text": "Nobody has started either, and both dropped out of 'likely' since yesterday. Ask the product owner: which one to move out of Sprint 24?"
+            "text": "Both unassigned and not started, and no longer likely since yesterday. Ask the product owner whether either is still needed this sprint."
           }
         ],
         "reasons": [
@@ -37,53 +37,53 @@
             "kind": "supports",
             "source": "Jira",
             "keys": ["SHOP-231"],
-            "fact": "Lea wrote 6 days ago that the code is done and only the 3-D Secure test is missing. Marco wrote 2 days ago that the provider's fix ships next week, with no date. PAY-88 is still In Progress."
+            "fact": "Lea wrote 6 days ago that the code is done and testing needs the provider's sandbox. Marco wrote 2 days ago that the fix ships next week, no date. The card moved to Review 1 day ago after 36 days in progress. This is its third sprint."
           },
           {
             "kind": "supports",
             "source": "Jira",
-            "keys": ["SHOP-247", "SHOP-248", "SHOP-251"],
-            "fact": "All three are unassigned in To Do. SHOP-247 and SHOP-248 have not changed for 14 days, and SHOP-251 was added 2 days ago."
+            "keys": ["SHOP-247"],
+            "fact": "Unassigned and untouched for 14 days since creation. It is the rollout switch the goal 'live for 10% of shoppers' depends on."
           },
           {
             "kind": "supports",
             "source": "Jira",
             "keys": ["SHOP-246"],
-            "fact": "Omar wrote 1 day ago that the emails cannot go to review until marketing sends the copy. The item has been In Progress for 5 days."
+            "fact": "Omar wrote 1 day ago that the emails wait for marketing copy. The last commit on its branch is 4 days old, so the work is parked, not slow."
           },
           {
             "kind": "rules-out",
             "source": "Board",
-            "keys": ["SHOP-231"],
-            "fact": "Taking SHOP-231 out changes nothing in the forecast: 8 items are likely done before and after. Moving it out clears the goal conflict and the plan, not the numbers."
+            "keys": ["SHOP-248", "SHOP-251"],
+            "fact": "Taking out SHOP-248 and SHOP-251 leaves 8 items likely done and lowers the 85% figure from 8 to 7. Descoping them would not save the goal."
           }
         ],
         "options": [
           {
-            "what": "Move SHOP-231 to Sprint 25 and say openly that the 10% rollout slips",
-            "tradeOff": "The goal is missed, but the plan becomes honest and 8 points leave the sprint",
-            "checkpoint": "The sprint shows 30 points instead of 38 by tomorrow",
-            "keys": ["SHOP-231"],
+            "what": "Get a date for PAY-88 and have PR #412 reviewed now, so SHOP-231 only waits on the sandbox. Also give SHOP-247 an owner today.",
+            "tradeOff": "Needs a reviewer for a 640-line change and someone to pick up SHOP-247 at once. SHOP-231 still depends on the provider.",
+            "checkpoint": "PR #412 gets a first review and SHOP-247 starts by tomorrow.",
+            "keys": ["SHOP-231", "SHOP-247"],
             "recommended": true
           },
           {
-            "what": "Keep SHOP-231 in Review and ask the provider for a date",
-            "tradeOff": "The fix lands 'next week' at best, after the sprint ends, so it will likely roll over a fourth time",
-            "checkpoint": "A written provider date in PAY-88 or SHOP-231 by tomorrow",
-            "keys": ["SHOP-231"]
+            "what": "Ask the product owner whether 10% can go live without 3-D Secure, or whether the goal should move to the next sprint.",
+            "tradeOff": "A goal conversation, and it may hold back the launch. Nothing on the board says whether payments can launch without this step.",
+            "checkpoint": "A decision on the goal by tomorrow.",
+            "keys": ["SHOP-231", "SHOP-247"],
+            "recommended": true
           },
           {
-            "what": "Give SHOP-247 an owner now and move SHOP-251 and SHOP-248 out",
-            "tradeOff": "Frees capacity for the switch, but the size guide and returns label wait. SHOP-247 still has an 8% chance",
-            "checkpoint": "SHOP-247 is In Progress by tomorrow and SHOP-251 and SHOP-248 are out of the sprint",
-            "keys": ["SHOP-247", "SHOP-248", "SHOP-251"],
-            "recommended": true
+            "what": "Move SHOP-248 and SHOP-251 out, and settle SHOP-246 once marketing gives a copy date.",
+            "tradeOff": "Little forecast gain, so it only clears the board. It cuts the work to track.",
+            "checkpoint": "The sprint shows 11 items by tomorrow.",
+            "keys": ["SHOP-248", "SHOP-251", "SHOP-246"]
           }
         ],
-        "why": "The goal cannot be met while 3-D Secure is untestable, so protect what can still finish and tell the product owner now.",
-        "next": "Ask Lea today whether SHOP-231 can leave Sprint 24 with its code done, and ask the team who takes SHOP-247, the rollout switch, tomorrow morning.",
-        "checkpoint": "By tomorrow SHOP-247 has an assignee and SHOP-231 is either moved out or has a provider date.",
-        "question": "Can the rollout switch SHOP-247 be built and tested without a working 3-D Secure step?"
+        "why": "The goal rests on SHOP-231 and SHOP-247, so get them moving and agree early with the product owner what happens if the provider is late.",
+        "next": "Ask Marco to get a firm date from the payment provider for the PAY-88 sandbox fix today, so the team knows whether SHOP-231 can finish this sprint.",
+        "checkpoint": "PAY-88 gets a date, SHOP-247 gets an owner, and SHOP-246 shows a copy date by tomorrow.",
+        "question": "Can the 10% launch go ahead without the 3-D Secure step if the provider is late?"
       },
       "checkedJiraKeys": [
         "SHOP-231",
@@ -104,37 +104,32 @@
         {
           "step": "plan",
           "label": "Looking at Sprint 24",
-          "at": 2
+          "at": 3
         },
         {
           "step": "jira",
           "label": "Read SHOP-231, SHOP-246, SHOP-247, SHOP-248 and 1 more in detail: description, comments, history and links",
-          "at": 2783
+          "at": 2643
         },
         {
           "step": "jira",
-          "label": "Read SHOP-249, SHOP-250, PAY-88, SHOP-243 and 1 more in detail: description, comments, history and links",
-          "at": 2783
+          "label": "Read SHOP-249, SHOP-250, SHOP-243, PAY-88 and 1 more in detail: description, comments, history and links",
+          "at": 2643
         },
         {
           "step": "plan",
           "label": "Weighing 9 items",
-          "at": 2784
+          "at": 2644
         },
         {
           "step": "jira",
-          "label": "Forecast the sprint again without SHOP-231",
-          "at": 12446
-        },
-        {
-          "step": "jira",
-          "label": "Forecast the sprint again without SHOP-231, SHOP-248, SHOP-251",
-          "at": 12446
+          "label": "Forecast the sprint again without SHOP-248, SHOP-251",
+          "at": 5831
         },
         {
           "step": "plan",
           "label": "Weighing 9 items",
-          "at": 12447
+          "at": 5832
         }
       ]
     },
@@ -142,20 +137,28 @@
       "label": "Will we meet the goal?",
       "question": "Will Sprint 24 meet its goal: \"Checkout v2 live for 10% of shoppers\"? Read the sprint's items to decide which ones serve the goal, then say whether it is likely met, partly met or not met by the end, which items decide it, and what would change the outcome.",
       "starter": true,
-      "message": "The goal is **not met** by the end of Sprint 24: the 3-D Secure step (SHOP-231) and the 10% rollout switch (SHOP-247) have 5% and 8% chances.\nLikely · Jira + GitHub: Jira and GitHub agree.\n- SHOP-231: Blocked by PAY-88 with no sandbox date. Ask Marco for the provider's date and whether testing can start without it.\n- SHOP-247: Rollout switch has no owner and has not started. Ask who can take it now, since nothing goes live without it.\nNext step: Ask Marco whether the payment provider can give a date for the sandbox fix behind PAY-88, and ask the product owner whether 10% can go live without the 3-D Secure step. Check: SHOP-247 has an assignee and is In Progress by tomorrow, and a sandbox date for PAY-88 is written on SHOP-231.\nIs 3-D Secure required before any shopper sees Checkout v2?\n\nWhy:\n- SHOP-231: Lea said 6 days ago the code is done but the 3-D Secure step can't be tested until the provider fixes their sandbox. Marco said 2 days ago the fix ships next week, with no date. (Jira)\n- SHOP-247: The rollout switch for 10% is unassigned and has sat in To Do for 14 days, the whole sprint. It has 5 points and an 8% chance with 4 days left. (Jira)\n- SHOP-231: Pull request acme/shop#412 (640 lines, 14 files) has been ready for 6 days with no activity. It is waiting on the sandbox, not on reviewers. (GitHub)\n- Ruled out: SHOP-241, SHOP-243, SHOP-240: The rest of the checkout work is not the problem. SHOP-241 and SHOP-240 are Done, and SHOP-243 (delivery options) has a pull request approved 1 day ago and a 95% chance. (Jira)\n\nOptions:\nA. Chase the provider for a sandbox date and give SHOP-247 an owner today. Ask the product owner whether the switch can go live for 10% with the 3-D Secure step off. Only works if live without 3-D Secure is acceptable, which is a business and risk call. The sandbox date is outside the team's control. Check: A date on PAY-88 and SHOP-247 in progress by tomorrow. (recommended)\nB. Move work that does not serve the goal out of the sprint, such as SHOP-248, SHOP-251 and SHOP-246, so people can take SHOP-247. Needs the product owner's agreement. SHOP-246 already waits on marketing copy. It frees attention, but SHOP-231 stays blocked. Check: SHOP-247 moves to Review within 2 days, with no new items added.\nC. Agree now that the goal becomes 'Checkout v2 built and ready to switch on', and carry SHOP-231 into Sprint 25 with a named PAY-88 owner. The 10% live date moves out. SHOP-231 would be in its 4th sprint. Check: Goal wording agreed at the next planning, with PAY-88 owned by a named person. (recommended)\nRecommended because Only the product owner can say whether 10% can go live without 3-D Secure, and if the provider gives no date this week, rewrite the goal.",
+      "message": "The goal is **not likely met**: the rollout switch SHOP-247 has no owner and has not started, and SHOP-231 waits on a provider fix that has no date.\nLikely · Jira + Board: Jira and the board agree.\n- SHOP-231: Code is done but untestable until the provider's sandbox is fixed, with no date. Ask Lea and Marco who chases the provider.\n- SHOP-247: The rollout switch for 10% is the goal itself, unassigned and not started. Ask who can take it today.\n- SHOP-243, SHOP-245: Delivery options (95% chance) and slot picker (75%, bigger than estimated) look likely. Ask Marco whether the slot picker is needed for 10%.\n- SHOP-246, SHOP-248, SHOP-251: Not part of checkout v2 and each about 54% likely. Ask the product owner whether they can leave the sprint.\nNext step: The team gives SHOP-247, the rollout switch, an owner today and asks the product owner whether the 10% rollout can go live without the 3-D Secure step SHOP-231. Check: SHOP-247 has an assignee and is In Progress by tomorrow, and the product owner has answered on SHOP-231.\nCan checkout v2 go live for 10% of shoppers without the 3-D Secure payment step?\n\nWhy:\n- SHOP-231: The 3-D Secure payment step is blocked by PAY-88. Lea said 6 days ago the code is done but untestable, and Marco said 2 days ago the sandbox fix has no date. (Jira)\n- SHOP-247: The rollout switch for 10% has been in To Do for 14 days with no assignee. The forecast gives it an 8% chance of finishing, and SHOP-231 has 5%. (Board)\n- SHOP-241, SHOP-243: The order summary SHOP-241 is done, and delivery options SHOP-243 has a 95% chance. Only these two checkout v2 items are in good shape. (Board)\n- Ruled out: SHOP-231, SHOP-247: Taking out the four non-goal items SHOP-246, SHOP-248, SHOP-250 and SHOP-251 does not change the likely points (14 of 38). The two goal items stay at 5% and 8%. Finishing both would lift likely points to 27, but the forecast does not model people being freed up. (Board)\n\nOptions:\nA. Put an owner on SHOP-247 now and build the switch, so the 10% rollout is ready once SHOP-231 can be tested The goal is still missed this sprint if the sandbox stays broken. Takes someone off SHOP-245 or SHOP-246. Check: SHOP-247 in Review by day 13 of the sprint (recommended)\nB. Ask the product owner to cut the goal to what can ship, such as checkout v2 ready to switch on, with 3-D Secure carried over The 10% launch moves to the next sprint. SHOP-231 would be carried over a 4th time. Check: Goal wording agreed by tomorrow\nC. Move SHOP-248 and SHOP-251 to the next sprint and put the freed capacity on SHOP-247 The returns label and size guide are delayed. They are not goal items and are not started. Check: Both out of Sprint 24 and SHOP-247 started tomorrow (recommended)\nRecommended because The switch can be built while the sandbox is down, and the two unstarted non-goal items are the cheapest capacity to free.",
       "card": {
-        "verdict": "The goal is **not met** by the end of Sprint 24: the 3-D Secure step (SHOP-231) and the 10% rollout switch (SHOP-247) have 5% and 8% chances.",
+        "verdict": "The goal is **not likely met**: the rollout switch SHOP-247 has no owner and has not started, and SHOP-231 waits on a provider fix that has no date.",
         "confidence": "likely",
-        "basis": "Jira and GitHub agree",
-        "sources": ["Jira", "GitHub"],
+        "basis": "Jira and the board agree",
+        "sources": ["Jira", "Board"],
         "list": [
           {
             "keys": ["SHOP-231"],
-            "text": "Blocked by PAY-88 with no sandbox date. Ask Marco for the provider's date and whether testing can start without it."
+            "text": "Code is done but untestable until the provider's sandbox is fixed, with no date. Ask Lea and Marco who chases the provider."
           },
           {
             "keys": ["SHOP-247"],
-            "text": "Rollout switch has no owner and has not started. Ask who can take it now, since nothing goes live without it."
+            "text": "The rollout switch for 10% is the goal itself, unassigned and not started. Ask who can take it today."
+          },
+          {
+            "keys": ["SHOP-243", "SHOP-245"],
+            "text": "Delivery options (95% chance) and slot picker (75%, bigger than estimated) look likely. Ask Marco whether the slot picker is needed for 10%."
+          },
+          {
+            "keys": ["SHOP-246", "SHOP-248", "SHOP-251"],
+            "text": "Not part of checkout v2 and each about 54% likely. Ask the product owner whether they can leave the sprint."
           }
         ],
         "reasons": [
@@ -163,62 +166,62 @@
             "kind": "supports",
             "source": "Jira",
             "keys": ["SHOP-231"],
-            "fact": "Lea said 6 days ago the code is done but the 3-D Secure step can't be tested until the provider fixes their sandbox. Marco said 2 days ago the fix ships next week, with no date."
+            "fact": "The 3-D Secure payment step is blocked by PAY-88. Lea said 6 days ago the code is done but untestable, and Marco said 2 days ago the sandbox fix has no date."
           },
           {
             "kind": "supports",
-            "source": "Jira",
+            "source": "Board",
             "keys": ["SHOP-247"],
-            "fact": "The rollout switch for 10% is unassigned and has sat in To Do for 14 days, the whole sprint. It has 5 points and an 8% chance with 4 days left."
+            "fact": "The rollout switch for 10% has been in To Do for 14 days with no assignee. The forecast gives it an 8% chance of finishing, and SHOP-231 has 5%."
           },
           {
             "kind": "supports",
-            "source": "GitHub",
-            "keys": ["SHOP-231"],
-            "fact": "Pull request acme/shop#412 (640 lines, 14 files) has been ready for 6 days with no activity. It is waiting on the sandbox, not on reviewers."
+            "source": "Board",
+            "keys": ["SHOP-241", "SHOP-243"],
+            "fact": "The order summary SHOP-241 is done, and delivery options SHOP-243 has a 95% chance. Only these two checkout v2 items are in good shape."
           },
           {
             "kind": "rules-out",
-            "source": "Jira",
-            "keys": ["SHOP-241", "SHOP-243", "SHOP-240"],
-            "fact": "The rest of the checkout work is not the problem. SHOP-241 and SHOP-240 are Done, and SHOP-243 (delivery options) has a pull request approved 1 day ago and a 95% chance."
+            "source": "Board",
+            "keys": ["SHOP-231", "SHOP-247"],
+            "fact": "Taking out the four non-goal items SHOP-246, SHOP-248, SHOP-250 and SHOP-251 does not change the likely points (14 of 38). The two goal items stay at 5% and 8%. Finishing both would lift likely points to 27, but the forecast does not model people being freed up."
           }
         ],
         "options": [
           {
-            "what": "Chase the provider for a sandbox date and give SHOP-247 an owner today. Ask the product owner whether the switch can go live for 10% with the 3-D Secure step off.",
-            "tradeOff": "Only works if live without 3-D Secure is acceptable, which is a business and risk call. The sandbox date is outside the team's control.",
-            "checkpoint": "A date on PAY-88 and SHOP-247 in progress by tomorrow.",
-            "keys": ["SHOP-231", "SHOP-247"],
+            "what": "Put an owner on SHOP-247 now and build the switch, so the 10% rollout is ready once SHOP-231 can be tested",
+            "tradeOff": "The goal is still missed this sprint if the sandbox stays broken. Takes someone off SHOP-245 or SHOP-246.",
+            "checkpoint": "SHOP-247 in Review by day 13 of the sprint",
+            "keys": ["SHOP-247"],
             "recommended": true
           },
           {
-            "what": "Move work that does not serve the goal out of the sprint, such as SHOP-248, SHOP-251 and SHOP-246, so people can take SHOP-247.",
-            "tradeOff": "Needs the product owner's agreement. SHOP-246 already waits on marketing copy. It frees attention, but SHOP-231 stays blocked.",
-            "checkpoint": "SHOP-247 moves to Review within 2 days, with no new items added.",
-            "keys": ["SHOP-247", "SHOP-248", "SHOP-251", "SHOP-246"]
+            "what": "Ask the product owner to cut the goal to what can ship, such as checkout v2 ready to switch on, with 3-D Secure carried over",
+            "tradeOff": "The 10% launch moves to the next sprint. SHOP-231 would be carried over a 4th time.",
+            "checkpoint": "Goal wording agreed by tomorrow",
+            "keys": ["SHOP-231", "SHOP-247"]
           },
           {
-            "what": "Agree now that the goal becomes 'Checkout v2 built and ready to switch on', and carry SHOP-231 into Sprint 25 with a named PAY-88 owner.",
-            "tradeOff": "The 10% live date moves out. SHOP-231 would be in its 4th sprint.",
-            "checkpoint": "Goal wording agreed at the next planning, with PAY-88 owned by a named person.",
-            "keys": ["SHOP-231"],
+            "what": "Move SHOP-248 and SHOP-251 to the next sprint and put the freed capacity on SHOP-247",
+            "tradeOff": "The returns label and size guide are delayed. They are not goal items and are not started.",
+            "checkpoint": "Both out of Sprint 24 and SHOP-247 started tomorrow",
+            "keys": ["SHOP-248", "SHOP-251", "SHOP-247"],
             "recommended": true
           }
         ],
-        "why": "Only the product owner can say whether 10% can go live without 3-D Secure, and if the provider gives no date this week, rewrite the goal.",
-        "next": "Ask Marco whether the payment provider can give a date for the sandbox fix behind PAY-88, and ask the product owner whether 10% can go live without the 3-D Secure step.",
-        "checkpoint": "SHOP-247 has an assignee and is In Progress by tomorrow, and a sandbox date for PAY-88 is written on SHOP-231.",
-        "question": "Is 3-D Secure required before any shopper sees Checkout v2?"
+        "why": "The switch can be built while the sandbox is down, and the two unstarted non-goal items are the cheapest capacity to free.",
+        "next": "The team gives SHOP-247, the rollout switch, an owner today and asks the product owner whether the 10% rollout can go live without the 3-D Secure step SHOP-231.",
+        "checkpoint": "SHOP-247 has an assignee and is In Progress by tomorrow, and the product owner has answered on SHOP-231.",
+        "question": "Can checkout v2 go live for 10% of shoppers without the 3-D Secure payment step?"
       },
       "checkedJiraKeys": [
         "SHOP-231",
+        "SHOP-243",
+        "SHOP-244",
         "SHOP-245",
         "SHOP-246",
         "SHOP-247",
         "SHOP-248",
-        "SHOP-243",
-        "SHOP-244",
         "SHOP-249",
         "SHOP-250",
         "SHOP-251",
@@ -234,27 +237,42 @@
         {
           "step": "plan",
           "label": "Looking at Sprint 24",
-          "at": 2
+          "at": 5
         },
         {
           "step": "jira",
-          "label": "Read SHOP-231, SHOP-245, SHOP-246, SHOP-247 and 1 more in detail: description, comments, history and links",
-          "at": 2579
+          "label": "Read SHOP-231, SHOP-243, SHOP-244, SHOP-245 and 1 more in detail: description, comments, history and links",
+          "at": 2704
         },
         {
           "step": "jira",
-          "label": "Read SHOP-243, SHOP-244, SHOP-249, SHOP-250 and 1 more in detail: description, comments, history and links",
-          "at": 2579
+          "label": "Read SHOP-247, SHOP-248, SHOP-249, SHOP-250 and 1 more in detail: description, comments, history and links",
+          "at": 2704
         },
         {
           "step": "jira",
           "label": "Read SHOP-240, SHOP-241, SHOP-242, PAY-88 in detail: description, comments, history and links",
-          "at": 2579
+          "at": 2704
         },
         {
           "step": "plan",
           "label": "Weighing 13 items",
-          "at": 2579
+          "at": 2705
+        },
+        {
+          "step": "jira",
+          "label": "Forecast the sprint again with SHOP-231, SHOP-247 finished",
+          "at": 6810
+        },
+        {
+          "step": "jira",
+          "label": "Forecast the sprint again without SHOP-248, SHOP-251, SHOP-246 and 1 more",
+          "at": 6810
+        },
+        {
+          "step": "plan",
+          "label": "Weighing 13 items",
+          "at": 6811
         }
       ]
     },
@@ -262,28 +280,28 @@
       "label": "What to descope",
       "question": "What should we descope, swarm or finish first in Sprint 24, now and not at the review? Its goal: \"Checkout v2 live for 10% of shoppers\".",
       "starter": true,
-      "message": "**Finish first, not swarm**: SHOP-247 needs an owner today. The goal is probably not met, because SHOP-231 waits on the payment provider's sandbox.\nLikely · Jira + GitHub + Board: Jira, GitHub and the board agree.\n- SHOP-231: Blocked on the provider's sandbox fix, no date. Ask Lea and Marco whether the provider can give a date, and whether 3-D Secure must be live at 10%.\n- SHOP-247: The rollout switch has no owner and has not moved in 14 days. Who can start it today?\n- SHOP-248, SHOP-251, SHOP-246: None serve the goal. Ask the product owner whether they can leave the sprint. SHOP-246 waits on marketing copy.\n- SHOP-243, SHOP-244: Code is approved or merged, but both cards are still In Progress. Ask Kai and Omar whether anything stops moving them on.\nNext step: Ask the team today who takes SHOP-247, the rollout switch, and agree with the product owner to move SHOP-248 and SHOP-251 out so that person is free. Check: By tomorrow SHOP-247 has an owner and is in progress, SHOP-243 is Done, and SHOP-244 sits in its right column.\nDoes the 10% launch need the 3-D Secure step in SHOP-231, or can it go live without it?\n\nWhy:\n- SHOP-231: Lea said 6 days ago the code is done and the 3-D Secure step can't be tested until the provider fixes their sandbox. Marco said 2 days ago the fix ships 'next week', no date. It is in its 3rd sprint. (Jira)\n- SHOP-247: The rollout switch for 10% has been unassigned and untouched for 14 days. It is 5 points with an 8% chance of finishing, and the goal can't go live without it. (Jira)\n- SHOP-243, SHOP-244: The pull request for SHOP-243 was approved 1 day ago with passing checks. The pull request for SHOP-244 merged 12 hours ago. Both cards still say In Progress. (GitHub)\n- On day 10 of 14, 23% of items are done, against 62–86% at this point in the last 5 sprints. The forecast was within one item in 4 of those 5 sprints. (Board)\n- Ruled out: SHOP-231: Swarming SHOP-231 won't help: the code is done and it waits on the provider, not on people. (Jira)\n- Ruled out: SHOP-248, SHOP-251, SHOP-246: Descoping them doesn't raise the forecast, which stays at 8 likely items. It only frees hands for SHOP-247, because the forecast doesn't model that. (Board)\n\nOptions:\nA. Give SHOP-247 an owner now and move SHOP-248, SHOP-251 and SHOP-246 out of the sprint Needs the product owner's agreement, and 11 points of non-goal work slip Check: SHOP-247 is in progress by tomorrow and the sprint holds 10 items (recommended)\nB. Finish what is nearly done: move SHOP-243 and SHOP-244 on today A small gain, with no new capacity for SHOP-247 Check: SHOP-243 and SHOP-244 show Done by tomorrow (recommended)\nC. Take SHOP-231 out of the sprint and carry it over, or get a date from the provider first The goal can't be met if 3-D Secure is required for the 10% launch Check: By tomorrow a provider date is known, or SHOP-231 is in Sprint 25\nRecommended because SHOP-247 is the one goal item the team can still move, and finishing SHOP-243 and SHOP-244 costs almost nothing.",
+      "message": "The goal is **unlikely to be met in Sprint 24**. SHOP-231, its payment step, waits on a provider fix with no date. Finish what is nearly done and descope work outside the goal.\nLikely · Jira + GitHub: Jira and GitHub agree.\n- SHOP-231: Blocked by PAY-88, the provider's sandbox. Code is done but untestable. Ask Marco for a firm date today.\n- SHOP-247: The rollout switch for 10% is unassigned and not started. Who takes it today, and can it ship without SHOP-231?\n- SHOP-246: Waiting on marketing copy before review. Ask Omar whether the copy arrives by tomorrow.\n- SHOP-243, SHOP-244: Approved and merged code, but the cards are still In Progress. Ask Kai whether SHOP-243 can merge today.\nNext step: Ask Marco whether the payment provider can give a firm date for the sandbox fix today. If there is none by tomorrow, tell the product owner the goal moves to Sprint 25. Check: SHOP-243 and SHOP-244 in Done and SHOP-247 with an owner by tomorrow. A provider date for PAY-88.\nCan Checkout v2 go live for 10% of shoppers without the 3-D Secure step, or must the goal wait for PAY-88?\n\nWhy:\n- SHOP-231: Lea said 6 days ago the code is done and the 3-D Secure step can only be tested after the provider fixes their sandbox. Marco wrote 2 days ago that the fix ships \"next week\", with no date. 4 days are left. (Jira)\n- SHOP-247: The rollout switch has had no assignee and no movement since it was created 14 days ago. Its chance of finishing is 8%. (Jira)\n- SHOP-243, SHOP-244: SHOP-243's pull request was approved 1 day ago with passing checks. SHOP-244's merged 12 hours ago. Both cards still show In Progress. (GitHub)\n- Ruled out: SHOP-248, SHOP-251: Returns label download and product size guide are unassigned and not started. Neither serves Checkout v2, so they can wait without touching the goal. (Jira)\n\nOptions:\nA. Finish first: close SHOP-243 and SHOP-244, then SHOP-249, before anything new starts. Banks small wins. It does not unblock the goal, because SHOP-231 still waits on the provider. Check: SHOP-243 and SHOP-244 Done by tomorrow. SHOP-249's red build is fixed, with its 2 change requests resolved, in 2 days. (recommended)\nB. Descope SHOP-248, SHOP-251 and SHOP-246 from Sprint 24, with the product owner. Frees 11 points of focus. The forecast stays at 8 likely items, because it does not count people freed up. Check: These three are out of the sprint by tomorrow, and nobody has started new To Do work by day 12. (recommended)\nC. Swarm SHOP-247 now, and ask the product owner whether 10% can go live without the 3-D Secure step. Only helps if the product owner accepts shipping without SHOP-231. Otherwise it is wasted effort. Check: SHOP-247 has an owner today and is In Progress by tomorrow. The product owner has answered about SHOP-231 by tomorrow.\nRecommended because Both protect what can still finish. Swarming SHOP-247 only pays off if the product owner accepts the goal without the payment step.",
       "card": {
-        "verdict": "**Finish first, not swarm**: SHOP-247 needs an owner today. The goal is probably not met, because SHOP-231 waits on the payment provider's sandbox.",
+        "verdict": "The goal is **unlikely to be met in Sprint 24**. SHOP-231, its payment step, waits on a provider fix with no date. Finish what is nearly done and descope work outside the goal.",
         "confidence": "likely",
-        "basis": "Jira, GitHub and the board agree",
-        "sources": ["Jira", "GitHub", "Board"],
+        "basis": "Jira and GitHub agree",
+        "sources": ["Jira", "GitHub"],
         "list": [
           {
             "keys": ["SHOP-231"],
-            "text": "Blocked on the provider's sandbox fix, no date. Ask Lea and Marco whether the provider can give a date, and whether 3-D Secure must be live at 10%."
+            "text": "Blocked by PAY-88, the provider's sandbox. Code is done but untestable. Ask Marco for a firm date today."
           },
           {
             "keys": ["SHOP-247"],
-            "text": "The rollout switch has no owner and has not moved in 14 days. Who can start it today?"
+            "text": "The rollout switch for 10% is unassigned and not started. Who takes it today, and can it ship without SHOP-231?"
           },
           {
-            "keys": ["SHOP-248", "SHOP-251", "SHOP-246"],
-            "text": "None serve the goal. Ask the product owner whether they can leave the sprint. SHOP-246 waits on marketing copy."
+            "keys": ["SHOP-246"],
+            "text": "Waiting on marketing copy before review. Ask Omar whether the copy arrives by tomorrow."
           },
           {
             "keys": ["SHOP-243", "SHOP-244"],
-            "text": "Code is approved or merged, but both cards are still In Progress. Ask Kai and Omar whether anything stops moving them on."
+            "text": "Approved and merged code, but the cards are still In Progress. Ask Kai whether SHOP-243 can merge today."
           }
         ],
         "reasons": [
@@ -291,65 +309,53 @@
             "kind": "supports",
             "source": "Jira",
             "keys": ["SHOP-231"],
-            "fact": "Lea said 6 days ago the code is done and the 3-D Secure step can't be tested until the provider fixes their sandbox. Marco said 2 days ago the fix ships 'next week', no date. It is in its 3rd sprint."
+            "fact": "Lea said 6 days ago the code is done and the 3-D Secure step can only be tested after the provider fixes their sandbox. Marco wrote 2 days ago that the fix ships \"next week\", with no date. 4 days are left."
           },
           {
             "kind": "supports",
             "source": "Jira",
             "keys": ["SHOP-247"],
-            "fact": "The rollout switch for 10% has been unassigned and untouched for 14 days. It is 5 points with an 8% chance of finishing, and the goal can't go live without it."
+            "fact": "The rollout switch has had no assignee and no movement since it was created 14 days ago. Its chance of finishing is 8%."
           },
           {
             "kind": "supports",
             "source": "GitHub",
             "keys": ["SHOP-243", "SHOP-244"],
-            "fact": "The pull request for SHOP-243 was approved 1 day ago with passing checks. The pull request for SHOP-244 merged 12 hours ago. Both cards still say In Progress."
-          },
-          {
-            "kind": "supports",
-            "source": "Board",
-            "keys": [],
-            "fact": "On day 10 of 14, 23% of items are done, against 62–86% at this point in the last 5 sprints. The forecast was within one item in 4 of those 5 sprints."
+            "fact": "SHOP-243's pull request was approved 1 day ago with passing checks. SHOP-244's merged 12 hours ago. Both cards still show In Progress."
           },
           {
             "kind": "rules-out",
             "source": "Jira",
-            "keys": ["SHOP-231"],
-            "fact": "Swarming SHOP-231 won't help: the code is done and it waits on the provider, not on people."
-          },
-          {
-            "kind": "rules-out",
-            "source": "Board",
-            "keys": ["SHOP-248", "SHOP-251", "SHOP-246"],
-            "fact": "Descoping them doesn't raise the forecast, which stays at 8 likely items. It only frees hands for SHOP-247, because the forecast doesn't model that."
+            "keys": ["SHOP-248", "SHOP-251"],
+            "fact": "Returns label download and product size guide are unassigned and not started. Neither serves Checkout v2, so they can wait without touching the goal."
           }
         ],
         "options": [
           {
-            "what": "Give SHOP-247 an owner now and move SHOP-248, SHOP-251 and SHOP-246 out of the sprint",
-            "tradeOff": "Needs the product owner's agreement, and 11 points of non-goal work slip",
-            "checkpoint": "SHOP-247 is in progress by tomorrow and the sprint holds 10 items",
-            "keys": ["SHOP-247", "SHOP-248", "SHOP-251", "SHOP-246"],
+            "what": "Finish first: close SHOP-243 and SHOP-244, then SHOP-249, before anything new starts.",
+            "tradeOff": "Banks small wins. It does not unblock the goal, because SHOP-231 still waits on the provider.",
+            "checkpoint": "SHOP-243 and SHOP-244 Done by tomorrow. SHOP-249's red build is fixed, with its 2 change requests resolved, in 2 days.",
+            "keys": ["SHOP-243", "SHOP-244", "SHOP-249"],
             "recommended": true
           },
           {
-            "what": "Finish what is nearly done: move SHOP-243 and SHOP-244 on today",
-            "tradeOff": "A small gain, with no new capacity for SHOP-247",
-            "checkpoint": "SHOP-243 and SHOP-244 show Done by tomorrow",
-            "keys": ["SHOP-243", "SHOP-244"],
+            "what": "Descope SHOP-248, SHOP-251 and SHOP-246 from Sprint 24, with the product owner.",
+            "tradeOff": "Frees 11 points of focus. The forecast stays at 8 likely items, because it does not count people freed up.",
+            "checkpoint": "These three are out of the sprint by tomorrow, and nobody has started new To Do work by day 12.",
+            "keys": ["SHOP-248", "SHOP-251", "SHOP-246"],
             "recommended": true
           },
           {
-            "what": "Take SHOP-231 out of the sprint and carry it over, or get a date from the provider first",
-            "tradeOff": "The goal can't be met if 3-D Secure is required for the 10% launch",
-            "checkpoint": "By tomorrow a provider date is known, or SHOP-231 is in Sprint 25",
-            "keys": ["SHOP-231"]
+            "what": "Swarm SHOP-247 now, and ask the product owner whether 10% can go live without the 3-D Secure step.",
+            "tradeOff": "Only helps if the product owner accepts shipping without SHOP-231. Otherwise it is wasted effort.",
+            "checkpoint": "SHOP-247 has an owner today and is In Progress by tomorrow. The product owner has answered about SHOP-231 by tomorrow.",
+            "keys": ["SHOP-247", "SHOP-231"]
           }
         ],
-        "why": "SHOP-247 is the one goal item the team can still move, and finishing SHOP-243 and SHOP-244 costs almost nothing.",
-        "next": "Ask the team today who takes SHOP-247, the rollout switch, and agree with the product owner to move SHOP-248 and SHOP-251 out so that person is free.",
-        "checkpoint": "By tomorrow SHOP-247 has an owner and is in progress, SHOP-243 is Done, and SHOP-244 sits in its right column.",
-        "question": "Does the 10% launch need the 3-D Secure step in SHOP-231, or can it go live without it?"
+        "why": "Both protect what can still finish. Swarming SHOP-247 only pays off if the product owner accepts the goal without the payment step.",
+        "next": "Ask Marco whether the payment provider can give a firm date for the sandbox fix today. If there is none by tomorrow, tell the product owner the goal moves to Sprint 25.",
+        "checkpoint": "SHOP-243 and SHOP-244 in Done and SHOP-247 with an owner by tomorrow. A provider date for PAY-88.",
+        "question": "Can Checkout v2 go live for 10% of shoppers without the 3-D Secure step, or must the goal wait for PAY-88?"
       },
       "checkedJiraKeys": [
         "SHOP-231",
@@ -360,8 +366,7 @@
         "SHOP-245",
         "SHOP-249",
         "SHOP-250",
-        "SHOP-243",
-        "SHOP-244"
+        "SHOP-243"
       ],
       "skill": {
         "id": "flow-diagnosis",
@@ -376,37 +381,32 @@
         {
           "step": "jira",
           "label": "Read SHOP-231, SHOP-246, SHOP-247, SHOP-248 and 1 more in detail: description, comments, history and links",
-          "at": 2908
+          "at": 3224
         },
         {
           "step": "jira",
           "label": "Read SHOP-245, SHOP-249, SHOP-250, SHOP-243 and 1 more in detail: description, comments, history and links",
-          "at": 2908
+          "at": 3224
         },
         {
           "step": "jira",
-          "label": "Read PAY-88 in detail: description, comments, history and links",
-          "at": 2908
+          "label": "Forecast the sprint again without SHOP-231, SHOP-247",
+          "at": 3224
         },
         {
           "step": "plan",
-          "label": "Weighing 10 items",
-          "at": 2909
+          "label": "Weighing 9 items",
+          "at": 3226
         },
         {
           "step": "jira",
-          "label": "Forecast the sprint again without SHOP-248, SHOP-251, SHOP-246",
-          "at": 6803
-        },
-        {
-          "step": "jira",
-          "label": "Forecast the sprint again without SHOP-248, SHOP-251, SHOP-246 and 1 more, with SHOP-247 finished",
-          "at": 6803
+          "label": "Forecast the sprint again without SHOP-246, SHOP-248, SHOP-251, with SHOP-243, SHOP-244 finished",
+          "at": 8428
         },
         {
           "step": "plan",
-          "label": "Weighing 10 items",
-          "at": 6804
+          "label": "Weighing 9 items",
+          "at": 8428
         }
       ]
     },
@@ -414,9 +414,9 @@
       "label": "What do the last sprints tell us?",
       "question": "What do the last 5 sprints tell us for the next planning?",
       "starter": true,
-      "message": "**Late-added work** is the biggest pattern: 8 items arrived after the start in four of five sprints. Sprint 25 is planned above anything finished in those sprints.\nPossible · Board only: Only the board shows it.\nNext step: Ask the product owner to cut Sprint 25 from 52 points to about 31, the usual, before planning starts. Check: Sprint 25: added items at 1 or fewer and carried-over items at 0 by its end.\nIs the product owner able to hold new requests until the next planning, or do some have to come in mid-sprint?\n\nWhy:\n- Added after the start: 1, 2, 0, 3, 2 items in Sprints 19 to 23, 8 in all. Sprint 24 already has 3 more, so the last three sprints are not improving. (Board)\n- Carried over: 1 item in each of Sprints 19, 22 and 23, 3 in all against 49 planned. Sprints 20 and 21 finished every planned item, so carry-over is small but recent. (Board)\n- Sprint 25 holds 52 points. Finished points over the last five sprints ran from 24 to 47, usually 31, so the plan is above the best of them. (Board)\n- Ruled out: Not scope being cut: 0 items went back to the backlog in all five sprints. (Board)\n\nOptions:\nA. Size Sprint 25 to the usual 31 points by moving out the three 8-point items Less committed on paper. The product owner must agree what waits. Check: Planned points at about 31 on day 1, with most planned items done by the end of Sprint 25. (recommended)\nB. Agree a swap rule: each item added after the start replaces an open item of similar size Needs the product owner to say no, or to name what comes out, each time. Check: Added items without a swap at 0 in Sprint 25. (recommended)\nC. Keep all 52 points, with a cut line agreed in advance The plan is above the 47-point best of five sprints, so cutting mid-sprint is likely. Check: Day 7 of Sprint 25: planned items done compared with this sprint's 23% at day 10.\nRecommended because A plan sized to what finishes, plus a rule for late work, addresses both the oversized plan and the late arrivals.",
+      "message": "Late **added work** is the biggest pattern: 8 items joined across 4 of the last 5 sprints. Sprint 25's 52 points is above anything finished.\nPossible · Board only: Only the board shows it.\nNext step: Ask the product owner to cut Sprint 25 to about 31 points and agree that late work goes in only by swapping something out. Check: Sprint 25 ends with no carried-over items, and 2 or fewer items added after day 1.\nWhich of the 8-point items could wait for Sprint 26?\n\nWhy:\n- Added after the first day: 1, 2, 0, 3 and 2 items in Sprints 19 to 23, 8 in all. That is more than the 3 items carried over. (Board)\n- Finished points were 24, 47, 29, 39 and 31, usually about 31. Sprint 25 plans 52 points, above the best of the five. (Board)\n- Sprints 22 and 23 each finished 6 points less than planned (39 of 45, 31 of 37). Both had late additions and 1 carried-over item. (Board)\n- Ruled out: Not cut scope: no item went back to the backlog in any of the five sprints. (Board)\n- SHOP-260, SHOP-262, SHOP-264: The three 8-point items in the plan are the size that usually takes about 10 days. Items of 3 points or less take about 3.6 days. A sprint is 14 days. (Board)\n\nOptions:\nA. Plan to the usual 31 points by leaving out about three 8-point items. The product owner must accept that those items wait for Sprint 26. Check: All planned items finished at sprint end, with nothing carried over. (recommended)\nB. Keep room for late work: new items enter only by swapping out one of equal size. Needs the product owner to hold the rule when requests arrive. Check: 2 or fewer items added after day 1 by the end of Sprint 25. (recommended)\nC. Keep the large items but split each into pieces of 3 points or less. Splitting takes planning time. The 52-point total stays above the best sprint. Check: No item in Sprint 25 is still open after day 10.\nRecommended because Sizing to what the team finishes and limiting late additions answer the two biggest patterns, and each can be checked in one sprint.",
       "card": {
-        "verdict": "**Late-added work** is the biggest pattern: 8 items arrived after the start in four of five sprints. Sprint 25 is planned above anything finished in those sprints.",
+        "verdict": "Late **added work** is the biggest pattern: 8 items joined across 4 of the last 5 sprints. Sprint 25's 52 points is above anything finished.",
         "confidence": "possible",
         "basis": "Only the board shows it",
         "sources": ["Board"],
@@ -425,54 +425,73 @@
             "kind": "supports",
             "source": "Board",
             "keys": [],
-            "fact": "Added after the start: 1, 2, 0, 3, 2 items in Sprints 19 to 23, 8 in all. Sprint 24 already has 3 more, so the last three sprints are not improving."
+            "fact": "Added after the first day: 1, 2, 0, 3 and 2 items in Sprints 19 to 23, 8 in all. That is more than the 3 items carried over."
           },
           {
             "kind": "supports",
             "source": "Board",
             "keys": [],
-            "fact": "Carried over: 1 item in each of Sprints 19, 22 and 23, 3 in all against 49 planned. Sprints 20 and 21 finished every planned item, so carry-over is small but recent."
+            "fact": "Finished points were 24, 47, 29, 39 and 31, usually about 31. Sprint 25 plans 52 points, above the best of the five."
           },
           {
             "kind": "supports",
             "source": "Board",
             "keys": [],
-            "fact": "Sprint 25 holds 52 points. Finished points over the last five sprints ran from 24 to 47, usually 31, so the plan is above the best of them."
+            "fact": "Sprints 22 and 23 each finished 6 points less than planned (39 of 45, 31 of 37). Both had late additions and 1 carried-over item."
           },
           {
             "kind": "rules-out",
             "source": "Board",
             "keys": [],
-            "fact": "Not scope being cut: 0 items went back to the backlog in all five sprints."
+            "fact": "Not cut scope: no item went back to the backlog in any of the five sprints."
+          },
+          {
+            "kind": "supports",
+            "source": "Board",
+            "keys": ["SHOP-260", "SHOP-262", "SHOP-264"],
+            "fact": "The three 8-point items in the plan are the size that usually takes about 10 days. Items of 3 points or less take about 3.6 days. A sprint is 14 days."
           }
         ],
         "options": [
           {
-            "what": "Size Sprint 25 to the usual 31 points by moving out the three 8-point items",
-            "tradeOff": "Less committed on paper. The product owner must agree what waits.",
-            "checkpoint": "Planned points at about 31 on day 1, with most planned items done by the end of Sprint 25.",
+            "what": "Plan to the usual 31 points by leaving out about three 8-point items.",
+            "tradeOff": "The product owner must accept that those items wait for Sprint 26.",
+            "checkpoint": "All planned items finished at sprint end, with nothing carried over.",
             "keys": ["SHOP-260", "SHOP-262", "SHOP-264"],
             "recommended": true
           },
           {
-            "what": "Agree a swap rule: each item added after the start replaces an open item of similar size",
-            "tradeOff": "Needs the product owner to say no, or to name what comes out, each time.",
-            "checkpoint": "Added items without a swap at 0 in Sprint 25.",
-            "keys": ["SHOP-260", "SHOP-262", "SHOP-264"],
+            "what": "Keep room for late work: new items enter only by swapping out one of equal size.",
+            "tradeOff": "Needs the product owner to hold the rule when requests arrive.",
+            "checkpoint": "2 or fewer items added after day 1 by the end of Sprint 25.",
+            "keys": ["SHOP-269", "SHOP-270"],
             "recommended": true
           },
           {
-            "what": "Keep all 52 points, with a cut line agreed in advance",
-            "tradeOff": "The plan is above the 47-point best of five sprints, so cutting mid-sprint is likely.",
-            "checkpoint": "Day 7 of Sprint 25: planned items done compared with this sprint's 23% at day 10.",
+            "what": "Keep the large items but split each into pieces of 3 points or less.",
+            "tradeOff": "Splitting takes planning time. The 52-point total stays above the best sprint.",
+            "checkpoint": "No item in Sprint 25 is still open after day 10.",
             "keys": ["SHOP-260", "SHOP-262", "SHOP-264"]
           }
         ],
-        "why": "A plan sized to what finishes, plus a rule for late work, addresses both the oversized plan and the late arrivals.",
-        "next": "Ask the product owner to cut Sprint 25 from 52 points to about 31, the usual, before planning starts.",
-        "checkpoint": "Sprint 25: added items at 1 or fewer and carried-over items at 0 by its end.",
-        "question": "Is the product owner able to hold new requests until the next planning, or do some have to come in mid-sprint?"
+        "why": "Sizing to what the team finishes and limiting late additions answer the two biggest patterns, and each can be checked in one sprint.",
+        "next": "Ask the product owner to cut Sprint 25 to about 31 points and agree that late work goes in only by swapping something out.",
+        "checkpoint": "Sprint 25 ends with no carried-over items, and 2 or fewer items added after day 1.",
+        "question": "Which of the 8-point items could wait for Sprint 26?"
       },
+      "checkedJiraKeys": [
+        "SHOP-260",
+        "SHOP-261",
+        "SHOP-262",
+        "SHOP-263",
+        "SHOP-264",
+        "SHOP-265",
+        "SHOP-266",
+        "SHOP-267",
+        "SHOP-268",
+        "SHOP-269",
+        "SHOP-270"
+      ],
       "skill": {
         "id": "flow-diagnosis",
         "name": "Flow diagnosis"
@@ -481,38 +500,51 @@
         {
           "step": "plan",
           "label": "Looking at the last sprints",
-          "at": 1
+          "at": 2
+        },
+        {
+          "step": "jira",
+          "label": "Read SHOP-260, SHOP-261, SHOP-262, SHOP-263 and 7 more: status, owner, priority and dates",
+          "at": 8805
+        },
+        {
+          "step": "plan",
+          "label": "Weighing 11 items",
+          "at": 8805
         }
       ]
     },
     {
       "label": "Choose what to leave out",
       "question": "Sprint 25 holds 52 points so far. The last 5 sprints finished 24–47 points, usually 31. 2 planned items have no estimate. Help me choose what to leave out or make optional, so the plan fits what the team usually finishes. Look at each planned item's size, dependencies and age, and end with a plan the team can commit to.",
-      "message": "**Leave out SHOP-260, SHOP-262 and SHOP-264**, the three 8-point items. That leaves 28 points, just under the usual 31, with room to size the two bugs.\nPossible · Board only: Only the board shows it.\n- SHOP-260, SHOP-262, SHOP-264: 8 points each, the largest size. Leave out of the commitment (24 points). Which one would the product owner want first?\n- SHOP-261, SHOP-263, SHOP-265, SHOP-266, SHOP-267, SHOP-268: Commit to these six: 5+5+5+3+5+5 = 28 points. Nothing on the board marks any of them as blocked.\n- SHOP-269, SHOP-270: Bugs with no estimate. Ask whoever takes them to size them before commit, so the total stays honest.\nNext step: Ask the product owner which of the three 8-point items matters most, and keep that one only as an optional stretch. Check: By planning, SHOP-269 and SHOP-270 each have an estimate and the committed total is at or under 31.\nDoes anything planned for Sprint 24 look likely to carry over into Sprint 25?\n\nWhy:\n- Items of 8 points have taken a median of 10 days, against 5.3 days for 5 points, in a sprint of 14 days. Only 4 items of that size finished, so read it as a direction. (Board)\n- Sprint 24 has 24 points at risk with 4 days left. Whatever carries over lands on top of the 31 points the team usually finishes. (Board)\n- Ruled out: SHOP-260, SHOP-261, SHOP-262, SHOP-263, SHOP-264, SHOP-265: No item has links, comments or blockers. All were created 5 days ago, none has an assignee, and all have Medium priority, so dependencies and age cannot separate them. (Jira)\n- Ruled out: Cutting to 28 does not shrink the plan too far: the last 5 sprints finished between 24 and 47 points, so 28 sits inside that range. (Board)\n\nOptions:\nA. Commit to the six 5-point and 3-point items (28 points). Leave out the three 8-point items and size the two bugs at planning. Three larger stories wait for Sprint 26. The total stays near 31 only if each bug is small. Check: At planning, SHOP-269 and SHOP-270 are estimated and the commitment is at or under 31 points. (recommended)\nB. Add one 8-point item as an optional stretch, started only when the committed items are moving. The product owner picks which of the three. 28 + 8 = 36 points, above the usual 31. It must stay optional, or it becomes the plan. Check: By day 7 of the sprint, at least half of the committed items are done before the stretch starts. (recommended)\nC. Commit to exactly 31 points: leave out SHOP-260, SHOP-262 and one 5-point item, and keep SHOP-264. Keeps an 8-point item that takes about 10 days, and leaves nothing for the bugs or for carry-over from Sprint 24. Check: SHOP-264 is in progress by day 3 of the sprint, or it moves out.\nRecommended because A fits the usual 31 and B gives the team a stretch without making it a promise.",
+      "message": "Commit to about **23 points plus the two bugs**, make SHOP-267 optional, and leave out the three 8-point items SHOP-260, SHOP-262 and SHOP-264.\nPossible · Board only: Only the board shows it.\n- SHOP-261, SHOP-263, SHOP-265, SHOP-266, SHOP-268: Commit (23 points). Ask the team whether any of these depends on something outside the team.\n- SHOP-269, SHOP-270: Commit once estimated. Both are unestimated bugs, so ask the team for a size before they count toward the total.\n- SHOP-267: Optional (5 points). It is the first item to pull in only if the committed work finishes early.\n- SHOP-260, SHOP-262, SHOP-264: Leave out (24 points). Ask the product owner whether to hold them for Sprint 26 or split them first.\nNext step: Ask the product owner whether SHOP-260, SHOP-262 and SHOP-264 can leave Sprint 25, since nothing on the board shows which items matter most. Check: Committed total at or under 31 points, with SHOP-269 and SHOP-270 estimated, before the sprint starts.\nDoes SHOP-231 stay in Sprint 25 if PAY-88 is still not cleared?\n\nWhy:\n- 52 points is above the most any of the last 5 sprints planned (45) and finished (47). The usual finish is 31. (Board)\n- SHOP-260, SHOP-262, SHOP-264: Estimates predict time on this board. The 4 finished 8-point items took a median of 10 days, against 5.3 days for 5-point items. Sprint 24 is 14 days long. (Board)\n- Not checked: SHOP-231: SHOP-231 (8 points) is in its 3rd sprint and blocked by PAY-88. It has a 5% chance of finishing in Sprint 24, so it may roll into Sprint 25 on top of the 52 points. (Jira)\n- Ruled out: SHOP-260, SHOP-261, SHOP-262, SHOP-263, SHOP-264, SHOP-265: No dependencies, age or owner separate these items. All 11 were created 5 days ago, are unassigned, sit in To Do at Medium priority, and have no links or comments. (Jira)\n\nOptions:\nA. Leave out all three 8-point items and commit to the rest, with SHOP-267 optional. Three larger features wait a sprint. The product owner decides which matter most. Check: Committed work is 23 points plus the two estimated bugs, at or under 31, at planning. (recommended)\nB. Split one 8-point item into slices of 3 to 5 points. Commit to one slice in place of SHOP-267. Needs refinement before planning ends. The slices must be usable on their own. Check: One of SHOP-260, SHOP-262 or SHOP-264 has slices of 5 points or less before the sprint starts.\nC. Keep all items but commit only to the first 31 points. Mark the rest optional. The plan still reads as 52 points. Added work then competes with optional items, and 3 items were added in Sprint 24. Check: At most 31 points are in progress at once by day 3 of the sprint.\nRecommended because it fits the usual 31 points and leaves room for late additions and a possible SHOP-231 carry-over.",
       "card": {
-        "verdict": "**Leave out SHOP-260, SHOP-262 and SHOP-264**, the three 8-point items. That leaves 28 points, just under the usual 31, with room to size the two bugs.",
+        "verdict": "Commit to about **23 points plus the two bugs**, make SHOP-267 optional, and leave out the three 8-point items SHOP-260, SHOP-262 and SHOP-264.",
         "confidence": "possible",
         "basis": "Only the board shows it",
         "sources": ["Board"],
         "list": [
-          {
-            "keys": ["SHOP-260", "SHOP-262", "SHOP-264"],
-            "text": "8 points each, the largest size. Leave out of the commitment (24 points). Which one would the product owner want first?"
-          },
           {
             "keys": [
               "SHOP-261",
               "SHOP-263",
               "SHOP-265",
               "SHOP-266",
-              "SHOP-267",
               "SHOP-268"
             ],
-            "text": "Commit to these six: 5+5+5+3+5+5 = 28 points. Nothing on the board marks any of them as blocked."
+            "text": "Commit (23 points). Ask the team whether any of these depends on something outside the team."
           },
           {
             "keys": ["SHOP-269", "SHOP-270"],
-            "text": "Bugs with no estimate. Ask whoever takes them to size them before commit, so the total stays honest."
+            "text": "Commit once estimated. Both are unestimated bugs, so ask the team for a size before they count toward the total."
+          },
+          {
+            "keys": ["SHOP-267"],
+            "text": "Optional (5 points). It is the first item to pull in only if the committed work finishes early."
+          },
+          {
+            "keys": ["SHOP-260", "SHOP-262", "SHOP-264"],
+            "text": "Leave out (24 points). Ask the product owner whether to hold them for Sprint 26 or split them first."
           }
         ],
         "reasons": [
@@ -520,13 +552,19 @@
             "kind": "supports",
             "source": "Board",
             "keys": [],
-            "fact": "Items of 8 points have taken a median of 10 days, against 5.3 days for 5 points, in a sprint of 14 days. Only 4 items of that size finished, so read it as a direction."
+            "fact": "52 points is above the most any of the last 5 sprints planned (45) and finished (47). The usual finish is 31."
           },
           {
             "kind": "supports",
             "source": "Board",
-            "keys": [],
-            "fact": "Sprint 24 has 24 points at risk with 4 days left. Whatever carries over lands on top of the 31 points the team usually finishes."
+            "keys": ["SHOP-260", "SHOP-262", "SHOP-264"],
+            "fact": "Estimates predict time on this board. The 4 finished 8-point items took a median of 10 days, against 5.3 days for 5-point items. Sprint 24 is 14 days long."
+          },
+          {
+            "kind": "unchecked",
+            "source": "Jira",
+            "keys": ["SHOP-231"],
+            "fact": "SHOP-231 (8 points) is in its 3rd sprint and blocked by PAY-88. It has a 5% chance of finishing in Sprint 24, so it may roll into Sprint 25 on top of the 52 points."
           },
           {
             "kind": "rules-out",
@@ -539,48 +577,41 @@
               "SHOP-264",
               "SHOP-265"
             ],
-            "fact": "No item has links, comments or blockers. All were created 5 days ago, none has an assignee, and all have Medium priority, so dependencies and age cannot separate them."
-          },
-          {
-            "kind": "rules-out",
-            "source": "Board",
-            "keys": [],
-            "fact": "Cutting to 28 does not shrink the plan too far: the last 5 sprints finished between 24 and 47 points, so 28 sits inside that range."
+            "fact": "No dependencies, age or owner separate these items. All 11 were created 5 days ago, are unassigned, sit in To Do at Medium priority, and have no links or comments."
           }
         ],
         "options": [
           {
-            "what": "Commit to the six 5-point and 3-point items (28 points). Leave out the three 8-point items and size the two bugs at planning.",
-            "tradeOff": "Three larger stories wait for Sprint 26. The total stays near 31 only if each bug is small.",
-            "checkpoint": "At planning, SHOP-269 and SHOP-270 are estimated and the commitment is at or under 31 points.",
+            "what": "Leave out all three 8-point items and commit to the rest, with SHOP-267 optional.",
+            "tradeOff": "Three larger features wait a sprint. The product owner decides which matter most.",
+            "checkpoint": "Committed work is 23 points plus the two estimated bugs, at or under 31, at planning.",
+            "keys": ["SHOP-260", "SHOP-262", "SHOP-264", "SHOP-267"],
+            "recommended": true
+          },
+          {
+            "what": "Split one 8-point item into slices of 3 to 5 points. Commit to one slice in place of SHOP-267.",
+            "tradeOff": "Needs refinement before planning ends. The slices must be usable on their own.",
+            "checkpoint": "One of SHOP-260, SHOP-262 or SHOP-264 has slices of 5 points or less before the sprint starts.",
+            "keys": ["SHOP-260", "SHOP-262", "SHOP-264"]
+          },
+          {
+            "what": "Keep all items but commit only to the first 31 points. Mark the rest optional.",
+            "tradeOff": "The plan still reads as 52 points. Added work then competes with optional items, and 3 items were added in Sprint 24.",
+            "checkpoint": "At most 31 points are in progress at once by day 3 of the sprint.",
             "keys": [
               "SHOP-261",
               "SHOP-263",
               "SHOP-265",
               "SHOP-266",
-              "SHOP-267",
-              "SHOP-268"
-            ],
-            "recommended": true
-          },
-          {
-            "what": "Add one 8-point item as an optional stretch, started only when the committed items are moving. The product owner picks which of the three.",
-            "tradeOff": "28 + 8 = 36 points, above the usual 31. It must stay optional, or it becomes the plan.",
-            "checkpoint": "By day 7 of the sprint, at least half of the committed items are done before the stretch starts.",
-            "keys": ["SHOP-260", "SHOP-262", "SHOP-264"],
-            "recommended": true
-          },
-          {
-            "what": "Commit to exactly 31 points: leave out SHOP-260, SHOP-262 and one 5-point item, and keep SHOP-264.",
-            "tradeOff": "Keeps an 8-point item that takes about 10 days, and leaves nothing for the bugs or for carry-over from Sprint 24.",
-            "checkpoint": "SHOP-264 is in progress by day 3 of the sprint, or it moves out.",
-            "keys": ["SHOP-260", "SHOP-262", "SHOP-264"]
+              "SHOP-268",
+              "SHOP-267"
+            ]
           }
         ],
-        "why": "A fits the usual 31 and B gives the team a stretch without making it a promise.",
-        "next": "Ask the product owner which of the three 8-point items matters most, and keep that one only as an optional stretch.",
-        "checkpoint": "By planning, SHOP-269 and SHOP-270 each have an estimate and the committed total is at or under 31.",
-        "question": "Does anything planned for Sprint 24 look likely to carry over into Sprint 25?"
+        "why": "it fits the usual 31 points and leaves room for late additions and a possible SHOP-231 carry-over.",
+        "next": "Ask the product owner whether SHOP-260, SHOP-262 and SHOP-264 can leave Sprint 25, since nothing on the board shows which items matter most.",
+        "checkpoint": "Committed total at or under 31 points, with SHOP-269 and SHOP-270 estimated, before the sprint starts.",
+        "question": "Does SHOP-231 stay in Sprint 25 if PAY-88 is still not cleared?"
       },
       "checkedJiraKeys": [
         "SHOP-260",
@@ -603,91 +634,91 @@
         {
           "step": "plan",
           "label": "Looking at Sprint 25",
-          "at": 2
+          "at": 3
         },
         {
           "step": "jira",
           "label": "Read SHOP-260, SHOP-261, SHOP-262, SHOP-263 and 1 more in detail: description, comments, history and links",
-          "at": 2563
+          "at": 2635
         },
         {
           "step": "jira",
           "label": "Read SHOP-265, SHOP-266, SHOP-267, SHOP-268 and 1 more in detail: description, comments, history and links",
-          "at": 2563
+          "at": 2635
         },
         {
           "step": "jira",
           "label": "Read SHOP-270 in detail: description, comments, history and links",
-          "at": 2563
+          "at": 2635
         },
         {
           "step": "plan",
           "label": "Weighing 11 items",
-          "at": 2563
+          "at": 2635
         }
       ]
     },
     {
       "label": "1 sprint item is blocked",
       "question": "1 sprint item is blocked\nSHOP-231 waits on PAY-88. 4 days left in Sprint 24.\n\nThese items are blocked: flagged in Jira, or linked as blocked by an item that is still open. Read each one and what it waits on to find who has to act, keep the direction of each link exactly as given, and propose who raises it with them today, with a checkpoint for the next refresh.",
-      "message": "**SHOP-231 is blocked by PAY-88**, a provider sandbox fix with no date, so it will not finish in Sprint 24's last 4 days.\nLikely · Jira + GitHub: Jira and GitHub agree.\nNext step: Ask Marco, who reported the provider's answer 2 days ago, to get a firm ship date for the sandbox fix today and post it on SHOP-231. Check: A dated provider answer on SHOP-231, or the item moved to Sprint 25, by the next refresh.\nWho owns PAY-88, and is it on another team's board?\n\nWhy:\n- SHOP-231: SHOP-231 is blocked by PAY-88 (\"Sandbox: 3-D Secure callbacks fail\", In Progress). PAY-88 is not visible on this board, so its owner is unknown. (Jira)\n- SHOP-231: Marco commented 2 days ago that the provider says the fix ships \"next week\", with no date. Lea said 6 days ago the code is done and the step can only be tested once the sandbox works. (Jira)\n- SHOP-231: Pull request acme/shop#412 (640 lines, 14 files) has passing checks and no review activity for 6 days. The code is done and the wait is on the sandbox. (GitHub)\n- Ruled out: SHOP-231: This is not a slow review. The card moved to Review only 1 day ago, after 37 days in progress, and its chance of finishing this sprint is 5%. (Board)\n\nOptions:\nA. Keep SHOP-231 in Sprint 24 and chase the provider date The fix is due 'next week', and the sprint has 4 days left. Even if it arrives, testing still has to happen. Check: Provider gives a firm date by the next refresh. (recommended)\nB. Move SHOP-231 to Sprint 25 and say so openly It becomes a 4th sprint for this item. The sprint goal, 'Checkout v2 live for 10% of shoppers', needs the 3-D Secure step, so the goal is probably missed either way. Check: Product owner agrees at the next refresh. The sprint shows 30 points instead of 38. (recommended)\nC. Have Lea review pull request #412 now and merge behind a flag, if the team agrees The step ships untested against the sandbox. The team and the product owner would have to accept that risk. Check: Review started within a day.\nRecommended because Chase the date today. Plan on the item slipping, because dropping it changes no other item's chance and the forecast stays at 8 likely done.",
+      "message": "**SHOP-231 is blocked by PAY-88**, the payment provider's sandbox fix, with no ship date, so it is very unlikely to finish in Sprint 24.\nLikely · Jira + Board: Jira and the board agree.\nNext step: Ask Marco, who got the provider's answer, to get a firm sandbox date from them today. Then decide with the product owner whether SHOP-231 stays in Sprint 24. Check: A dated sandbox fix in a PAY-88 or SHOP-231 comment by the next refresh. If there is none, move SHOP-231 out.\nWho on the team has a contact at the payment provider besides Marco?\n\nWhy:\n- SHOP-231: SHOP-231 is blocked by PAY-88 (Sandbox: 3-D Secure callbacks fail), which is still In Progress. Lea wrote 6 days ago that the code is done and cannot be tested until the sandbox is fixed. (Jira)\n- SHOP-231: Marco commented 2 days ago that the provider says the fix ships \"next week\", with no date. The sprint has 4 days left. (Jira)\n- SHOP-231: SHOP-231 has a 5% chance of finishing this sprint and is in its 3rd sprint. It is 8 of the sprint's 38 points. (Board)\n- Ruled out: SHOP-231: Not waiting for code or reviewers. Pull request acme/shop#412 (640 lines, 14 files) has passing checks and no change requests, and it has been quiet for 6 days. The wait is for testing. (GitHub)\n\nOptions:\nA. Keep SHOP-231 in Sprint 24 and chase the provider for a date The 8 points stay on the sprint and PAY-88 is outside the team's control. The forecast treats the item as almost certain to miss. Check: A confirmed fix date inside the next 4 days, by the next refresh. (recommended)\nB. Move SHOP-231 to Sprint 25 with the product owner, and re-plan once PAY-88 has a date The sprint goal, Checkout v2 live for 10% of shoppers, loses its payment step. It will not be live in this sprint either way. Check: Sprint 24 shows 30 points and SHOP-231 sits in Sprint 25 by the next refresh. (recommended)\nC. Ask the provider whether the callbacks can be checked another way before the sandbox is fixed This depends on the provider. It may give only partial confidence for a payment step. Check: An answer from the provider about a workaround by the next refresh.\nRecommended because Chase the date today. Without a firm date within the sprint, move SHOP-231 out, because it is the only blocked item.",
       "card": {
-        "verdict": "**SHOP-231 is blocked by PAY-88**, a provider sandbox fix with no date, so it will not finish in Sprint 24's last 4 days.",
+        "verdict": "**SHOP-231 is blocked by PAY-88**, the payment provider's sandbox fix, with no ship date, so it is very unlikely to finish in Sprint 24.",
         "confidence": "likely",
-        "basis": "Jira and GitHub agree",
-        "sources": ["Jira", "GitHub"],
+        "basis": "Jira and the board agree",
+        "sources": ["Jira", "Board"],
         "reasons": [
           {
             "kind": "supports",
             "source": "Jira",
             "keys": ["SHOP-231"],
-            "fact": "SHOP-231 is blocked by PAY-88 (\"Sandbox: 3-D Secure callbacks fail\", In Progress). PAY-88 is not visible on this board, so its owner is unknown."
+            "fact": "SHOP-231 is blocked by PAY-88 (Sandbox: 3-D Secure callbacks fail), which is still In Progress. Lea wrote 6 days ago that the code is done and cannot be tested until the sandbox is fixed."
           },
           {
             "kind": "supports",
             "source": "Jira",
             "keys": ["SHOP-231"],
-            "fact": "Marco commented 2 days ago that the provider says the fix ships \"next week\", with no date. Lea said 6 days ago the code is done and the step can only be tested once the sandbox works."
+            "fact": "Marco commented 2 days ago that the provider says the fix ships \"next week\", with no date. The sprint has 4 days left."
           },
           {
             "kind": "supports",
-            "source": "GitHub",
+            "source": "Board",
             "keys": ["SHOP-231"],
-            "fact": "Pull request acme/shop#412 (640 lines, 14 files) has passing checks and no review activity for 6 days. The code is done and the wait is on the sandbox."
+            "fact": "SHOP-231 has a 5% chance of finishing this sprint and is in its 3rd sprint. It is 8 of the sprint's 38 points."
           },
           {
             "kind": "rules-out",
-            "source": "Board",
+            "source": "GitHub",
             "keys": ["SHOP-231"],
-            "fact": "This is not a slow review. The card moved to Review only 1 day ago, after 37 days in progress, and its chance of finishing this sprint is 5%."
+            "fact": "Not waiting for code or reviewers. Pull request acme/shop#412 (640 lines, 14 files) has passing checks and no change requests, and it has been quiet for 6 days. The wait is for testing."
           }
         ],
         "options": [
           {
-            "what": "Keep SHOP-231 in Sprint 24 and chase the provider date",
-            "tradeOff": "The fix is due 'next week', and the sprint has 4 days left. Even if it arrives, testing still has to happen.",
-            "checkpoint": "Provider gives a firm date by the next refresh.",
+            "what": "Keep SHOP-231 in Sprint 24 and chase the provider for a date",
+            "tradeOff": "The 8 points stay on the sprint and PAY-88 is outside the team's control. The forecast treats the item as almost certain to miss.",
+            "checkpoint": "A confirmed fix date inside the next 4 days, by the next refresh.",
             "keys": ["SHOP-231"],
             "recommended": true
           },
           {
-            "what": "Move SHOP-231 to Sprint 25 and say so openly",
-            "tradeOff": "It becomes a 4th sprint for this item. The sprint goal, 'Checkout v2 live for 10% of shoppers', needs the 3-D Secure step, so the goal is probably missed either way.",
-            "checkpoint": "Product owner agrees at the next refresh. The sprint shows 30 points instead of 38.",
+            "what": "Move SHOP-231 to Sprint 25 with the product owner, and re-plan once PAY-88 has a date",
+            "tradeOff": "The sprint goal, Checkout v2 live for 10% of shoppers, loses its payment step. It will not be live in this sprint either way.",
+            "checkpoint": "Sprint 24 shows 30 points and SHOP-231 sits in Sprint 25 by the next refresh.",
             "keys": ["SHOP-231"],
             "recommended": true
           },
           {
-            "what": "Have Lea review pull request #412 now and merge behind a flag, if the team agrees",
-            "tradeOff": "The step ships untested against the sandbox. The team and the product owner would have to accept that risk.",
-            "checkpoint": "Review started within a day.",
+            "what": "Ask the provider whether the callbacks can be checked another way before the sandbox is fixed",
+            "tradeOff": "This depends on the provider. It may give only partial confidence for a payment step.",
+            "checkpoint": "An answer from the provider about a workaround by the next refresh.",
             "keys": ["SHOP-231"]
           }
         ],
-        "why": "Chase the date today. Plan on the item slipping, because dropping it changes no other item's chance and the forecast stays at 8 likely done.",
-        "next": "Ask Marco, who reported the provider's answer 2 days ago, to get a firm ship date for the sandbox fix today and post it on SHOP-231.",
-        "checkpoint": "A dated provider answer on SHOP-231, or the item moved to Sprint 25, by the next refresh.",
-        "question": "Who owns PAY-88, and is it on another team's board?"
+        "why": "Chase the date today. Without a firm date within the sprint, move SHOP-231 out, because it is the only blocked item.",
+        "next": "Ask Marco, who got the provider's answer, to get a firm sandbox date from them today. Then decide with the product owner whether SHOP-231 stays in Sprint 24.",
+        "checkpoint": "A dated sandbox fix in a PAY-88 or SHOP-231 comment by the next refresh. If there is none, move SHOP-231 out.",
+        "question": "Who on the team has a contact at the payment provider besides Marco?"
       },
       "checkedJiraKeys": ["SHOP-231"],
       "skill": {
@@ -698,114 +729,114 @@
         {
           "step": "plan",
           "label": "Looking at SHOP-231 and PAY-88",
-          "at": 1
+          "at": 2
         },
         {
           "step": "jira",
           "label": "Read SHOP-231, PAY-88 in detail: description, comments, history and links",
-          "at": 2105
+          "at": 2146
         },
         {
           "step": "jira",
           "label": "Read the code trail of SHOP-231: branch, pull requests and review timing",
-          "at": 2105
+          "at": 2147
         },
         {
           "step": "plan",
           "label": "Weighing 1 item and 1 code trail",
-          "at": 2106
+          "at": 2147
         },
         {
           "step": "jira",
           "label": "Forecast the sprint again without SHOP-231",
-          "at": 3874
+          "at": 3785
         },
         {
           "step": "plan",
           "label": "Weighing 1 item and 1 code trail",
-          "at": 3874
+          "at": 3786
         }
       ]
     },
     {
       "label": "Sprint 24 changed after it started",
       "question": "Sprint 24 changed after it started\n10 planned when it started. Added since: SHOP-249, SHOP-250, SHOP-251. 1 of the added items is unlikely to finish.\n\nThe sprint changed after it started. List what was added and removed and when, whether added work replaced planned work, and what the team could drop or defer to protect the sprint goal. Never blame whoever added the work.",
-      "message": "Three items were **added with nothing removed**, and the Checkout v2 goal rests on SHOP-231, which waits on PAY-88 with no date.\nLikely · Board + Jira: The board and Jira agree.\n- SHOP-231: Blocked by PAY-88, sandbox fix 'next week', no date. Ask Lea whether anything beyond the provider fix remains.\n- SHOP-247: The rollout switch for 10% is unassigned and untouched for 14 days. Who can take it?\n- SHOP-246: Waiting on marketing copy since the comment 1 day ago. Ask Omar when the copy arrives.\n- SHOP-251, SHOP-248: Not started, unassigned, no tie to Checkout v2. Can they move to Sprint 25?\nNext step: The team asks the product owner today whether to defer SHOP-251, SHOP-248 and SHOP-246, and whether the goal should still count on SHOP-231. Check: Sprint scope falls from 38 to 27 points by tomorrow, and SHOP-247 has an owner.\nHas the provider given anyone a firm date for the PAY-88 sandbox fix?\n\nWhy:\n- SHOP-249, SHOP-250, SHOP-251: Added on day 3, day 4 and day 8 of the sprint. Nothing was removed, so the added work sits on top of the 10 planned items. (Board)\n- SHOP-231: Marco's comment 2 days ago says the provider's sandbox fix ships next week with no date. Lea's comment 6 days ago says the code is done but cannot be tested yet. Its chance is 5%. (Jira)\n- SHOP-247, SHOP-248: Both planned items have sat in To Do, unassigned, for 14 days. The two added bugs started within a day of being added. (Jira)\n- Ruled out: SHOP-249: Not a candidate to defer: Support reports about 40 failed coupon checkouts a day on mobile. SHOP-250 is a VAT bug on gift cards. (Jira)\n\nOptions:\nA. Defer SHOP-251, SHOP-248 and SHOP-246 to Sprint 25 A returns-label story, a size guide and stock emails wait. No goal work is lost. Check: Scope drops by 11 points tomorrow, while the forecast stays at 8 likely items. (recommended)\nB. Give SHOP-247 an owner today and start it Takes someone off another item. The switch is of little use live while the 3-D Secure step is untested. Check: SHOP-247 is assigned and In Progress by tomorrow.\nC. Ask the product owner to reset the goal around what can ship, keeping SHOP-231 in Review The goal moves to Sprint 25, which would be SHOP-231's 4th sprint, unless PAY-88 lands first. Check: A dated PAY-88 fix from the provider, or an agreed new goal, by tomorrow. (recommended)\nRecommended because Deferring frees focus at no cost to the goal, and the goal cannot be met while SHOP-231 cannot be tested.",
+      "message": "Nothing was removed, so **added work sat on top of the plan**. The goal is at risk because SHOP-231 is blocked and SHOP-247 hasn't started.\nPossible · Jira only: Only Jira shows it.\n- SHOP-249, SHOP-250, SHOP-251: Added on day 3, day 4 and day 8. Nothing was removed, so the sprint grew from 10 to 13 items.\n- SHOP-231: Blocked by PAY-88, which has no fix date. Ask Marco and Lea whether the goal needs this step.\n- SHOP-247: The 10% rollout switch is the goal itself, unassigned and not started. Who can take it today?\n- SHOP-251, SHOP-248: Size guide and returns label don't serve the goal and have no owner. Can both move to Sprint 25?\nNext step: Ask the product owner whether SHOP-251 and SHOP-248 can move to Sprint 25, so the team can give SHOP-247 an owner and start it now. Check: SHOP-247 has an assignee and is In Progress by tomorrow; SHOP-251 and SHOP-248 are out of the sprint.\nCan a 10% rollout go live without the 3-D Secure step, or does it need SHOP-231 first?\n\nWhy:\n- SHOP-249, SHOP-250, SHOP-251: SHOP-249 (coupon bug, about 40 failed mobile checkouts a day) and SHOP-250 (VAT bug) started within a day of being added. SHOP-251 was added 2 days ago and is unassigned. (Jira)\n- SHOP-231: Lea said the code was done 6 days ago. The test waits on PAY-88, and the provider said 2 days ago the sandbox fix ships next week with no date. Chance of finishing is 5%. (Jira)\n- SHOP-247, SHOP-248: Both were planned at the start, are unassigned and are still To Do on day 10. Nothing on the board says why they haven't started. SHOP-247 has an 8% chance. (Jira)\n- Ruled out: SHOP-249, SHOP-250: The added bugs are not the ones at risk. SHOP-249 has an 81% chance and SHOP-250 has 74%. (Board)\n\nOptions:\nA. Defer SHOP-251 and SHOP-248 to Sprint 25 The forecast doesn't improve, still 8 items likely done. The gain is focus and capacity for the goal item. Check: Both out of the sprint and SHOP-247 started by tomorrow. (recommended)\nB. Decide whether the goal can ship without SHOP-231, or take it out of the goal A 10% rollout without the 3-D Secure step may not be acceptable. This needs the product owner. Check: A PAY-88 date from Marco, or a decision, by tomorrow. (recommended)\nC. Also defer SHOP-246, which waits on marketing copy Stock alert emails slip. Dropping it with SHOP-251 and SHOP-248 leaves likely done at 8 items. Check: A copy date from marketing, or the item moves out tomorrow.\nRecommended because A frees attention for the goal item at no forecast cost, and B settles the one blocker that decides whether the goal can be met.",
       "card": {
-        "verdict": "Three items were **added with nothing removed**, and the Checkout v2 goal rests on SHOP-231, which waits on PAY-88 with no date.",
-        "confidence": "likely",
-        "basis": "The board and Jira agree",
-        "sources": ["Board", "Jira"],
+        "verdict": "Nothing was removed, so **added work sat on top of the plan**. The goal is at risk because SHOP-231 is blocked and SHOP-247 hasn't started.",
+        "confidence": "possible",
+        "basis": "Only Jira shows it",
+        "sources": ["Jira"],
         "list": [
           {
+            "keys": ["SHOP-249", "SHOP-250", "SHOP-251"],
+            "text": "Added on day 3, day 4 and day 8. Nothing was removed, so the sprint grew from 10 to 13 items."
+          },
+          {
             "keys": ["SHOP-231"],
-            "text": "Blocked by PAY-88, sandbox fix 'next week', no date. Ask Lea whether anything beyond the provider fix remains."
+            "text": "Blocked by PAY-88, which has no fix date. Ask Marco and Lea whether the goal needs this step."
           },
           {
             "keys": ["SHOP-247"],
-            "text": "The rollout switch for 10% is unassigned and untouched for 14 days. Who can take it?"
-          },
-          {
-            "keys": ["SHOP-246"],
-            "text": "Waiting on marketing copy since the comment 1 day ago. Ask Omar when the copy arrives."
+            "text": "The 10% rollout switch is the goal itself, unassigned and not started. Who can take it today?"
           },
           {
             "keys": ["SHOP-251", "SHOP-248"],
-            "text": "Not started, unassigned, no tie to Checkout v2. Can they move to Sprint 25?"
+            "text": "Size guide and returns label don't serve the goal and have no owner. Can both move to Sprint 25?"
           }
         ],
         "reasons": [
           {
             "kind": "supports",
-            "source": "Board",
+            "source": "Jira",
             "keys": ["SHOP-249", "SHOP-250", "SHOP-251"],
-            "fact": "Added on day 3, day 4 and day 8 of the sprint. Nothing was removed, so the added work sits on top of the 10 planned items."
+            "fact": "SHOP-249 (coupon bug, about 40 failed mobile checkouts a day) and SHOP-250 (VAT bug) started within a day of being added. SHOP-251 was added 2 days ago and is unassigned."
           },
           {
             "kind": "supports",
             "source": "Jira",
             "keys": ["SHOP-231"],
-            "fact": "Marco's comment 2 days ago says the provider's sandbox fix ships next week with no date. Lea's comment 6 days ago says the code is done but cannot be tested yet. Its chance is 5%."
+            "fact": "Lea said the code was done 6 days ago. The test waits on PAY-88, and the provider said 2 days ago the sandbox fix ships next week with no date. Chance of finishing is 5%."
           },
           {
             "kind": "supports",
             "source": "Jira",
             "keys": ["SHOP-247", "SHOP-248"],
-            "fact": "Both planned items have sat in To Do, unassigned, for 14 days. The two added bugs started within a day of being added."
+            "fact": "Both were planned at the start, are unassigned and are still To Do on day 10. Nothing on the board says why they haven't started. SHOP-247 has an 8% chance."
           },
           {
             "kind": "rules-out",
-            "source": "Jira",
-            "keys": ["SHOP-249"],
-            "fact": "Not a candidate to defer: Support reports about 40 failed coupon checkouts a day on mobile. SHOP-250 is a VAT bug on gift cards."
+            "source": "Board",
+            "keys": ["SHOP-249", "SHOP-250"],
+            "fact": "The added bugs are not the ones at risk. SHOP-249 has an 81% chance and SHOP-250 has 74%."
           }
         ],
         "options": [
           {
-            "what": "Defer SHOP-251, SHOP-248 and SHOP-246 to Sprint 25",
-            "tradeOff": "A returns-label story, a size guide and stock emails wait. No goal work is lost.",
-            "checkpoint": "Scope drops by 11 points tomorrow, while the forecast stays at 8 likely items.",
-            "keys": ["SHOP-251", "SHOP-248", "SHOP-246"],
+            "what": "Defer SHOP-251 and SHOP-248 to Sprint 25",
+            "tradeOff": "The forecast doesn't improve, still 8 items likely done. The gain is focus and capacity for the goal item.",
+            "checkpoint": "Both out of the sprint and SHOP-247 started by tomorrow.",
+            "keys": ["SHOP-251", "SHOP-248", "SHOP-247"],
             "recommended": true
           },
           {
-            "what": "Give SHOP-247 an owner today and start it",
-            "tradeOff": "Takes someone off another item. The switch is of little use live while the 3-D Secure step is untested.",
-            "checkpoint": "SHOP-247 is assigned and In Progress by tomorrow.",
-            "keys": ["SHOP-247"]
+            "what": "Decide whether the goal can ship without SHOP-231, or take it out of the goal",
+            "tradeOff": "A 10% rollout without the 3-D Secure step may not be acceptable. This needs the product owner.",
+            "checkpoint": "A PAY-88 date from Marco, or a decision, by tomorrow.",
+            "keys": ["SHOP-231", "SHOP-247"],
+            "recommended": true
           },
           {
-            "what": "Ask the product owner to reset the goal around what can ship, keeping SHOP-231 in Review",
-            "tradeOff": "The goal moves to Sprint 25, which would be SHOP-231's 4th sprint, unless PAY-88 lands first.",
-            "checkpoint": "A dated PAY-88 fix from the provider, or an agreed new goal, by tomorrow.",
-            "keys": ["SHOP-231"],
-            "recommended": true
+            "what": "Also defer SHOP-246, which waits on marketing copy",
+            "tradeOff": "Stock alert emails slip. Dropping it with SHOP-251 and SHOP-248 leaves likely done at 8 items.",
+            "checkpoint": "A copy date from marketing, or the item moves out tomorrow.",
+            "keys": ["SHOP-246"]
           }
         ],
-        "why": "Deferring frees focus at no cost to the goal, and the goal cannot be met while SHOP-231 cannot be tested.",
-        "next": "The team asks the product owner today whether to defer SHOP-251, SHOP-248 and SHOP-246, and whether the goal should still count on SHOP-231.",
-        "checkpoint": "Sprint scope falls from 38 to 27 points by tomorrow, and SHOP-247 has an owner.",
-        "question": "Has the provider given anyone a firm date for the PAY-88 sandbox fix?"
+        "why": "A frees attention for the goal item at no forecast cost, and B settles the one blocker that decides whether the goal can be met.",
+        "next": "Ask the product owner whether SHOP-251 and SHOP-248 can move to Sprint 25, so the team can give SHOP-247 an owner and start it now.",
+        "checkpoint": "SHOP-247 has an assignee and is In Progress by tomorrow; SHOP-251 and SHOP-248 are out of the sprint.",
+        "question": "Can a 10% rollout go live without the 3-D Secure step, or does it need SHOP-231 first?"
       },
       "checkedJiraKeys": [
         "SHOP-249",
@@ -827,57 +858,57 @@
         {
           "step": "plan",
           "label": "Looking at Sprint 24",
-          "at": 2
+          "at": 1
         },
         {
           "step": "jira",
           "label": "Read SHOP-249, SHOP-250, SHOP-251, SHOP-231 and 1 more in detail: description, comments, history and links",
-          "at": 3066
+          "at": 3078
         },
         {
           "step": "jira",
           "label": "Read SHOP-248, SHOP-246, SHOP-245, SHOP-243 and 1 more in detail: description, comments, history and links",
-          "at": 3066
+          "at": 3078
+        },
+        {
+          "step": "jira",
+          "label": "Forecast the sprint again without SHOP-247, SHOP-251",
+          "at": 3078
         },
         {
           "step": "plan",
           "label": "Weighing 10 items",
-          "at": 3067
+          "at": 3079
         },
         {
           "step": "jira",
           "label": "Forecast the sprint again without SHOP-251, SHOP-248, SHOP-246",
-          "at": 5932
-        },
-        {
-          "step": "jira",
-          "label": "Forecast the sprint again without SHOP-251, SHOP-248, SHOP-246 and 1 more",
-          "at": 5932
+          "at": 11094
         },
         {
           "step": "plan",
           "label": "Weighing 10 items",
-          "at": 5933
+          "at": 11094
         }
       ]
     },
     {
       "label": "SHOP-231 is in its 3rd sprint",
       "question": "SHOP-231 is in its 3rd sprint\nCarried over from Sprint 22 and Sprint 23. 37 days in progress, 4.6× the usual.\n\nWork keeps rolling into the next sprint. Check each item’s history, comments and code to see whether it is too big, blocked or no longer a priority, and propose splitting, swarming or descoping before the next planning, with a measurable checkpoint.",
-      "message": "SHOP-231 is **blocked, not too big**: the code has been done for 6 days, and only the 3-D Secure test waits on the provider's sandbox fix, which has no date.\nLikely · Jira + GitHub: Jira and GitHub agree.\n- SHOP-231: Waits on PAY-88, a provider sandbox fix with no date. Ask Marco whether the provider can commit to one.\n- SHOP-231: Pull request acme/shop#412 has had no activity for 6 days. Ask Lea whether anyone has been asked to review it.\nNext step: Ask Lea whether a reviewer can look at acme/shop#412 now, and whether the sandbox test can become its own item so the finished code counts. Check: acme/shop#412 gets a first review by tomorrow, and PAY-88 has a dated fix before Sprint 25 planning.\nDoes the 10% checkout launch need 3-D Secure, or can it go live without it?\n\nWhy:\n- SHOP-231: SHOP-231 is blocked by PAY-88, which is still In Progress. Lea wrote 6 days ago that the code is done and testing needs the provider's sandbox. (Jira)\n- SHOP-231: Marco wrote 2 days ago that the provider's fix ships \"next week\", with no date. Sprint 24 has 4 days left and the item's chance of finishing is 5%. (Jira)\n- SHOP-231: acme/shop#412 has been ready for 6 days with no review and no activity since, though checks pass. It changes 640 lines in 14 files, large next to the 1 to 5 point items that finish in 2 to 5 days. (GitHub)\n- Ruled out: SHOP-231: Not unfinished build work: the card sat in In Progress for 36 days and moved to Review only 1 day ago, after the code was done. (Jira)\n- Ruled out: Not a general rollover habit this sprint: SHOP-231 is the only open item past its first sprint. (Board)\n\nOptions:\nA. Get acme/shop#412 reviewed and merged now, and split the sandbox test into its own item Needs a reviewer to take 640 lines; the 8 points stay open until the test is carved out Check: Pull request merged and the new test item exists by tomorrow (recommended)\nB. Keep SHOP-231 out of Sprint 25's commitment until PAY-88 has a date The 3-D Secure step may not make the 10% launch Check: A dated sandbox fix from the provider before Sprint 25 planning, or the item stays out (recommended)\nC. Drop 3-D Secure from the first 10% release and ask the product owner to accept that Checkout v2 launches without that payment step Check: Product owner decision recorded before planning\nRecommended because A shows the finished work and stops it rolling over, and B stops it from being planned again with no date.",
+      "message": "**SHOP-231 is blocked by PAY-88**, not too big: the code is done, and testing waits on a sandbox fix that has no date.\nLikely · Jira + GitHub + Board: Jira, GitHub and the board agree.\n- SHOP-231: Blocked by PAY-88, with no provider date. Ask Marco whether next week's fix is confirmed and who chases the provider.\n- SHOP-231: Pull request acme/shop#412 has had no activity for 6 days. Ask Lea whether a reviewer has it.\nNext step: Ask Marco to get a firm date from the payment provider for the PAY-88 fix. Until there is one, keep SHOP-231 out of Sprint 25's committed scope. Check: PAY-88 has a dated fix, and pull request acme/shop#412 has had its first review, by the next refresh.\nIs the 3-D Secure step required for the 10% rollout, or can the launch go ahead without it?\n\nWhy:\n- SHOP-231: Lea wrote 6 days ago that the code is done and the 3-D Secure step can only be tested once the provider fixes their sandbox. (Jira)\n- SHOP-231: SHOP-231 is blocked by PAY-88 (\"Sandbox: 3-D Secure callbacks fail\", In Progress). Marco wrote 2 days ago that the fix ships \"next week\", with no date. PAY-88 is not on this board, so I could not read it. (Jira)\n- SHOP-231: Pull request acme/shop#412 (640 lines, 14 files) has been ready for 6 days with no review activity since. It has no change requests and its checks pass. (GitHub)\n- Ruled out: SHOP-231: Not rework or a failing build: no changes were requested and checks pass. The card moved to Review only 1 day ago, so the board lagged the code. Nothing read says it lost priority. (Jira)\n- SHOP-231: Taking SHOP-231 out of Sprint 24 changes nothing in the forecast: 8 items likely done before and after, with 85% confidence. Its chance is 5%. Scope drops from 38 to 30 points. (Board)\n\nOptions:\nA. Descope SHOP-231 from Sprint 24 and plan it in Sprint 25 only as \"test when the sandbox works\", with no estimate counted toward the plan. Checkout v2 live for 10% of shoppers likely slips if this step is needed for it. I judged that from the title only. Agree it with the product owner. Check: It leaves Sprint 24 today and shows no carry-over in Sprint 25 planning. (recommended)\nB. Swarm on pull request acme/shop#412 now, so review is finished before the sandbox is fixed. Reviewing 640 lines across 14 files takes a reviewer's time from other work in progress. Check: First review of acme/shop#412 within 1 working day. Only testing is left once PAY-88 is fixed. (recommended)\nC. Split SHOP-231: merge the reviewed code, and open a separate test item for 3-D Secure that opens when PAY-88 closes. The team accepts merged but untested payment code. Only do this if the team and product owner agree. Check: The story is done in Sprint 24 or 25 and the test item starts within 1 day of PAY-88 closing.\nRecommended because Nothing the team does can finish SHOP-231 before the provider fixes PAY-88, so take it out of the commitment and use the wait to get the review done.",
       "card": {
-        "verdict": "SHOP-231 is **blocked, not too big**: the code has been done for 6 days, and only the 3-D Secure test waits on the provider's sandbox fix, which has no date.",
+        "verdict": "**SHOP-231 is blocked by PAY-88**, not too big: the code is done, and testing waits on a sandbox fix that has no date.",
         "confidence": "likely",
-        "basis": "Jira and GitHub agree",
-        "sources": ["Jira", "GitHub"],
+        "basis": "Jira, GitHub and the board agree",
+        "sources": ["Jira", "GitHub", "Board"],
         "list": [
           {
             "keys": ["SHOP-231"],
-            "text": "Waits on PAY-88, a provider sandbox fix with no date. Ask Marco whether the provider can commit to one."
+            "text": "Blocked by PAY-88, with no provider date. Ask Marco whether next week's fix is confirmed and who chases the provider."
           },
           {
             "keys": ["SHOP-231"],
-            "text": "Pull request acme/shop#412 has had no activity for 6 days. Ask Lea whether anyone has been asked to review it."
+            "text": "Pull request acme/shop#412 has had no activity for 6 days. Ask Lea whether a reviewer has it."
           }
         ],
         "reasons": [
@@ -885,59 +916,59 @@
             "kind": "supports",
             "source": "Jira",
             "keys": ["SHOP-231"],
-            "fact": "SHOP-231 is blocked by PAY-88, which is still In Progress. Lea wrote 6 days ago that the code is done and testing needs the provider's sandbox."
+            "fact": "Lea wrote 6 days ago that the code is done and the 3-D Secure step can only be tested once the provider fixes their sandbox."
           },
           {
             "kind": "supports",
             "source": "Jira",
             "keys": ["SHOP-231"],
-            "fact": "Marco wrote 2 days ago that the provider's fix ships \"next week\", with no date. Sprint 24 has 4 days left and the item's chance of finishing is 5%."
+            "fact": "SHOP-231 is blocked by PAY-88 (\"Sandbox: 3-D Secure callbacks fail\", In Progress). Marco wrote 2 days ago that the fix ships \"next week\", with no date. PAY-88 is not on this board, so I could not read it."
           },
           {
             "kind": "supports",
             "source": "GitHub",
             "keys": ["SHOP-231"],
-            "fact": "acme/shop#412 has been ready for 6 days with no review and no activity since, though checks pass. It changes 640 lines in 14 files, large next to the 1 to 5 point items that finish in 2 to 5 days."
+            "fact": "Pull request acme/shop#412 (640 lines, 14 files) has been ready for 6 days with no review activity since. It has no change requests and its checks pass."
           },
           {
             "kind": "rules-out",
             "source": "Jira",
             "keys": ["SHOP-231"],
-            "fact": "Not unfinished build work: the card sat in In Progress for 36 days and moved to Review only 1 day ago, after the code was done."
+            "fact": "Not rework or a failing build: no changes were requested and checks pass. The card moved to Review only 1 day ago, so the board lagged the code. Nothing read says it lost priority."
           },
           {
-            "kind": "rules-out",
+            "kind": "supports",
             "source": "Board",
-            "keys": [],
-            "fact": "Not a general rollover habit this sprint: SHOP-231 is the only open item past its first sprint."
+            "keys": ["SHOP-231"],
+            "fact": "Taking SHOP-231 out of Sprint 24 changes nothing in the forecast: 8 items likely done before and after, with 85% confidence. Its chance is 5%. Scope drops from 38 to 30 points."
           }
         ],
         "options": [
           {
-            "what": "Get acme/shop#412 reviewed and merged now, and split the sandbox test into its own item",
-            "tradeOff": "Needs a reviewer to take 640 lines; the 8 points stay open until the test is carved out",
-            "checkpoint": "Pull request merged and the new test item exists by tomorrow",
+            "what": "Descope SHOP-231 from Sprint 24 and plan it in Sprint 25 only as \"test when the sandbox works\", with no estimate counted toward the plan.",
+            "tradeOff": "Checkout v2 live for 10% of shoppers likely slips if this step is needed for it. I judged that from the title only. Agree it with the product owner.",
+            "checkpoint": "It leaves Sprint 24 today and shows no carry-over in Sprint 25 planning.",
             "keys": ["SHOP-231"],
             "recommended": true
           },
           {
-            "what": "Keep SHOP-231 out of Sprint 25's commitment until PAY-88 has a date",
-            "tradeOff": "The 3-D Secure step may not make the 10% launch",
-            "checkpoint": "A dated sandbox fix from the provider before Sprint 25 planning, or the item stays out",
+            "what": "Swarm on pull request acme/shop#412 now, so review is finished before the sandbox is fixed.",
+            "tradeOff": "Reviewing 640 lines across 14 files takes a reviewer's time from other work in progress.",
+            "checkpoint": "First review of acme/shop#412 within 1 working day. Only testing is left once PAY-88 is fixed.",
             "keys": ["SHOP-231"],
             "recommended": true
           },
           {
-            "what": "Drop 3-D Secure from the first 10% release and ask the product owner to accept that",
-            "tradeOff": "Checkout v2 launches without that payment step",
-            "checkpoint": "Product owner decision recorded before planning",
+            "what": "Split SHOP-231: merge the reviewed code, and open a separate test item for 3-D Secure that opens when PAY-88 closes.",
+            "tradeOff": "The team accepts merged but untested payment code. Only do this if the team and product owner agree.",
+            "checkpoint": "The story is done in Sprint 24 or 25 and the test item starts within 1 day of PAY-88 closing.",
             "keys": ["SHOP-231"]
           }
         ],
-        "why": "A shows the finished work and stops it rolling over, and B stops it from being planned again with no date.",
-        "next": "Ask Lea whether a reviewer can look at acme/shop#412 now, and whether the sandbox test can become its own item so the finished code counts.",
-        "checkpoint": "acme/shop#412 gets a first review by tomorrow, and PAY-88 has a dated fix before Sprint 25 planning.",
-        "question": "Does the 10% checkout launch need 3-D Secure, or can it go live without it?"
+        "why": "Nothing the team does can finish SHOP-231 before the provider fixes PAY-88, so take it out of the commitment and use the wait to get the review done.",
+        "next": "Ask Marco to get a firm date from the payment provider for the PAY-88 fix. Until there is one, keep SHOP-231 out of Sprint 25's committed scope.",
+        "checkpoint": "PAY-88 has a dated fix, and pull request acme/shop#412 has had its first review, by the next refresh.",
+        "question": "Is the 3-D Secure step required for the 10% rollout, or can the launch go ahead without it?"
       },
       "checkedJiraKeys": ["SHOP-231"],
       "skill": {
@@ -953,17 +984,22 @@
         {
           "step": "jira",
           "label": "Read SHOP-231, PAY-88 in detail: description, comments, history and links",
-          "at": 1929
+          "at": 2098
         },
         {
           "step": "jira",
           "label": "Read the code trail of SHOP-231: branch, pull requests and review timing",
-          "at": 1929
+          "at": 2098
+        },
+        {
+          "step": "jira",
+          "label": "Forecast the sprint again without SHOP-231",
+          "at": 2098
         },
         {
           "step": "plan",
           "label": "Weighing 1 item and 1 code trail",
-          "at": 1930
+          "at": 2099
         }
       ]
     }

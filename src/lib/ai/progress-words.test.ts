@@ -49,7 +49,7 @@ describe("Steerloom AI's progress line", () => {
       'Checking the numbers',
     )
     expect(ask('What should the team focus on today?')).toBe(
-      'Reading your board',
+      'Reading the briefing',
     )
   })
 

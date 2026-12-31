@@ -196,6 +196,8 @@ export interface JiraBoardPayload {
   changes: JiraStatusChangeRecord[]
   /** Set when a large board was limited to recent activity. */
   historyWarnings?: string[]
+  /** Set with it: finished work is whole from this moment on (ISO). */
+  finishedFrom?: string
   /** Scrum boards: sprints and each item's sprint history. */
   sprints?: SprintData
 }
@@ -216,8 +218,8 @@ const JIRA_REQUEST_MS = 90_000
 /** Item titles shown on hover in the briefing. */
 const TITLE_LIMIT = 140
 const SNAPSHOT_FIELDS = 'issuetype,created,status,resolution,summary,assignee'
-const RECENT_HISTORY_JQL =
-  '(statusCategory = "In Progress" OR updated >= -365d)'
+const RECENT_HISTORY_DAYS = 365
+const RECENT_HISTORY_JQL = `(statusCategory = "In Progress" OR updated >= -${RECENT_HISTORY_DAYS}d)`
 
 const AI_INVESTIGATION_FIELDS = [
   'summary',
@@ -476,8 +478,9 @@ export class JiraClient {
       issues: linkedIssues,
       changes,
       ...(sprints ? { sprints } : {}),
-      ...(issueKeys.recentOnly
+      ...(issueKeys.finishedFrom
         ? {
+            finishedFrom: issueKeys.finishedFrom,
             historyWarnings: [
               `This board is large, so Steerloom loaded the ${issueKeys.keys.length.toLocaleString('en')} items that are in progress or changed in the last 12 months. Older finished work is not included; reports up to 180 days are unaffected.`,
             ],
@@ -574,7 +577,7 @@ export class JiraClient {
     boardId: string,
     signal?: AbortSignal,
     onProgress?: ProgressReporter,
-  ): Promise<{ keys: string[]; recentOnly: boolean }> {
+  ): Promise<{ keys: string[]; finishedFrom?: string }> {
     try {
       const keys = await this.getBoardIssueKeys(
         boardId,
@@ -583,7 +586,7 @@ export class JiraClient {
         onProgress,
         FULL_HISTORY_LIMIT,
       )
-      if (keys.length <= FULL_HISTORY_LIMIT) return { keys, recentOnly: false }
+      if (keys.length <= FULL_HISTORY_LIMIT) return { keys }
     } catch (caught) {
       if (!(caught instanceof JiraTooManyItemsError)) throw caught
     }
@@ -602,7 +605,12 @@ export class JiraClient {
         502,
         `This board has ${keys.length.toLocaleString('en')} items active in the last 12 months, more than one report can load. Choose a board with a narrower filter.`,
       )
-    return { keys, recentOnly: true }
+    return {
+      keys,
+      finishedFrom: new Date(
+        Date.now() - RECENT_HISTORY_DAYS * 86_400_000,
+      ).toISOString(),
+    }
   }
 
   /** The projects a board's filter shows: a board may span several. */

@@ -99,6 +99,11 @@ const metrics: FlowMetrics = {
   percentile85CycleTime: 10,
   weeklyThroughput: [],
   cycleTimes: [
+    // Two a week since the end of June, then four in two weeks, then one.
+    ...['06-30', '07-07', '07-14', '07-21', '07-28', '08-04'].flatMap((day) => [
+      cyclePoint('DEMO-6', `2026-${day}T09:00:00Z`),
+      cyclePoint('DEMO-7', `2026-${day}T15:00:00Z`),
+    ]),
     cyclePoint('DEMO-1', '2026-08-12T09:00:00Z'),
     cyclePoint('DEMO-2', '2026-08-13T09:00:00Z'),
     cyclePoint('DEMO-3', '2026-08-19T09:00:00Z'),
@@ -153,7 +158,7 @@ describe('Focus now summary', () => {
         selectedColumnIds: ['progress-column', 'review-column'],
         metrics: { ...metrics, workItemCount: 0, percentile85CycleTime: null },
         windowDays,
-        finishedBefore,
+        everFinished: finishedBefore ? metrics.cycleTimes : [],
       }).signals.find(({ id }) => id === 'insufficient-history')?.title
     expect(title(true, 30)).toBe('Nothing finished in the last 30 days')
     expect(title(false, 30)).toBe('No usual limit yet')
@@ -195,7 +200,7 @@ describe('Focus now summary', () => {
     )
     expect(byId('wip-concentration')?.meta).toBe('4 items in Code Review')
     expect(byId('throughput-drop')?.evidence).toContain(
-      '1 item finished in the last two complete weeks, down from 4',
+      '1 item finished in the last two complete weeks, down from 4 in the two before: the fewest in ten weeks.',
     )
     const delayedFilter = byId('delayed-wip')?.jiraFilter
     const delayedUrl = new URL(delayedFilter?.href ?? '')
@@ -213,6 +218,32 @@ describe('Focus now summary', () => {
     expect(reentryUrl.pathname).toBe('/jira/issues/')
     expect(reentryUrl.searchParams.get('jql')).toBe('key in (DEMO-3)')
     expect(byId('throughput-drop')?.jiraFilter).toBeUndefined()
+  })
+
+  it('reports fewer finished items only when the team had no such weeks before', () => {
+    const drops = (cycleTimes: FlowMetrics['cycleTimes']) =>
+      buildFocusNowSummary({
+        snapshot,
+        selectedColumnIds: ['progress-column', 'review-column'],
+        metrics,
+        windowDays: 60,
+        everFinished: cycleTimes,
+      }).signals.some(({ id }) => id === 'throughput-drop')
+    expect(drops(metrics.cycleTimes)).toBe(true)
+    // Two quiet weeks in July as well: this is how this team finishes work.
+    expect(
+      drops(
+        metrics.cycleTimes.filter(
+          ({ cycleEnd }) => !/^2026-07-(?:14|21)/.test(cycleEnd),
+        ),
+      ),
+    ).toBe(false)
+    // Finished work of five weeks only: too early to tell.
+    expect(
+      drops(
+        metrics.cycleTimes.filter(({ cycleEnd }) => cycleEnd >= '2026-08-04'),
+      ),
+    ).toBe(false)
   })
 
   it('grounds investigations in the selected signal, and leaves how to answer to the assistant', () => {

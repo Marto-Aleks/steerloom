@@ -13,6 +13,7 @@ import type { FlowBoardSnapshot } from '../../types'
 import { computeReport } from '../briefing/report'
 import { CALM_DEMO_FILTERS, calmDemoSnapshot } from '../workspace/demo-calm'
 import { DEMO_FILTERS, demoSnapshot } from '../workspace/demo'
+import type { DateMove } from './since'
 
 const DAY = 86_400_000
 
@@ -187,6 +188,88 @@ describe('the date', () => {
     )
     expect(week?.date?.days).toBeLessThanOrEqual(-2)
     expect(week?.date).not.toHaveProperty('change')
+  })
+
+  describe('says why it moved', () => {
+    const adding = ({ date }: { date?: DateMove } = {}) => {
+      const { causes, days } = date!
+      // The parts are the whole move, to the day.
+      expect(causes!.passed + causes!.work + causes!.pace).toBe(days)
+      return causes!
+    }
+    /** Five a week, but nothing at all in the last days. */
+    const stoppedFor = (days: number) =>
+      Array.from({ length: 11 }, (_, week) =>
+        Array.from({ length: 5 }, (_, index) =>
+          finished(days + 7 * week + index, 1 + index),
+        ),
+      ).flat()
+
+    it('with more work in progress', () => {
+      const { since, week } = changes(
+        board([
+          ...steady,
+          ...inProgress,
+          ...Array.from({ length: 9 }, () => active(1.5)),
+        ]),
+      )
+      expect(adding(week)).toMatchObject({ passed: 7, named: ['work'] })
+      expect(adding(since)).toMatchObject({ passed: 3, named: ['work'] })
+      expect(week!.date!.causes!.work).toBeGreaterThan(5)
+    })
+
+    it('with a slower pace, and not with work that did not grow', () => {
+      const nine = Array.from({ length: 9 }, () => active(17))
+      const { week } = changes(board([...stoppedFor(14.5), ...nine]))
+      expect(week!.date).toMatchObject({ itemsThen: 9, itemsNow: 9 })
+      expect(adding(week)).toMatchObject({ work: 0, named: ['pace'] })
+    })
+
+    it('with both, the stronger one first', () => {
+      const { week } = changes(
+        board([
+          ...stoppedFor(14.5),
+          ...Array.from({ length: 9 }, () => active(17)),
+          ...Array.from({ length: 3 }, () => active(2)),
+        ]),
+      )
+      const { work, pace, named } = adding(week)
+      expect(named).toHaveLength(2)
+      expect(named[0]).toBe(work > pace ? 'work' : 'pace')
+    })
+
+    it('names no slower pace while a usual number finished', () => {
+      // Four a week, of 16 days each, so nine are always in progress. A week
+      // ago one of two strong weeks was still among the eight that the
+      // forecast goes by; now none is. Its pace fell, and nobody got slower.
+      const four = Array.from({ length: 26 * 4 }, (_, index) => {
+        const ago = 0.4 + 1.75 * (index - 9)
+        return ago > 0 ? finished(ago, 16) : active(ago + 16)
+      })
+      const strong = Array.from({ length: 24 }, (_, index) =>
+        finished(56 + (14 * (index + 0.5)) / 24, 3),
+      )
+      const { week } = changes(board([...four, ...strong]))
+      expect(week!.date!.change).toBe('later')
+      const { pace, named } = adding(week)
+      expect(pace).toBeGreaterThanOrEqual(3)
+      expect(named).toEqual([])
+    })
+
+    it('with less work in progress when it came nearer', () => {
+      const { week } = changes(
+        board([
+          ...steady,
+          ...Array.from({ length: 6 }, (_, index) =>
+            finished(0.4 + index * 0.3, 9),
+          ),
+          active(1),
+        ]),
+      )
+      expect(week!.date!.change).toBe('earlier')
+      expect(adding(week).named).toContain('work')
+      expect(week!.date!.causes!.work).toBeLessThan(0)
+    })
   })
 
   it('is absent without work to finish', () => {

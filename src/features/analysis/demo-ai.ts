@@ -207,6 +207,23 @@ function scrumAiSetup(now: Date) {
   return { snapshot, context, questions }
 }
 
+const MONTH =
+  '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)'
+const DAY_NAMED = new RegExp(
+  `\\b(?:\\d{4}-\\d\\d-\\d\\d|\\d{1,2} ${MONTH}|${MONTH} \\d{1,2}|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day)\\b`,
+)
+
+/**
+ * The first date or weekday in a recorded answer. The demo boards move with
+ * today, so the next day it would be wrong.
+ */
+export function dayNamed({
+  message,
+  card,
+}: Pick<RecordedAnswer, 'message' | 'card'>): string | undefined {
+  return DAY_NAMED.exec(`${message} ${JSON.stringify(card ?? {})}`)?.[0]
+}
+
 const normalise = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 /** The recorded answer to exactly this question, if there is one. */

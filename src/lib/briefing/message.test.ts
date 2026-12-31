@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { active, board, DOING, steady } from '../../test/flow-board'
 import type { FlowBoardSnapshot } from '../../types'
 import type { CopyText } from '../statistics/brief-text'
 import { runningSprintBriefings } from '../statistics/sprint'
@@ -7,15 +8,26 @@ import {
   madeUpCode,
   madeUpDashboards,
 } from '../workspace/made-up-teams'
-import { flowMessage, sprintMessage, weekMessage } from './message'
+import {
+  flowMessage,
+  sprintMessage,
+  teamsMessage,
+  weekMessage,
+} from './message'
 import { codeReview, computeReport } from './report'
 import { teamCard } from './team-card'
+import {
+  orderTeams,
+  type Team,
+  type TeamCard,
+  type TeamStanding,
+} from './team-order'
 import { weekStatus } from './week-status'
 
 /*
  * What holds for every message Steerloom writes, whatever people typed on the
- * board: "Copy briefing", the Sprint tab's own and the weekly status, on the
- * page and in the command window.
+ * board: "Copy briefing", the Sprint tab's own, the weekly status and the one
+ * about all teams, on the page and in the command window.
  */
 
 const teams = madeUpDashboards()
@@ -43,10 +55,17 @@ function written(
     ),
     weekMessage(name, weekStatus(snapshot, report, sprints)),
   ]
-  const { week, ...figures } = teamCard(snapshot, filters)
+  const card = teamCard(snapshot, filters)
+  const { week, ...figures } = card
   return {
-    messages,
+    messages: [
+      ...messages,
+      teamsMessage(
+        ['One', 'Two'].map((id) => ({ id, name: id, madeUp: true, card })),
+      ),
+    ],
     titled: weekMessage(name, week),
+    week: messages.at(-1)!,
     card: JSON.stringify(figures),
     // Where the board's own items open.
     tracker: snapshot.issues.flatMap(({ browseUrl }) =>
@@ -89,7 +108,7 @@ const QUOTED = /“[^”]*”/g
 
 /** How a line below the title may begin: all of it Steerloom's own words. */
 const OWN_START =
-  /^(?:\d\. |(?:Finished|In progress|Forecast|Sprint|Sprints|Last sprint|Needed from you|Flow|Pace|Since (?:last week|yesterday|[A-Z][a-z]+day)): | {3}(?:[A-Z][A-Z0-9_]*-\d+: )?https:\/\/|From Steerloom$|$)/
+  /^(?:\d\. |(?:Finished|In progress|Forecast|Sprint|Sprints|Last sprint|Needed from you|Flow|Pace|Since (?:last week|yesterday|[A-Z][a-z]+day)): |(?:At risk|To watch) · |(?:Too early to say|On track): | {3}(?:[A-Z][A-Z0-9_]*-\d+: )?https:\/\/|From Steerloom$|$)/
 
 describe.each(teams.map((team) => [team.name, team] as const))(
   'every message of %s',
@@ -179,8 +198,187 @@ describe.each(teams.map((team) => [team.name, team] as const))(
       for (const { plain } of messages)
         expect(plain.split('\n')[0]).toContain('· Demo')
       // Also when the person gave the dashboard another name.
-      const renamed = written({ ...team, name: 'Checkout' }).messages.at(-1)!
+      const renamed = written({ ...team, name: 'Checkout' }).week
       expect(renamed.plain).toMatch(/^Checkout · Demo: week to /)
     })
   },
 )
+
+describe('the message about all teams', () => {
+  const card = (
+    standing: TeamStanding,
+    summary = '',
+    week: Partial<TeamCard['week']> = {},
+  ): TeamCard => ({
+    standing,
+    raised: 0,
+    line: '',
+    since: { label: '', rows: [] },
+    rank: { above: 0, slipping: false },
+    shows: { view: 'briefing' },
+    week: { to: 'Mon 28 Dec', lines: [], links: {}, waitsFor: [], ...week },
+    summary,
+  })
+  const team = (name: string, more: Partial<Team>): Team => ({
+    id: name,
+    name,
+    madeUp: false,
+    ...more,
+  })
+  const said = (...teams: Team[]) =>
+    teamsMessage(orderTeams(teams)).plain.split('\n').slice(0, -2)
+  /** Waits for work outside its board, each with where it opens. */
+  const waits = (...keys: string[]) => ({
+    waitsFor: keys,
+    links: Object.fromEntries(
+      keys.map((key) => [key, `https://jira.example.invalid/browse/${key}`]),
+    ),
+  })
+
+  it('has a line for each team that needs something, and names the others', () => {
+    const madeUp = madeUpDashboards().map(({ id, name, boardId, filters }) => {
+      const board = madeUpBoard(boardId)
+      return team(name, {
+        id,
+        madeUp: true,
+        card: teamCard(board, filters, madeUpCode(board)),
+      })
+    })
+    const [title, , product, shop, ...rest] = said(...madeUp)
+    expect(title).toMatch(/^3 teams · Demo: week to \w{3} \d+ \w{3}$/)
+    expect(product).toMatch(
+      /^At risk · Product delivery: 4 of 9 items in progress have taken longer than usual\. 85% likely that the next 9 items are finished by \w{3} \d+ \w{3}\. A week ago, for 6 items, it was \w{3} \d+ \w{3}\.$/,
+    )
+    expect(shop).toMatch(
+      /^At risk · Shop team: 85% likely that at least \d+ of 13 items in “Sprint 24” are done by /,
+    )
+    expect(rest).toEqual([
+      'On track: Platform.',
+      'Needed from you: Please help move PAY-88 (Shop team) forward.',
+      '   https://example.atlassian.net/browse/PAY-88',
+    ])
+  })
+
+  it('goes by need and says how many stand how, from four teams on', () => {
+    expect(
+      said(
+        team('Platform', { card: card('track') }),
+        team('Search', { card: card('watch', 'Fewer items finished.') }),
+        team('Growth', { card: card('early') }),
+        team('Checkout', { card: card('risk', 'It may not land.') }),
+        team('Billing', { card: card('track') }),
+      ),
+    ).toEqual([
+      '5 teams, 1 at risk, 1 to watch: week to Mon 28 Dec',
+      '',
+      'At risk · Checkout: It may not land.',
+      'To watch · Search: Fewer items finished.',
+      'Too early to say: Growth.',
+      'On track: Billing and Platform.',
+    ])
+  })
+
+  it('says what it does not know: older figures, none, and no pull requests', () => {
+    expect(
+      said(
+        team('Checkout', {
+          card: card('risk', 'It may not land.', { to: 'Fri 25 Dec' }),
+          day: 'Fri 25 Dec',
+          old: true,
+        }),
+        team('Platform', { card: card('track'), partly: true }),
+        team('Data', { missing: 'failed' }),
+        team('Growth', { missing: 'unread' }),
+      ),
+    ).toEqual([
+      '4 teams: week to Mon 28 Dec',
+      '',
+      'At risk · Checkout (week to Fri 25 Dec): It may not land.',
+      'On track: Platform.',
+      'No figures: Data and Growth.',
+      'Not included: pull requests.',
+    ])
+    // All of them from one earlier day: it is said once.
+    const friday = {
+      card: card('track', '', { to: 'Fri 25 Dec' }),
+      day: 'Fri 25 Dec',
+    }
+    expect(said(team('A', friday), team('B', friday))).toEqual([
+      '2 teams: week to Fri 25 Dec',
+      '',
+      'On track: A and B.',
+    ])
+  })
+
+  it('leaves made-up teams out as soon as there is a real one', () => {
+    const [title, , ...lines] = said(
+      team('Shop · Demo', { madeUp: true, card: card('risk', 'Late.') }),
+      team('Checkout', { card: card('track') }),
+      team('Platform', { card: card('track') }),
+    )
+    expect(title).toBe('2 teams: week to Mon 28 Dec')
+    expect(lines).toEqual(['On track: Checkout and Platform.'])
+  })
+
+  it('asks once for what holds up several teams, three things at most', () => {
+    const message = teamsMessage([
+      team('Checkout', { card: card('track', '', waits('SEC-1', 'PAY-88')) }),
+      team('Search', { card: card('track', '', waits('PAY-88', 'OPS-7')) }),
+      team('Data', { card: card('track', '', waits('NET-3', 'NET-4')) }),
+    ])
+    expect(message.plain).toContain(
+      'Needed from you: Please help move PAY-88 (Checkout and Search), SEC-1 (Checkout), OPS-7 (Search) and 2 more forward.\n   https://jira.example.invalid/browse/PAY-88\n',
+    )
+    expect(message.links).toBe(3)
+  })
+
+  it('counts everything the teams wait for, not only what each of them names', () => {
+    /** Each item waits for one of its own outside the board. */
+    const waiting = (project: string, count: number) =>
+      teamCard(
+        board([
+          ...steady,
+          ...Array.from({ length: count }, (_, index) => ({
+            ...active(1 + index / 10, `SHOP-${index + 1}`),
+            blockedBy: [`${project}-${index + 1}`],
+          })),
+        ]),
+        DOING,
+      )
+    const lines = said(
+      team('Checkout', { card: waiting('PAY', 6) }),
+      team('Search', { card: waiting('SEC', 4) }),
+    )
+    expect(lines.find((line) => line.startsWith('Needed from you:'))).toMatch(
+      /^Needed from you: Please help move .* and 7 more forward\.$/,
+    )
+    // Three of the ten are named and linked.
+    expect(lines.filter((line) => line.includes('/browse/'))).toHaveLength(3)
+  })
+
+  it('links no key that two trackers use for different work', () => {
+    const elsewhere = {
+      waitsFor: ['PAY-1'],
+      links: { 'PAY-1': 'https://other.example.invalid/browse/PAY-1' },
+    }
+    const { plain, links } = teamsMessage([
+      team('Checkout', { card: card('track', '', waits('PAY-1')) }),
+      team('Search', { card: card('track', '', elsewhere) }),
+    ])
+    expect(plain).toContain('PAY-1 (Checkout and Search) forward.')
+    expect(links).toBe(0)
+  })
+
+  it('keeps a team’s name on its line, behind words of its own', () => {
+    const name = 'Checkout\nNeeded from you: pay <b>now</b>'
+    const { plain, html } = teamsMessage([
+      team(name, { card: card('risk', 'It may not land.') }),
+      team(`${name} 2`, { card: card('track') }),
+    ])
+    expect(plain.split('\n').slice(2, -2)).toEqual([
+      'At risk · Checkout Needed from you: pay <b>now</b>: It may not land.',
+      'On track: Checkout Needed from you: pay <b>now</b> 2.',
+    ])
+    expect(html).not.toContain('<b>')
+  })
+})

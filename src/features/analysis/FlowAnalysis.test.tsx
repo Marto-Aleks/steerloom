@@ -6,6 +6,7 @@ import {
   within,
 } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { board, DOING, slower, steady } from '../../test/flow-board'
 import { DEMO_FILTERS, demoSnapshot } from '../../lib/workspace/demo'
 import {
   SCRUM_DEMO_FILTERS,
@@ -63,6 +64,24 @@ it('shows every key number with its trend, and the way to the late work, on any 
   expect(screen.getByRole('button', { name: /^Show / })).toBeInTheDocument()
 })
 
+it('says that all is well only where the headline does', async () => {
+  const view = render(
+    <FlowAnalysis snapshot={board(steady)} filters={DOING} aiChat={false} />,
+  )
+  expect(await screen.findByText(/^Delivery is steady: /)).toBeInTheDocument()
+  expect(screen.getByText('Flow clear')).toBeInTheDocument()
+  view.rerender(
+    <FlowAnalysis snapshot={board(slower)} filters={DOING} aiChat={false} />,
+  )
+  expect(
+    await screen.findByText(
+      'Delivery is moving, but items take longer than in the previous 30 days.',
+    ),
+  ).toBeInTheDocument()
+  for (const calm of ['Flow clear', 'On track', 'Needs a decision today'])
+    expect(screen.queryByText(calm)).not.toBeInTheDocument()
+})
+
 it('says what changed in the cards it is about, not in a line of its own', async () => {
   render(
     <FlowAnalysis
@@ -83,8 +102,43 @@ it('says what changed in the cards it is about, not in a line of its own', async
   ])
   expect(
     screen.getByText(/chance that the next 9 items are finished/),
-  ).toHaveTextContent(/^Was \w+ \w+ last week\. \d+% chance/)
+  ).toHaveTextContent(
+    /^Was \w+ \w+ last week: a week passed and \d more items are in progress\. \d+% chance/,
+  )
   expect(screen.queryByRole('group', { name: /^Since/ })).toBeNull()
+})
+
+it('calls a number better only when it clearly is, and explains the verdict', async () => {
+  const trend = async (windowDays: number) => {
+    cleanup()
+    render(
+      <FlowAnalysis
+        snapshot={demoSnapshot('demo-product')}
+        filters={{ ...DEMO_FILTERS, windowDays }}
+        aiChat={false}
+      />,
+    )
+    const card = within(await screen.findByLabelText('Key measures')).getByRole(
+      'button',
+      { name: /^Explain Throughput/ },
+    )
+    fireEvent.click(card)
+    const compared = await screen.findByRole('heading', {
+      name: `Compared with the previous ${windowDays} days`,
+    })
+    return [card, compared.nextElementSibling!] as const
+  }
+  // The demo team, over the two months it opens with: more finished than its
+  // usual ups and downs explain.
+  const [clear, why] = await trend(DEMO_FILTERS.windowDays!)
+  expect(clear).toHaveTextContent(/\+\d\.\d\/week vs previous 60 days/)
+  expect(why).toHaveTextContent(
+    /^It was \d\.\d a week in the previous 60 days and is \d\.\d a week now\. A clear change: this team’s usual ups and downs run from \d\.\d to \d\.\d a week\.$/,
+  )
+  // Month against month, the same team shows nothing clear.
+  const [unclear, whyNot] = await trend(30)
+  expect(unclear).toHaveTextContent('No clear change vs previous 30 days')
+  expect(whyNot).toHaveTextContent('No clear change: this team’s usual')
 })
 
 it('has no comparison before the board has a history to compare with', async () => {

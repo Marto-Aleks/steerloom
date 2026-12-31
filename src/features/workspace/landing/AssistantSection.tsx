@@ -7,10 +7,12 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  CalendarClock,
   ChartColumn,
   ChevronDown,
   Funnel,
   Hourglass,
+  Layers,
   SendHorizontal,
   type LucideIcon,
 } from 'lucide-react'
@@ -34,7 +36,7 @@ type Evidence = {
   icon: LucideIcon
   label: string
   /** What lights up on the board when this chip appears. */
-  target?: 'review' | 'api-212'
+  target?: 'review' | 'api-212' | 'started'
 }
 
 const EXCHANGES: ReadonlyArray<{
@@ -42,7 +44,8 @@ const EXCHANGES: ReadonlyArray<{
   question: string
   lead: string
   rest: string
-  forecast?: boolean
+  /** A date on its way, or a figure outside of what is usual for the team. */
+  picture?: 'date' | 'change'
   evidence: Evidence[]
 }> = [
   {
@@ -61,11 +64,22 @@ const EXCHANGES: ReadonlyArray<{
   },
   {
     model: 'OpenAI',
-    question: 'When will our current work be done?',
-    lead: '85% likely by Nov 21.',
-    rest: '',
-    forecast: true,
-    evidence: [{ icon: ChartColumn, label: 'Based on 8 weeks of throughput' }],
+    question: 'Why did our date slip?',
+    lead: '3 more items are in progress.',
+    rest: 'With 9 again, it is Nov 14.',
+    picture: 'date',
+    evidence: [
+      { icon: CalendarClock, label: 'Was Nov 12, now Nov 21' },
+      { icon: Layers, label: '12 items, 9 on Friday', target: 'started' },
+    ],
+  },
+  {
+    model: 'Gemini',
+    question: 'Did we get better since October?',
+    lead: 'Yes: 6.1 items a week, up from 3.8.',
+    rest: 'More than the usual ups and downs.',
+    picture: 'change',
+    evidence: [{ icon: ChartColumn, label: 'Usual here: 2.9 to 4.7 a week' }],
   },
 ]
 
@@ -73,9 +87,17 @@ const LANES: ReadonlyArray<{
   id: string
   name: string
   chips: Array<string | null>
+  /** The last chips of the lane that were started since Friday. */
+  started?: number
 }> = [
-  { id: 'todo', name: 'To do', chips: ['MOB-91', null] },
-  { id: 'progress', name: 'In progress', chips: ['MOB-88', null, null] },
+  // Every lane holds started work: the answer counts them all as active.
+  { id: 'design', name: 'Design', chips: ['MOB-91', null] },
+  {
+    id: 'progress',
+    name: 'In progress',
+    chips: ['MOB-88', null, null, null],
+    started: 3,
+  },
   {
     id: 'review',
     name: 'Review',
@@ -88,8 +110,9 @@ type Phase = 'idle' | 'typing' | 'thinking' | 'streaming' | 'evidence' | 'done'
 /**
  * Landing section for Steerloom AI. A product window plays a short exchange;
  * as each evidence chip appears, the matching part of the board lights up,
- * proving "answers with evidence" without saying it. Starts once on screen;
- * reduced motion shows the first exchange finished.
+ * proving "answers with evidence" without saying it. Under each answer stand
+ * the questions that come next, as in the app. Starts once on screen; reduced
+ * motion shows the first exchange finished.
  */
 export function AssistantSection({ signUpHref }: { signUpHref: string }) {
   const [ref, revealed] = useRevealOnce<HTMLElement>(0.3)
@@ -156,6 +179,11 @@ export function AssistantSection({ signUpHref }: { signUpHref: string }) {
   // Without animation: the first exchange, finished, board highlighted.
   const still = !animate
   const view = still ? EXCHANGES[0]! : exchange
+  const next = EXCHANGES.slice(1).map(
+    (_, ahead) =>
+      EXCHANGES[(EXCHANGES.indexOf(view) + ahead + 1) % EXCHANGES.length]!
+        .question,
+  )
   const viewPhase: Phase = still ? 'done' : phase
   const viewWords = still ? Number.POSITIVE_INFINITY : words
   const viewShown = still ? view.evidence.length : shown
@@ -221,7 +249,7 @@ export function AssistantSection({ signUpHref }: { signUpHref: string }) {
       <div
         className="aw"
         role="img"
-        aria-label="Steerloom product window: someone asks what is blocking the mobile team; the assistant answers that Review is the bottleneck, holding 6 of 12 active items, and points at the Review column and item API-212 on the board."
+        aria-label="Steerloom product window: someone asks what is blocking the mobile team; the assistant answers that Review is the bottleneck, holding 6 of 12 active items, and points at the Review column and item API-212 on the board. The next questions are why the date slipped, and whether the team got better since October."
       >
         <div className="aw__bar" aria-hidden="true">
           <span className="aw__dots">
@@ -266,9 +294,9 @@ export function AssistantSection({ signUpHref }: { signUpHref: string }) {
                       ` ${streamed.slice(viewLead).join(' ')}`}
                     {viewPhase === 'streaming' && <span className="aw-caret" />}
                   </p>
-                  {view.forecast &&
+                  {view.picture &&
                     (viewPhase === 'evidence' || viewPhase === 'done') && (
-                      <span className="aw-track">
+                      <span className="aw-track" data-picture={view.picture}>
                         <span className="aw-track__fill" />
                         <span className="aw-track__runner">
                           <span className="aw-track__dot" />
@@ -289,6 +317,13 @@ export function AssistantSection({ signUpHref }: { signUpHref: string }) {
                       ))}
                     </div>
                   )}
+                </div>
+              )}
+              {viewPhase === 'done' && (
+                <div className="aw-next">
+                  {next.map((ask) => (
+                    <span key={ask}>{ask}</span>
+                  ))}
                 </div>
               )}
             </div>
@@ -363,7 +398,9 @@ function AwBody({
                     className="aw-board__chip"
                     data-key={key ?? undefined}
                     data-lit={
-                      key === 'API-212' && lit.has('api-212')
+                      (key === 'API-212' && lit.has('api-212')) ||
+                      (index >= lane.chips.length - (lane.started ?? 0) &&
+                        lit.has('started'))
                         ? 'true'
                         : undefined
                     }

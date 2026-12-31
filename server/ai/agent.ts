@@ -8,17 +8,19 @@ import {
   describeToolCall,
   newToolUsage,
   runBoardTool,
+  type AgentToolCall,
   type AgentToolResult,
+  type ToolUsage,
+  calculationTools,
   codeTool,
   isCalculation,
   readsTheBoard,
+  runCalculation,
   runCodeTool,
-  runWhatIfTool,
-  whatIfTools,
 } from './agent-tools'
-import { looksLikeCard } from './answer-card'
+import { isReadableCard, looksLikeCard } from './answer-card'
 import { newSeen, see } from './answer-check'
-import type { BoardReader } from './board-reader'
+import { NO_BOARD, type BoardReader } from './board-reader'
 import {
   AiUpstreamError,
   buildAiSystemPrompt,
@@ -37,8 +39,9 @@ import {
 /*
  * The assistant as an agent: the model reads the board itself through the
  * read-only tools in agent-tools.ts, a few calls at a time, until it can
- * answer. The person allows board reading once per conversation; until
- * then the first tool request comes back as a question for them.
+ * answer. The page sends whether the person lets it read the board: on unless
+ * they turned it off. A request that says neither is never read for: its first
+ * board read comes back as a question.
  */
 
 /** Gateways that refused tools, by address and model: they get the planner. */
@@ -61,8 +64,8 @@ export interface AgentStats {
   detailed: number
   searches: number
   code: number
-  /** Forecasts made again for a changed plan. */
-  whatIfs: number
+  /** Forecasts made again for a changed plan, and periods compared. */
+  calculations: number
   /** The model answered a why question without reading and was sent back. */
   nudged: boolean
   /** The turn limit ended the reading. */
@@ -108,35 +111,70 @@ export function aboutTheScreen(reader: BoardReader, question: string): boolean {
 
 /** Sent once when the model answers a why question without reading the board. */
 const CHECK_FIRST =
-  'Before you answer, check it on the board: search the stage where work piles up to see whose items they are, and read its oldest three to five items with detail. Then answer in the same shape, with what you found.'
+  'Before you answer, check it on the board: search the stage where work piles up to see whose items they are, and read its oldest three to five items with detail.'
+
+/** After either check: the draft before it is in the model's history only. */
+const THEN_ANSWER =
+  'Then write the answer anew, whole and in the same shape, with what you found. Nobody has seen the one above: do not mention it, correct it or speak of this check.'
+
+/** Sent once for a card that the person would only see as an error. */
+const WRITE_AGAIN =
+  'This is not valid JSON, so it cannot be shown. Send the same content again as one complete JSON object, with "verdict" and "next", and nothing before or after it.'
+
+/** "Why did the forecast date move?": the forecast's date, not the work. */
+const dateMovedPattern =
+  /\b(?:forecast|dates?)\b[^.?!]*\b(?:mov\w*|slip\w*|chang\w*|later|earlier|sooner)\b/i
+
+/**
+ * Steerloom worked the answer out in code: two periods compared, a forecast
+ * made again, or why the date moved, whose days are in the report.
+ */
+function workedOut(
+  { forecast }: AiReportContext,
+  question: string,
+  { calculations }: ToolUsage,
+): boolean {
+  if (calculations) return true
+  return (
+    forecast !== undefined &&
+    'moved' in forecast &&
+    forecast.moved !== undefined &&
+    dateMovedPattern.test(question)
+  )
+}
 
 /** The same push, for an answer that already names its items. */
 const checkThese = (keys: string[]) =>
-  `Before you answer, check it on the board: read ${keys.join(', ')} with detail, and any other item your answer rests on. Then answer in the same shape, with what you found.`
+  `Before you answer, check it on the board: read ${keys.join(', ')} with detail, and any other item your answer rests on.`
 
 /** Most items one push names; the model reads the rest it needs itself. */
 const KEYS_IN_PUSH = 5
 
 /**
  * A first answer that needs the board behind it: plain words about a cause,
- * or a card that names items nobody has read. A card about numbers alone
- * (the last sprints, a trend, the forecast) rests on the briefing: sending it
- * to read old items adds reads, not evidence.
+ * or a card that names items nobody has read. An answer about numbers alone
+ * (the last sprints, a trend, why the date moved) rests on the briefing:
+ * sending it to read old items adds reads, not evidence.
  */
 function unreadClaim(
   reader: BoardReader,
   question: string,
   draft: string,
+  aboutNumbers: boolean,
 ): { push: string } | null {
   const named = askedKeys(reader, `${question} ${draft}`)
   if (named.length) return { push: checkThese(named.slice(0, KEYS_IN_PUSH)) }
-  return looksLikeCard(draft) ? null : { push: CHECK_FIRST }
+  return aboutNumbers ? null : { push: CHECK_FIRST }
 }
+
+/** The request was refused as it is, as opposed to a busy or failing service. */
+export const refusesRequest = (caught: unknown): caught is AiUpstreamError =>
+  caught instanceof AiUpstreamError &&
+  [400, 404, 415, 422, 501].includes(caught.status)
 
 /** A gateway that does not take tool definitions, as opposed to any other failure. */
 export function rejectsTools(caught: unknown): boolean {
-  if (!(caught instanceof AiUpstreamError)) return false
-  if (![400, 404, 415, 422, 501].includes(caught.status)) return false
+  if (!refusesRequest(caught)) return false
   return /\b(?:tools?|tool_choice|functions?|function_?call(?:ing)?|functionDeclarations)\b/i.test(
     caught.reason || caught.message,
   )
@@ -144,11 +182,12 @@ export function rejectsTools(caught: unknown): boolean {
 
 export interface AgentRun {
   client: AiClient
-  reader: BoardReader
+  /** Null where there is no board behind the briefing: a made-up team. */
+  reader: BoardReader | null
   context: AiReportContext
   messages: AiChatMessage[]
   conversationSummary?: string
-  /** The person allowed board reading for this conversation. */
+  /** Board reading is on: the page's default, until the person turns it off. */
   boardAllowed: boolean
   /** The person said no: answer from the report alone. */
   boardDeclined: boolean
@@ -161,14 +200,17 @@ export interface AgentRun {
 export async function runAgent(
   run: AgentRun,
 ): Promise<Record<string, unknown>> {
-  const { client, reader, signal, report } = run
+  const { client, signal, report } = run
+  const reader = run.reader ?? NO_BOARD
+  /** Turned off, or no board to read: the briefing alone answers. */
+  const reportOnly = run.boardDeclined || !run.reader
   const question = run.messages.at(-1)?.content ?? ''
   const skill = getAiSkill(chooseAiSkill(question))
   const system = buildAiSystemPrompt(
     run.context,
     skill,
     run.conversationSummary,
-    { board: reader.label, tools: !run.boardDeclined },
+    { ...(run.reader ? { board: reader.label } : {}), tools: !reportOnly },
   )
   const transcript: AgentMessage[] = run.messages
     .slice(-AI_CONVERSATION_MESSAGE_LIMIT)
@@ -184,7 +226,15 @@ export async function runAgent(
   for (const message of run.messages) see(seen, message.content)
   see(seen, run.conversationSummary ?? '')
 
-  if (run.boardDeclined) {
+  // Without reading the board, what is left calculates from the briefing or
+  // looks up code it already loaded.
+  const lookup = run.context.codeLookup ?? []
+  const tools = [
+    ...(reportOnly ? [] : boardTools(reader)),
+    ...(lookup.length ? [codeTool(reader.keyExample)] : []),
+    ...calculationTools(run.context, reader.keyExample),
+  ]
+  if (!tools.length) {
     report({ step: 'answer', label: 'Writing' })
     const message = await client.chat(
       run.context,
@@ -196,12 +246,6 @@ export async function runAgent(
     return { message, skill: skillTrace, seen }
   }
 
-  const lookup = run.context.codeLookup ?? []
-  const tools = [
-    ...boardTools(reader),
-    ...(lookup.length ? [codeTool(reader.keyExample)] : []),
-    ...whatIfTools(run.context, reader.keyExample),
-  ]
   const usage = newToolUsage()
   const checked = new Set<string>()
   const unavailable = new Set<string>()
@@ -209,6 +253,7 @@ export async function runAgent(
   const titles: Record<string, string> = {}
   let detail = false
   let nudged = false
+  let rewritten = false
   let toolCalls = 0
   let outOfTurns = false
   const stats = (): AgentStats => ({
@@ -217,7 +262,7 @@ export async function runAgent(
     detailed: usage.detailed,
     searches: usage.searches,
     code: usage.code,
-    whatIfs: usage.whatIfs,
+    calculations: usage.calculations,
     nudged,
     outOfTurns,
   })
@@ -278,26 +323,48 @@ export async function runAgent(
       const unread =
         !nudged &&
         !checked.size &&
+        !reportOnly &&
         diagnosisPattern.test(question) &&
         !aboutTheScreen(reader, question)
-          ? unreadClaim(reader, question, step.text)
+          ? unreadClaim(
+              reader,
+              question,
+              step.text,
+              looksLikeCard(step.text) ||
+                workedOut(run.context, question, usage),
+            )
           : null
       if (unread) {
         nudged = true
         if (step.text)
           transcript.push({ role: 'assistant', content: step.text })
-        transcript.push({ role: 'user', content: unread.push })
+        transcript.push({
+          role: 'user',
+          content: `${unread.push} ${THEN_ANSWER}`,
+        })
+        continue
+      }
+      if (
+        !rewritten &&
+        looksLikeCard(step.text) &&
+        !isReadableCard(step.text)
+      ) {
+        rewritten = true
+        transcript.push(
+          { role: 'assistant', content: step.text },
+          { role: 'user', content: WRITE_AGAIN },
+        )
         continue
       }
       return answer(step.text)
     }
-    // Reading the board needs the person's yes. A calculation on the
-    // briefing's own facts does not, and neither does an item's code trail,
-    // looked up in what the briefing already loaded.
+    // The board is read only when the request says it may be. A calculation on
+    // the briefing's own facts needs no such word, and neither does an item's
+    // code trail, looked up in what the briefing already loaded.
     const reads = step.toolCalls
       .slice(0, CALLS_PER_TURN)
       .filter((call) => readsTheBoard(call.name))
-    if (!run.boardAllowed && reads.length)
+    if (!run.boardAllowed && !reportOnly && reads.length)
       return {
         confirmation: {
           board: reader.label,
@@ -314,9 +381,13 @@ export async function runAgent(
     })
     const allowed = step.toolCalls.slice(0, CALLS_PER_TURN)
     toolCalls += allowed.length
+    /** A model that asks for a read it was not offered is told so. */
+    const refused = (call: AgentToolCall) =>
+      reportOnly && readsTheBoard(call.name)
     // What is about to be read, in the model's order; then the reads
     // themselves, a few side by side.
     for (const call of allowed) {
+      if (refused(call)) continue
       if (call.name === 'get_code' && Array.isArray(call.args.keys))
         call.args.keys
           .filter((key): key is string => typeof key === 'string')
@@ -333,10 +404,20 @@ export async function runAgent(
     }
     const runs = await inParallel(allowed, READS_AT_ONCE, async (call) =>
       isCalculation(call.name)
-        ? { result: runWhatIfTool(run.context, call, usage) }
+        ? { result: runCalculation(run.context, call, usage) }
         : call.name === 'get_code'
           ? { result: runCodeTool(lookup, call, usage) }
-          : await runBoardTool(reader, call, usage, signal),
+          : refused(call)
+            ? {
+                result: {
+                  id: call.id,
+                  name: call.name,
+                  content: JSON.stringify({
+                    error: `${run.reader ? `Reading ${reader.label} is turned off.` : 'No board is connected here.'} Answer from the report.`,
+                  }),
+                },
+              }
+            : await runBoardTool(reader, call, usage, signal),
     )
     const results: AgentToolResult[] = runs.map((run) => run.result)
     for (const result of results) see(seen, result.content)

@@ -168,6 +168,7 @@ vi.mock('./features/workspace/WorkspaceHome', () => ({
   ),
 }))
 
+const THIRTY_DAYS = { ...DEMO_FILTERS, windowDays: 30 }
 const dashboard = (id: string, name: string): SavedDashboard => ({
   id,
   name,
@@ -175,7 +176,7 @@ const dashboard = (id: string, name: string): SavedDashboard => ({
   provider: 'demo',
   boardId: 'demo-product',
   metrics: ['exit-throughput'],
-  filters: DEMO_FILTERS,
+  filters: THIRTY_DAYS,
 })
 /** A dashboard of a real board, which has to be read. */
 const real = (id: string, name: string): SavedDashboard => ({
@@ -571,7 +572,7 @@ describe('the way back to the open dashboard', () => {
   it('leads to setup while the stages that were saved are not on the board', async () => {
     const [one, two] = session().dashboards
     api.session = session([
-      { ...one!, filters: { ...DEMO_FILTERS, selectedColumnIds: ['gone'] } },
+      { ...one!, filters: { ...THIRTY_DAYS, selectedColumnIds: ['gone'] } },
       two!,
     ])
     render(<App />)

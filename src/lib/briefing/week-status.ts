@@ -19,12 +19,13 @@ import {
   type SprintBriefing,
 } from '../statistics/sprint'
 import { startsOutrunFinishes } from '../statistics/stage-time'
+import { usualWeek } from '../statistics/usual-week'
 import { workEnds } from '../statistics/work-ends'
 import { itemLinkResolver } from '../workspace/item-links'
 import { nextItems } from './brief-facts'
-import { messageDay } from './format'
+import { listed, messageDay } from './format'
 import type { DashboardReport } from './report'
-import { forecastDay } from './since-text'
+import { forecastDay, reasonText } from './since-text'
 import { quotedName } from './visible-text'
 
 /*
@@ -50,15 +51,16 @@ export interface WeekStatus {
   lines: BriefFact[]
   /** Where the keys named in the lines open. */
   links: Record<string, string>
+  /** When the work lands: the forecast, or how the running sprint stands. */
+  outlook?: string
+  /** All work outside the board that holds up an item, the oldest first. */
+  waitsFor: string[]
   /** The team is made up; the message says so. */
   madeUp?: true
 }
 
 const DAY = 86_400_000
 const WEEK = 7 * DAY
-/** A usual week is read from up to eight earlier ones, and at least six. */
-const WEEKS_READ = 8
-const WEEKS_NEEDED = 6
 /** At most this many sprints or finished items in one line, and blockers in one request. */
 const SPRINTS_NAMED = 3
 const FINISHED_NAMED = 3
@@ -91,6 +93,12 @@ export function weekStatus(
             text: sprintText(snapshot, running[0], weekAgo),
           }
         : between
+  const landing =
+    sprintLine ?? (forecast && { label: 'Forecast', text: forecast.text })
+  // For the readers of all teams, between sprints too: when it lands, not how
+  // the last sprint ended. That there is no forecast yet says nothing without
+  // its label.
+  const outlook = forecast && !forecast.none ? forecast.text : sprintLine?.text
   const request = requestText(
     report,
     running,
@@ -117,14 +125,12 @@ export function weekStatus(
           !sprintLine && forecast?.saysItemsThen === true,
         ),
       },
-      ...(sprintLine
-        ? [sprintLine]
-        : forecast
-          ? [{ label: 'Forecast', text: forecast.text }]
-          : []),
+      ...(landing ? [landing] : []),
       { label: 'Needed from you', text: request.text },
     ],
     links: linksOf(snapshot, request.keys),
+    ...(outlook ? { outlook } : {}),
+    waitsFor: request.waitsFor,
     ...(snapshot.source.kind === 'demo' ? { madeUp: true as const } : {}),
   }
 }
@@ -244,31 +250,6 @@ function titlesOf(finished: DoneItem[]): string {
   return `${named.length === finished.length ? ': ' : ', among them '}${listed(named)}`
 }
 
-/**
- * How many finish in a week, without the best and the worst of them. A week
- * before the first finished item is not a week in which nothing finished: the
- * team may not have started yet.
- */
-function usualWeek(
-  exits: number[],
-  before: number,
-): { low: number; high: number } | undefined {
-  const from = exits.reduce(
-    (first, time) => Math.min(first, time),
-    Number.POSITIVE_INFINITY,
-  )
-  const counts: number[] = []
-  for (let week = 0; week < WEEKS_READ; week += 1) {
-    const end = before - week * WEEK
-    const start = end - WEEK
-    if (start < from) break
-    counts.push(exits.filter((time) => time >= start && time < end).length)
-  }
-  if (counts.length < WEEKS_NEEDED) return undefined
-  counts.sort((left, right) => left - right)
-  return { low: counts[1]!, high: counts.at(-2)! }
-}
-
 /* ---------------------------------------------------------------------------
  * In progress
  * ------------------------------------------------------------------------- */
@@ -362,7 +343,9 @@ function forecastLine({
   agingWork,
   beyondLimit,
   reportNow,
-}: DashboardReport): { text: string; saysItemsThen: boolean } | undefined {
+}: DashboardReport):
+  | { text: string; saysItemsThen: boolean; none?: true }
+  | undefined {
   if (!agingWork.length) return undefined
   const plain = (text: string) => ({ text, saysItemsThen: false })
   if ('unavailable' in forecast) {
@@ -370,15 +353,18 @@ function forecastLine({
     const earlier =
       basis !== null &&
       everFinished.some(({ cycleEnd }) => at(cycleEnd) < at(basis.sampleStart))
-    return plain(
-      `${
-        basis && basis.sampledDays < FORECAST_MIN_SAMPLE_DAYS
-          ? 'None yet. The board’s history is too short'
-          : earlier
-            ? 'None. Too few items finished lately'
-            : 'None yet. Too few items have finished'
-      } to give one we can trust.`,
-    )
+    return {
+      ...plain(
+        `${
+          basis && basis.sampledDays < FORECAST_MIN_SAMPLE_DAYS
+            ? 'None yet. The board’s history is too short'
+            : earlier
+              ? 'None. Too few items finished lately'
+              : 'None yet. Too few items have finished'
+        } to give one we can trust.`,
+      ),
+      none: true,
+    }
   }
   const work = forecast.forecast.finishCurrentWork
   if (!work) return undefined
@@ -390,15 +376,13 @@ function forecastLine({
   const text = `85% likely that ${nextItems(work.items)} finished by ${date(work.p85)}`
   const move = changes.week?.date
   if (move?.change) {
-    // The number of items explains the move only when it went the same way.
-    const explains =
-      move.change === 'later'
-        ? move.itemsNow > move.itemsThen
-        : move.itemsNow < move.itemsThen
+    // The number of items is said where it explains the move, not otherwise.
+    const named = move.causes?.named ?? []
+    const explains = named.includes('work')
     return {
       text: `${text}. A week ago${explains ? `, for ${items(move.itemsThen)},` : ''} it was ${
         move.then ? date(move.then) : 'more than a year away'
-      }.`,
+      }.${named.includes('pace') ? ` ${capital(reasonText.pace(move))}.` : ''}`,
       saysItemsThen: explains,
     }
   }
@@ -580,25 +564,30 @@ function requestText(
   /** The sprint stands in the forecast's place: its date is not said. */
   speaksOfSprint: boolean,
   titles: boolean,
-): { text: string; keys: string[] } {
+): {
+  text: string
+  /** The keys that get a link: the request about all teams names others. */
+  keys: string[]
+  waitsFor: string[]
+} {
   const [first] = waiting
   if (first) {
-    const on = [...new Set(waiting.flatMap((item) => item.on))].slice(
-      0,
-      BLOCKERS_NAMED,
-    )
-    const move = `Please help move ${on.join(' and ')} forward.`
+    const waitsFor = [...new Set(waiting.flatMap((item) => item.on))]
+    const on = waitsFor.slice(0, BLOCKERS_NAMED)
+    const move = moveForward(on)
     return waiting.length === 1
       ? {
-          text: `${[first.key, ...(titles ? quoted(first.title) : [])].join(' ')} is waiting for ${on.join(' and ')}. ${move}`,
-          keys: [first.key, ...on],
+          text: `${[first.key, ...(titles ? quoted(first.title) : [])].join(' ')} is waiting for ${listed(on)}. ${move}`,
+          keys: [first.key, ...waitsFor],
+          waitsFor,
         }
       : {
           text: `${waiting.length} of our items wait for work outside our board. ${move}`,
-          keys: on,
+          keys: waitsFor,
+          waitsFor,
         }
   }
-  const only = (text: string) => ({ text, keys: [] })
+  const only = (text: string) => ({ text, keys: [], waitsFor: [] })
   const date =
     'forecast' in forecast ? forecast.forecast.finishCurrentWork?.p85 : null
   if (!speaksOfSprint && date && changes.week?.date?.change === 'later')
@@ -623,6 +612,10 @@ function requestText(
     )
   return only('Nothing this week.')
 }
+
+/** The one thing asked of people who can move work outside the board. */
+export const moveForward = (what: string[]) =>
+  `Please help move ${listed(what)} forward.`
 
 function linksOf(
   snapshot: FlowBoardSnapshot,
@@ -649,11 +642,6 @@ const quoted = (title = '') => {
   const name = quotedName(title)
   return /[\p{L}\p{N}]/u.test(name) ? [name] : []
 }
-/** "A", "A and B", "A, B and C". */
-const listed = (names: string[]) =>
-  [names.slice(0, -1).join(', '), ...names.slice(-1)]
-    .filter(Boolean)
-    .join(' and ')
 const count = (value: number, word: string) =>
   `${value} ${word}${value === 1 ? '' : 's'}`
 const items = (value: number) => count(value, 'item')

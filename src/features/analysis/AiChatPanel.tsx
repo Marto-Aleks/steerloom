@@ -29,7 +29,6 @@ import {
 } from '../../lib/ai/ai-http'
 import { keptMessages } from '../../lib/ai/kept-chat'
 import { shouldSendAiChatMessage } from '../../lib/ai/chat-input'
-import type { AiAgentApproval, AiAgentConfirmation } from '../../lib/ai/agent'
 import {
   AI_CONVERSATION_HISTORY_LIMIT,
   AI_USER_MESSAGE_CHAR_LIMIT,
@@ -37,9 +36,9 @@ import {
 import {
   extractProjectTicketKeys,
   extractTicketKeys,
-  type AiJiraLookup,
   type AiJiraScope,
 } from '../../lib/ai/jira-evidence'
+import { quarterToCompare } from '../../lib/ai/compare-periods'
 import type { AiReportContext } from '../../lib/ai/report-context'
 import { formatAiResponse } from '../../lib/ai/response-format'
 import { withoutFollowUpLine } from '../../lib/ai/follow-ups'
@@ -55,29 +54,26 @@ import {
 } from './demo-ai'
 
 /*
- * Board reading, once allowed, is remembered for the person in this browser,
- * on every board, so they are asked once rather than in every chat. The panel says it is on and
- * offers to turn it off; saying no is never remembered.
+ * Steerloom AI reads the board when a question needs it: the AI service is the
+ * one the person connected. They can turn it off in the panel, for every board
+ * in this browser; only that is remembered.
  */
-const boardReadingKey = (scope?: AiJiraScope) =>
-  scope ? 'steerloom:board-reading' : ''
+const BOARD_READING_KEY = 'steerloom:board-reading'
 
-function boardReadingRemembered(key: string): boolean {
-  if (!key) return false
+function boardReadingOn(): boolean {
   try {
-    return localStorage.getItem(key) === 'on'
+    return localStorage.getItem(BOARD_READING_KEY) !== 'off'
   } catch {
-    return false
+    return true
   }
 }
 
-function rememberBoardReading(key: string, on: boolean) {
-  if (!key) return
+function rememberBoardReading(on: boolean) {
   try {
-    if (on) localStorage.setItem(key, 'on')
-    else localStorage.removeItem(key)
+    if (on) localStorage.removeItem(BOARD_READING_KEY)
+    else localStorage.setItem(BOARD_READING_KEY, 'off')
   } catch {
-    /* No storage: the panel asks again next time. */
+    /* No storage: the choice holds until the page is reloaded. */
   }
 }
 
@@ -155,10 +151,8 @@ export function AiChatPanel({
   replay,
   chatKey,
 }: AiChatPanelProps) {
-  const readingKey = boardReadingKey(jiraScope)
-  const [readingRemembered, setReadingRemembered] = useState(() =>
-    boardReadingRemembered(readingKey),
-  )
+  const [readsBoard, setReadsBoard] = useState(boardReadingOn)
+  const reading = Boolean(jiraScope) && readsBoard
   const [open, setOpen] = useState(false)
   const [configuration, setConfiguration] =
     useState<AiConfigurationInfo | null>(null)
@@ -169,11 +163,6 @@ export function AiChatPanel({
   const [replayInvite, setReplayInvite] = useState(false)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
-  const [pendingConfirmation, setPendingConfirmation] =
-    useState<AiAgentConfirmation | null>(null)
-  const [jiraAllowedForChat, setJiraAllowedForChat] = useState(() =>
-    boardReadingRemembered(boardReadingKey(jiraScope)),
-  )
   const [progress, setProgress] = useState<ProgressEvent | null>(null)
   /** Reads and working notes so far in this answer, oldest first. */
   const [trail, setTrail] = useState<ProgressEvent[]>([])
@@ -207,6 +196,11 @@ export function AiChatPanel({
   /** It has said what it kept, so the page's chat may replace that. */
   const [keptKnown, setKeptKnown] = useState(false)
   const activeRequest = useRef<AbortController | null>(null)
+  /** The question being answered, and what stood in the box for it. */
+  const asking = useRef<{
+    message: AiConversationMessage
+    typed: string
+  } | null>(null)
   /** The person pressed Stop on the request that is ending. */
   const stopped = useRef(false)
   const conversationRef = useRef<HTMLDivElement>(null)
@@ -255,23 +249,42 @@ export function AiChatPanel({
     return () => controller.abort()
   }, [configurationKey, replay])
 
-  const startOver = useEffectEvent(() => {
+  /**
+   * Ends the answer being written: the request, and the model's work with it.
+   * Its question goes back to the box, unless a button on the page has put
+   * another one there to look at.
+   */
+  const endAnswer = () => {
     activeRequest.current?.abort()
+    setSending(false)
+    const question = asking.current
+    asking.current = null
+    if (!question) return
+    setMessages((current) =>
+      current.filter((message) => message !== question.message),
+    )
+    // A button's question that was only waiting for this answer goes out now.
+    const waiting =
+      draftRequest?.autoSend === true &&
+      startedInvestigation.current !== draftRequest.id
+    setDraft((current) => (current && !waiting ? current : question.typed))
+  }
+
+  const startOver = useEffectEvent(() => {
+    setDraft('')
+    endAnswer()
     // A chat Steerloom keeps belongs to the dashboard: another period of the
     // same board does not clear it.
-    if (!keeps) setMessages([])
-    setDraft('')
-    setSending(false)
+    if (!keeps) {
+      setMessages([])
+      setDraft('')
+    }
     setError('')
-    setPendingConfirmation(null)
-    const remembered = boardReadingRemembered(readingKey)
-    setReadingRemembered(remembered)
-    setJiraAllowedForChat(remembered)
   })
   useEffect(() => {
     startOver()
     return () => activeRequest.current?.abort()
-  }, [reportIdentity, readingKey])
+  }, [reportIdentity])
 
   // After a reload: the chat Steerloom kept for this dashboard. It is in the
   // server's memory only, never in a file and never in this browser's storage.
@@ -315,7 +328,6 @@ export function AiChatPanel({
       : null
     setDraft(draftRequest.label ?? draftRequest.prompt)
     setError('')
-    setPendingConfirmation(null)
   }, [draftRequest])
 
   // The docked panel is non-modal: on wide screens the page reserves room for
@@ -352,10 +364,9 @@ export function AiChatPanel({
     const conversation = conversationRef.current
     if (!conversation) return
     // The welcome is read from its top; a chat from its newest line.
-    const welcome =
-      messages.length === 0 && !sending && !pendingConfirmation && !replayInvite
+    const welcome = messages.length === 0 && !sending && !replayInvite
     conversation.scrollTop = welcome ? 0 : conversation.scrollHeight
-  }, [error, messages, open, pendingConfirmation, sending, replayInvite])
+  }, [error, messages, open, sending, replayInvite])
 
   // Titles the assistant read in this chat, then the board's own.
   const titleOf = (key: string): string | undefined => {
@@ -389,11 +400,7 @@ export function AiChatPanel({
           ? `This report can check ${projects.length > 1 ? `${projects.slice(0, -1).join(', ')} and ${projects.at(-1)}` : jiraScope.projectKey} items only. Use a matching key or load the correct project.`
           : ''
 
-  const requestChat = async (
-    nextMessages: AiConversationMessage[],
-    agentApproval?: AiAgentApproval,
-    board: { allow?: boolean; decline?: boolean } = {},
-  ) => {
+  const requestChat = async (nextMessages: AiConversationMessage[]) => {
     activeRequest.current?.abort()
     const controller = new AbortController()
     activeRequest.current = controller
@@ -404,28 +411,25 @@ export function AiChatPanel({
     setStreamed('')
     lastProgress.current = null
     setSending(true)
+    // As it is kept now: another tab may just have turned it off.
+    const reads = readsBoard && boardReadingOn()
 
     try {
       const answer = await sendAiChat(
         context,
         nextMessages,
         jiraScope,
-        agentApproval,
-        board.allow ?? jiraAllowedForChat,
+        undefined,
+        Boolean(jiraScope) && reads,
         controller.signal,
         onProgress,
-        board.decline ?? false,
+        Boolean(jiraScope) && !reads,
         (text) => setStreamed((current) => current + text),
       )
       if (answer.limited) setLimitedSeen(true)
-      if (answer.confirmation) {
-        setPendingConfirmation(answer.confirmation)
-        return true
-      }
       if (!answer.message) {
         throw new Error('The AI endpoint did not return an answer.')
       }
-      setPendingConfirmation(null)
       setMessages((current) => [
         ...current,
         {
@@ -565,14 +569,15 @@ export function AiChatPanel({
       ...messages,
       userMessage,
     ].slice(-AI_CONVERSATION_HISTORY_LIMIT)
+    asking.current = { message: userMessage, typed }
     setMessages(nextMessages)
-    setPendingConfirmation(null)
-    setDraft('')
+    // The box can hold another question: one whose answer was ended for this.
+    setDraft((current) => (current.trim() === typed ? '' : current))
     const completed = await requestChat(nextMessages)
-    if (!completed) {
-      setMessages(nextMessages.slice(0, -1))
-      setDraft(typed)
-    }
+    // Ended before it was complete: its question went back, or with the chat.
+    if (asking.current?.message !== userMessage) return
+    if (completed) asking.current = null
+    else endAnswer()
   }
 
   const startInvestigation = useEffectEvent((prompt: string) => {
@@ -591,41 +596,26 @@ export function AiChatPanel({
     startInvestigation(draftRequest.label ?? draftRequest.prompt)
   }, [draftRequest, configured, sending])
 
-  const resolveConfirmation = async (allowJira: boolean) => {
-    if (!pendingConfirmation || sending) return
-    if (allowJira) {
-      setJiraAllowedForChat(true)
-      rememberBoardReading(readingKey, true)
-      setReadingRemembered(true)
-    }
-    setPendingConfirmation(null)
-    // The planner's proposal is approved as a plan; the agent simply asks
-    // again with board reading allowed, or answers without it.
-    const completed = pendingConfirmation.plan
-      ? await requestChat(messages, {
-          plan: pendingConfirmation.plan,
-          allowJira,
-        } satisfies AiAgentApproval)
-      : await requestChat(
-          messages,
-          undefined,
-          allowJira ? { allow: true } : { decline: true },
-        )
-    // Stopped before an answer: the question goes back to the box, as it
-    // does when it is stopped before the board is read.
-    const question = messages.at(-1)
-    if (!completed && stopped.current && question?.role === 'user') {
-      setMessages(messages.slice(0, -1))
-      setDraft(question.display ?? question.content)
-    }
-  }
-
-  /** Ends the answer being written: the request, and the model's work with it. */
   const stop = () => {
     stopped.current = true
-    activeRequest.current?.abort()
-    setSending(false)
+    endAnswer()
   }
+
+  /** Off means off: an answer that may still read the board ends with it. */
+  const followReading = (on: boolean) => {
+    setReadsBoard(on)
+    if (!on && reading && sending) stop()
+  }
+  const followOtherTab = useEffectEvent((key: string | null) => {
+    // No key: everything this browser keeps for Steerloom was cleared.
+    if (key === BOARD_READING_KEY || key === null)
+      followReading(boardReadingOn())
+  })
+  useEffect(() => {
+    const follow = ({ key }: StorageEvent) => followOtherTab(key)
+    window.addEventListener('storage', follow)
+    return () => window.removeEventListener('storage', follow)
+  }, [])
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -706,7 +696,7 @@ export function AiChatPanel({
               <StatusBadge tone="neutral">Checking setup</StatusBadge>
             ) : !configured ? (
               <StatusBadge tone="warning">Setup needed</StatusBadge>
-            ) : jiraAllowedForChat ? (
+            ) : reading ? (
               <StatusBadge tone="neutral">
                 {providerLabel} read-only
               </StatusBadge>
@@ -731,7 +721,8 @@ export function AiChatPanel({
           {limited && (
             <p className="ai-chat__board-access ai-chat__limited">
               <strong>Limited mode.</strong> This AI service takes no tools: no
-              board search, pull-request lookups or what-if forecasts.
+              board search, pull-request lookups, what-if forecasts or comparing
+              of periods.
             </p>
           )}
         </div>
@@ -771,18 +762,21 @@ export function AiChatPanel({
               aria-label="Steerloom AI conversation"
             >
               <TeamNotes notes={teamNotes} onSave={onTeamNotesChange} />
-              {readingRemembered && jiraScope && (
+              {jiraScope && (
                 <p className="ai-chat__board-access">
-                  Reads {providerLabel} when a question needs it, read-only.{' '}
+                  {readsBoard
+                    ? `Reads ${providerLabel} when a question needs it, read-only.`
+                    : `Does not read ${providerLabel}: answers come from this report.`}{' '}
                   <button
                     type="button"
-                    onClick={() => {
-                      rememberBoardReading(readingKey, false)
-                      setReadingRemembered(false)
-                      setJiraAllowedForChat(false)
+                    onClick={(event) => {
+                      // The second click of a double click would undo it.
+                      if (event.detail > 1) return
+                      rememberBoardReading(!readsBoard)
+                      followReading(!readsBoard)
                     }}
                   >
-                    Turn off
+                    {readsBoard ? 'Turn off' : 'Turn on'}
                   </button>
                 </p>
               )}
@@ -810,42 +804,27 @@ export function AiChatPanel({
                   </ul>
                 </div>
               )}
-              {!replay &&
-                messages.length === 0 &&
-                !pendingConfirmation &&
-                !sending && (
-                  <div className="ai-chat__welcome">
-                    <h3>What would you like to know?</h3>
-                    <p>
-                      Steerloom AI answers from this briefing&apos;s evidence
-                      {jiraScope
-                        ? ` and can check ${providerLabel} read-only when you allow it`
-                        : ''}
-                      . Pick a starting point or ask in your own words.
-                    </p>
-                    <ul className="ai-chat__starters">
-                      {[
-                        ...AI_STARTER_QUESTIONS,
-                        jiraScope
-                          ? 'Who holds the oldest items, and what do their latest comments say?'
-                          : 'Explain how the usual limit (P85) is calculated.',
-                      ].map((question) => (
-                        <li key={question}>
-                          <button
-                            type="button"
-                            className="ai-chat__starter"
-                            onClick={() => {
-                              setDraft(question)
-                              inputRef.current?.focus()
-                            }}
-                          >
-                            {question}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+              {!replay && messages.length === 0 && !sending && (
+                <div className="ai-chat__welcome">
+                  <h3>What would you like to know?</h3>
+                  <p>
+                    Steerloom AI answers from this briefing&apos;s evidence
+                    {reading
+                      ? ` and can check ${providerLabel}, read-only`
+                      : ''}
+                    . Pick a starting point or ask in your own words.
+                  </p>
+                  <StarterQuestions
+                    context={context}
+                    reading={reading}
+                    comparing={!limited}
+                    onPick={(question) => {
+                      setDraft(question)
+                      inputRef.current?.focus()
+                    }}
+                  />
+                </div>
+              )}
               {messages.map((message, index) => (
                 <article
                   className="ai-chat__message"
@@ -915,7 +894,6 @@ export function AiChatPanel({
 
               {!replay &&
                 !sending &&
-                !pendingConfirmation &&
                 Boolean(lastAnswer?.followUps?.length) && (
                   <ul className="ai-chat__starters" aria-label="Ask next">
                     {lastAnswer?.followUps?.map((question) => (
@@ -965,62 +943,6 @@ export function AiChatPanel({
                   <a href={replay.signUpHref}>Create a free account</a> and add
                   your AI key to ask anything about your own board.
                 </StatusMessage>
-              )}
-
-              {pendingConfirmation && (
-                <article className="ai-chat__agent-confirmation" role="status">
-                  {pendingConfirmation.requests ? (
-                    <>
-                      <p className="ai-chat__message-role">
-                        To answer, Steerloom AI would like to read{' '}
-                        {providerLabel}, read-only
-                      </p>
-                      <ul className="ai-chat__agent-requests">
-                        {pendingConfirmation.requests.map((request) => (
-                          <li key={request}>{request}</li>
-                        ))}
-                      </ul>
-                      <p className="ai-chat__agent-note">
-                        Allowing it lets the assistant read the items it needs
-                        from now on, on every board; you can turn it off in this
-                        panel. It never changes anything.
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <p className="ai-chat__message-role">
-                        To answer, Steerloom AI would like to read{' '}
-                        {providerLabel}, read-only
-                      </p>
-                      {pendingConfirmation.lookup && (
-                        <p>
-                          {jiraLookupSummary(
-                            pendingConfirmation.lookup,
-                            providerLabel,
-                          )}
-                        </p>
-                      )}
-                    </>
-                  )}
-                  <div className="ai-chat__agent-confirmation-actions">
-                    <GlassButton
-                      variant="quiet"
-                      size="compact"
-                      onClick={() => void resolveConfirmation(false)}
-                      disabled={sending}
-                    >
-                      Continue without {providerLabel}
-                    </GlassButton>
-                    <GlassButton
-                      variant="primary"
-                      size="compact"
-                      onClick={() => void resolveConfirmation(true)}
-                      disabled={sending}
-                    >
-                      Allow {providerLabel}
-                    </GlassButton>
-                  </div>
-                </article>
               )}
 
               {sending && (
@@ -1089,7 +1011,16 @@ export function AiChatPanel({
                   {jiraDraftProblem}
                 </p>
               )}
-              <div className="ai-chat__composer-actions">
+              <div
+                className="ai-chat__composer-actions"
+                // Send and Stop take each other's place under the pointer: the
+                // second click of a double click must not press the other one.
+                onClickCapture={(event) => {
+                  if (event.detail < 2) return
+                  event.preventDefault()
+                  event.stopPropagation()
+                }}
+              >
                 <span>
                   {draft.length.toLocaleString()} /{' '}
                   {AI_USER_MESSAGE_CHAR_LIMIT.toLocaleString()} characters ·
@@ -1100,22 +1031,27 @@ export function AiChatPanel({
                     variant="quiet"
                     size="compact"
                     onClick={() => {
-                      activeRequest.current?.abort()
+                      endAnswer()
                       setMessages([])
                       setDraft('')
-                      setSending(false)
                       setReplayInvite(false)
                       setError('')
-                      setPendingConfirmation(null)
-                      setJiraAllowedForChat(readingRemembered)
                     }}
                   >
                     Clear chat
                   </GlassButton>
                 )}
                 {sending ? (
-                  // The question returns to the box.
-                  <GlassButton variant="primary" onClick={stop}>
+                  // The question returns to the box, and this same button is
+                  // Send by the time the browser is done with the click: it
+                  // would send the question again.
+                  <GlassButton
+                    variant="primary"
+                    onClick={(event) => {
+                      event.preventDefault()
+                      stop()
+                    }}
+                  >
                     Stop
                   </GlassButton>
                 ) : (
@@ -1146,31 +1082,61 @@ export function AiChatPanel({
 
 const AI_CHAT_DOCKED_CLASS = 'ai-chat-docked'
 
-const AI_STARTER_QUESTIONS = [
-  'What should the team focus on today?',
-  'Which items are most at risk, and why?',
-  'How has our flow changed compared with the previous period?',
-]
+function StarterQuestions({
+  context: { finishedWork, generatedAt },
+  reading,
+  comparing,
+  onPick,
+}: {
+  context: AiReportContext
+  reading: boolean
+  /** The AI service takes tools, so any two periods can be compared. */
+  comparing: boolean
+  onPick: (question: string) => void
+}) {
+  const since = useMemo(
+    () => (comparing ? quarterToCompare(finishedWork, generatedAt) : undefined),
+    [comparing, finishedWork, generatedAt],
+  )
+  const questions = [
+    'What should the team focus on today?',
+    'Which items are most at risk, and why?',
+    since
+      ? `Did we get better since ${formatStartDay(since)}?`
+      : 'How has our flow changed compared with the previous period?',
+    reading
+      ? 'Who holds the oldest items, and what do their latest comments say?'
+      : 'Explain how the usual limit (P85) is calculated.',
+  ]
+  return (
+    <ul className="ai-chat__starters">
+      {questions.map((question) => (
+        <li key={question}>
+          <button
+            type="button"
+            className="ai-chat__starter"
+            onClick={() => onPick(question)}
+          >
+            {question}
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** "1 October": the question around it is English, whatever the browser. */
+const formatStartDay = (day: string) =>
+  new Date(day).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  })
 
 function errorMessage(caught: unknown): string {
   return caught instanceof Error
     ? caught.message
     : 'The AI request could not be completed.'
-}
-
-function jiraLookupSummary(lookup: AiJiraLookup, provider = 'Jira'): string {
-  const preview = lookup.keys.slice(0, 4).join(', ')
-  const remaining = Math.max(0, lookup.keys.length - 4)
-  const selection = remaining ? `${preview} + ${remaining} more` : preview
-  const evidence =
-    provider === 'Trello'
-      ? lookup.mode === 'overview'
-        ? 'card titles and current status'
-        : 'card titles, current status, and observed list history'
-      : lookup.mode === 'overview'
-        ? 'ownership, status, priority, summary, and update dates'
-        : 'bounded details, comments, history, and relationships'
-  return `Read-only ${provider} ${lookup.mode}: ${lookup.availableCount} ${lookup.source} (${selection}). Checking ${evidence}.${lookup.omittedCount ? ` This check is limited to the first ${lookup.keys.length}.` : ''}`
 }
 
 /** Plain answers longer than this fold to their opening lines. */

@@ -248,8 +248,9 @@ which change nothing. Cloud organisations (`dev.azure.com`,
 company network needs the local version. API version 6.0 is used, supported by
 Azure DevOps Services and Server 2020 and later.
 
-Steerloom AI can look items up on Azure DevOps as on Jira and Trello (`#1234`,
-comments, links), once the person allows it. Live verification against a real
+Steerloom AI looks items up on Azure DevOps as on Jira and Trello (`#1234`,
+comments, links) when a question needs it, without asking first; **Turn off** in
+the chat stops that. Live verification against a real
 organisation is pending; the flow has been verified against a local stand-in
 of the API.
 
@@ -441,7 +442,7 @@ Bedrock, Vertex AI) are named as such so the person can ask for another.
 **Tools.** Steerloom AI does most with a model that accepts tool definitions
 (function calling). One that refuses them still answers, in
 [Limited mode](using-steerloom.md#steerloom-ai): no board search, no
-pull-request lookup and no what-if forecast.
+pull-request lookup, no what-if forecast and no comparing of periods.
 
 The installed app also trusts the certificates the computer trusts, so company
 networks that inspect HTTPS do not break AI or Jira requests. That needs

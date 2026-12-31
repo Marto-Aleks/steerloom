@@ -1,5 +1,7 @@
 import type { AnalysisFilters, FlowBoardSnapshot } from '../../types'
 import type { BranchRecord, PullRequestRecord } from '../data-source/github'
+import { outsideTitle } from '../statistics/brief-text'
+import type { FocusSignal } from '../statistics/focus-now'
 import { ENOUGH_FINISHED } from '../statistics/since'
 import {
   ON_TRACK_SHARE,
@@ -9,9 +11,14 @@ import {
   type ActiveSprintView,
   type SprintBriefing,
 } from '../statistics/sprint'
-import { flowMessage, sprintMessage } from './message'
-import { codeReview, computeReport, type DashboardReport } from './report'
-import { flowSinceRows, forecastDay } from './since-text'
+import { briefingSignals, flowMessage, sprintMessage } from './message'
+import {
+  codeReview,
+  computeReport,
+  type DashboardCodeReview,
+  type DashboardReport,
+} from './report'
+import { flowSinceRows, forecastDay, reasonText } from './since-text'
 import { byNeed, type CardFigures, type TeamCard } from './team-order'
 import { shortName } from './visible-text'
 import { skippedStages, weekStatus } from './week-status'
@@ -22,10 +29,14 @@ import { skippedStages, weekStatus } from './week-status'
  * as the briefing and its copied message, so a card never says something its
  * briefing does not. Who comes first is decided in team-order.ts.
  *
- * A card holds these figures and the text of its weekly status, which names
- * up to four items by title. Nothing else of the board: no names of people and
+ * A card holds these figures and what its messages say: the weekly status,
+ * which names up to four items by title, and one line without titles for the
+ * message about all teams. Nothing else of the board: no names of people and
  * no reference to the board itself.
  */
+
+/** A card's figures, and why it stands so where its outlook does not say it. */
+type Said = CardFigures & { reason?: string }
 
 export function teamCard(
   snapshot: FlowBoardSnapshot,
@@ -44,18 +55,17 @@ export function teamCard(
     // Several sprints at once: the card speaks about the one that needs the
     // team most.
     .sort(byNeed)
+  const { reason, ...figures } =
+    running[0] ??
+    flowCard(
+      snapshot,
+      report,
+      codeReview(report, code?.pullRequests, code?.branches),
+    )
   return {
-    ...(running[0] ??
-      flowCard(
-        snapshot,
-        report,
-        flowMessage(
-          snapshot,
-          report,
-          codeReview(report, code?.pullRequests, code?.branches),
-        ),
-      )),
+    ...figures,
     week,
+    summary: [reason, week.outlook].filter(Boolean).join(' '),
   }
 }
 
@@ -66,10 +76,11 @@ export function teamCard(
 function flowCard(
   snapshot: FlowBoardSnapshot,
   report: DashboardReport,
-  { raised, first }: { raised: number; first?: string },
-): CardFigures {
+  review: DashboardCodeReview | undefined,
+): Said {
+  const { raised, first } = flowMessage(snapshot, report, review)
   const { changes, metrics, everFinished, agingWork, focusNow } = report
-  const { forecast, loadedAt } = report
+  const { forecast, loadedAt, slowed } = report
   const { atRisk, dateLater, stillSince } = changes
   const early = metrics.workItemCount < ENOUGH_FINISHED
   // A board on which nothing has finished yet, or nobody works any more: its
@@ -85,7 +96,7 @@ function flowCard(
   return {
     standing: atRisk
       ? 'risk'
-      : points > 0 || dateLater
+      : points > 0 || dateLater || slowed
         ? 'watch'
         : early
           ? 'early'
@@ -95,14 +106,16 @@ function flowCard(
       ? { line: points > 1 ? `First: ${first}` : first! }
       : dateLater
         ? { quiet: 'The date moved', line: movedLine(report) }
-        : {
-            quiet: raised ? first! : 'Nothing to raise',
-            line: early
-              ? earlyLine(snapshot, report)
-              : stillSince === undefined
-                ? 'Delivery is steady'
-                : 'Nothing is moving right now',
-          }),
+        : slowed
+          ? { quiet: slowed.title, line: slowed.figures }
+          : {
+              quiet: raised ? first! : 'Nothing to raise',
+              line: early
+                ? earlyLine(snapshot, report)
+                : stillSince === undefined
+                  ? 'Delivery is steady'
+                  : 'Nothing is moving right now',
+            }),
     since: flowSinceRows({
       since: changes.since,
       stillSince,
@@ -112,7 +125,31 @@ function flowCard(
     }),
     rank: { above: changes.aboveUsual, slipping: dateLater },
     shows: { view: 'briefing' },
+    reason: points
+      ? raisedFirst(report, review)
+      : dateLater
+        ? changes.week?.date?.change === 'later'
+          ? undefined
+          : 'The date is further away than in the last weeks.'
+        : slowed && `${capital(slowed.text)}.`,
   }
+}
+
+/** The first point raised, in words for people who do not know the board. */
+function raisedFirst(
+  report: DashboardReport,
+  review: DashboardCodeReview | undefined,
+): string | undefined {
+  const { hero, others } = briefingSignals(report, review)
+  // Late work: the briefing's headline says how much of the work it is.
+  return hero ? report.briefing.headline : firstRaised(others)
+}
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+const firstRaised = (signals: FocusSignal[]) => {
+  const first = signals.find(({ severity }) => severity !== 'healthy')
+  return first && outsideTitle(first)
 }
 
 function earlyLine(
@@ -136,10 +173,11 @@ function earlyLine(
 }
 
 function movedLine({ changes, loadedAt }: DashboardReport): string {
-  const then = changes.week?.date?.then
-  return then
-    ? `A week ago it was ${forecastDay(then, loadedAt)}`
-    : 'It is further away than in the last weeks'
+  const move = changes.week?.date
+  if (!move?.then) return 'It is further away than in the last weeks'
+  // The strongest reason only: the briefing has the rest.
+  const [cause] = move.causes?.named ?? []
+  return `A week ago it was ${forecastDay(move.then, loadedAt)}${cause ? `: ${reasonText[cause](move)}` : ''}`
 }
 
 /* ---------------------------------------------------------------------------
@@ -151,7 +189,7 @@ function sprintCard(
   report: DashboardReport,
   briefing: SprintBriefing,
   active: ActiveSprintView,
-): CardFigures {
+): Said {
   const message = sprintMessage(snapshot, report, briefing)
   const raised = message?.raised ?? 0
   const { status, left, forecast } = sprintOutlook(active)
@@ -243,5 +281,10 @@ function sprintCard(
       slipping: since !== undefined && since.now < since.before,
     },
     shows: { view: 'sprint', sprintId: active.sprint.id },
+    // A sprint at risk or past its end explains itself.
+    reason:
+      raised && status !== 'risk' && status !== 'aging'
+        ? firstRaised(briefing.signals)
+        : undefined,
   }
 }

@@ -10,13 +10,18 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { formatReadAt } from '../../lib/briefing/format'
 import { teamCard } from '../../lib/briefing/team-card'
-import type { TeamCard, TeamStanding } from '../../lib/briefing/team-order'
+import {
+  orderTeams,
+  type TeamCard,
+  type TeamStanding,
+} from '../../lib/briefing/team-order'
 import {
   madeUpBoard,
   madeUpCode,
   madeUpDashboards,
 } from '../../lib/workspace/made-up-teams'
 import { defaultMetrics, type SavedDashboard } from '../../lib/workspace/model'
+import { AllTeams } from './AllTeams'
 import { TeamCards } from './TeamCards'
 import { TeamsHeader, TeamsTrouble } from './TeamsHeader'
 import type { TeamCards as Cards, TeamState } from './use-team-cards'
@@ -59,7 +64,9 @@ const card = (standing: TeamStanding, raised: number): TeamCard => ({
     to: 'Mon 28 Dec',
     lines: [{ label: 'Finished', text: '3 items.' }],
     links: {},
-  } as unknown as TeamCard['week'],
+    waitsFor: [],
+  },
+  summary: '4 of 9 items in progress have taken longer than usual.',
 })
 const checkout = dashboard('a', 'Checkout')
 const mobile = dashboard('b', 'Mobile app')
@@ -84,6 +91,14 @@ const does = {
 }
 const cards = (teams: TeamState[], more: Partial<Cards> = {}): Cards => ({
   teams,
+  ranked: orderTeams(
+    teams.map(({ dashboard: { id, name, provider }, card, problem }) => ({
+      id,
+      name,
+      madeUp: provider === 'demo',
+      ...(card ? { card } : { missing: problem?.kind ?? ('unread' as const) }),
+    })),
+  ),
   sorted: true,
   headline: 'Checkout needs you first',
   ready: true,
@@ -96,7 +111,9 @@ const cards = (teams: TeamState[], more: Partial<Cards> = {}): Cards => ({
 })
 const screenOf = (shown: Cards) => (
   <div id="main-content">
-    <TeamsHeader cards={shown} />
+    <TeamsHeader cards={shown}>
+      <AllTeams cards={shown} />
+    </TeamsHeader>
     <TeamsTrouble cards={shown} />
     <TeamCards
       cards={shown}
@@ -176,6 +193,59 @@ it('copies the weekly status and says so, or says why it could not', async () =>
   expect(within(team('Checkout')).getByRole('status')).toHaveTextContent(
     'The browser blocked the clipboard. Try again.',
   )
+})
+
+it('copies one message about all teams, once they are read', async () => {
+  vi.useFakeTimers()
+  const name = 'Copy weekly status, all teams'
+  // Its place is kept while the boards are read, so nothing jumps.
+  const { rerender } = render(screenOf(cards(THREE, { ready: false })))
+  expect(button(name)).toBeDisabled()
+  rerender(screenOf(cards(THREE)))
+  await act(async () => fireEvent.click(button(name)))
+  const [text] = write.mock.calls[0] as [string]
+  expect(text.split('\n')).toEqual([
+    '3 teams: week to Mon 28 Dec',
+    '',
+    'At risk · Checkout: 4 of 9 items in progress have taken longer than usual.',
+    'To watch · Mobile app: 4 of 9 items in progress have taken longer than usual.',
+    'On track: Platform.',
+    '',
+    'From Steerloom',
+  ])
+  const said = () => screen.getByRole('banner').querySelector('div + div p')
+  expect(said()).toHaveTextContent(
+    'Weekly status of all teams copied. Ready to paste.',
+  )
+  await act(async () => vi.advanceTimersByTime(3000))
+  expect(said()).toBeEmptyDOMElement()
+
+  write.mockRejectedValue(new Error('blocked'))
+  await act(async () => fireEvent.click(button(name)))
+  expect(said()).toHaveTextContent(
+    'The browser blocked the clipboard. Try again.',
+  )
+  expect(said()).toHaveClass('team-card__said')
+})
+
+it('offers no message about all teams where only one has figures', () => {
+  const name = 'Copy weekly status, all teams'
+  const { rerender } = render(screenOf(cards(THREE.slice(0, 1))))
+  expect(screen.queryByRole('button', { name })).toBeNull()
+  const failed: TeamState = {
+    dashboard: mobile,
+    problem: { kind: 'failed', text: 'It could not be read.' },
+  }
+  rerender(screenOf(cards([THREE[0]!, failed])))
+  expect(screen.queryByRole('button', { name })).toBeNull()
+  // Nor for a real team beside made-up ones.
+  const [madeUp] = madeUpDashboards()
+  rerender(
+    screenOf(
+      cards([THREE[0]!, { dashboard: madeUp!, card: card('track', 0) }]),
+    ),
+  )
+  expect(screen.queryByRole('button', { name })).toBeNull()
 })
 
 it('keeps Adjust report and Remove in the card’s menu', () => {
@@ -447,16 +517,14 @@ it('moves the cards once the card that had the focus is gone', () => {
 
 it('reads the headline out when it is new, and not while boards are read', () => {
   const said = () =>
-    within(screen.getByRole('banner'))
-      .getAllByRole('status')
-      .map((each) => each.textContent)
+    within(screen.getByRole('banner')).getAllByRole('status')[0]!.textContent
   const { rerender } = render(
     screenOf(cards(THREE, { ready: false, sorted: false })),
   )
-  expect(said()).toEqual([''])
+  expect(said()).toBe('')
   // Also while the cards wait for their places.
   rerender(screenOf(cards(THREE, { sorted: false, unsettled: true })))
-  expect(said()).toEqual(['Checkout needs you first'])
+  expect(said()).toBe('Checkout needs you first')
 })
 
 it('keeps the other cards when one of them breaks', () => {

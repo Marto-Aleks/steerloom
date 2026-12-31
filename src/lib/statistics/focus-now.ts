@@ -1,4 +1,5 @@
 import type {
+  CycleTimePoint,
   FlowBoardSnapshot,
   FlowMetrics,
   WorkInProgressAgePoint,
@@ -85,8 +86,11 @@ interface FocusNowInput {
   windowDays: number | null
   /** Share of finished items' time per measured column id; computed from the snapshot when absent. */
   timeShares?: Map<string, number>
-  /** Items finished before the period, so a period without any is news. */
-  finishedBefore?: boolean
+  /**
+   * Everything that ever finished, whatever the period: it says what is
+   * normal for the team, and whether a period without any is news.
+   */
+  everFinished?: CycleTimePoint[]
 }
 
 export interface CurrentWorkItem {
@@ -250,7 +254,7 @@ export function buildFocusNowSummary({
   metrics,
   windowDays,
   timeShares,
-  finishedBefore,
+  everFinished = metrics.cycleTimes,
 }: FocusNowInput): FocusNowSummary {
   const delayedWorkInProgress = findDelayedWorkInProgress(
     snapshot,
@@ -263,7 +267,7 @@ export function buildFocusNowSummary({
     signals.push({
       id: 'insufficient-history',
       severity: 'warning',
-      ...(finishedBefore && windowDays
+      ...(everFinished.length && windowDays
         ? {
             title: `Nothing finished in the last ${windowDays} days`,
             evidence:
@@ -412,7 +416,7 @@ export function buildFocusNowSummary({
   }
 
   const throughputSignal = throughputDropSignal(
-    metrics,
+    everFinished,
     snapshot.loadedAt,
     windowDays,
   )
@@ -551,8 +555,17 @@ function pileUpColumn(
     : null
 }
 
+const WEEK = 7 * 86_400_000
+/** How far back the last two weeks are compared. */
+const DROP_WEEKS = 10
+
+/**
+ * The last two complete weeks against the two before. A quarter less is
+ * common on a team where nothing changed, so it counts only when no two weeks
+ * in a row had as few in ten weeks.
+ */
 function throughputDropSignal(
-  metrics: FlowMetrics,
+  finished: CycleTimePoint[],
   loadedAt: string,
   windowDays: number | null,
 ): FocusSignal | null {
@@ -560,35 +573,26 @@ function throughputDropSignal(
 
   const loadedAtTime = Date.parse(loadedAt)
   if (!Number.isFinite(loadedAtTime)) return null
-  const currentWeekStart = startOfUtcWeek(loadedAtTime)
-  const firstWeekStart = currentWeekStart - 4 * 7 * 86_400_000
-  const weeklyCounts = [0, 0, 0, 0]
-
-  metrics.cycleTimes.forEach(({ cycleEnd }) => {
-    const exitTime = Date.parse(cycleEnd)
-    if (exitTime < firstWeekStart || exitTime >= currentWeekStart) return
-    const index = Math.floor((exitTime - firstWeekStart) / (7 * 86_400_000))
-    if (index >= 0 && index < weeklyCounts.length) {
-      weeklyCounts[index] = (weeklyCounts[index] ?? 0) + 1
-    }
+  const end = startOfUtcWeek(loadedAtTime)
+  const start = end - DROP_WEEKS * WEEK
+  const weekly = new Array<number>(DROP_WEEKS).fill(0)
+  finished.forEach(({ cycleEnd }) => {
+    const exit = Date.parse(cycleEnd)
+    if (exit >= start && exit < end)
+      weekly[Math.floor((exit - start) / WEEK)]! += 1
   })
-
-  const previousExits = (weeklyCounts[0] ?? 0) + (weeklyCounts[1] ?? 0)
-  const recentExits = (weeklyCounts[2] ?? 0) + (weeklyCounts[3] ?? 0)
-  if (
-    previousExits < 2 ||
-    recentExits >= previousExits ||
-    recentExits / previousExits > 0.75
-  ) {
-    return null
-  }
+  const twoWeeks = weekly.slice(1).map((items, week) => weekly[week]! + items)
+  const recent = twoWeeks.at(-1)!
+  const previous = twoWeeks.at(-3)!
+  if (previous < 2 || recent > previous * 0.75) return null
+  if (twoWeeks.slice(0, -1).some((items) => items <= recent)) return null
 
   return {
     id: 'throughput-drop',
     severity: 'warning',
     title: 'Fewer items finished recently',
-    evidence: `${formatCount(recentExits, 'item')} finished in the last two complete weeks, down from ${previousExits} in the two before. If this holds, the forecast dates move later.`,
-    meta: 'Last 4 complete weeks',
+    evidence: `${formatCount(recent, 'item')} finished in the last two complete weeks, down from ${previous} in the two before: the fewest in ten weeks. If this holds, the forecast dates move later.`,
+    meta: 'Last 10 complete weeks',
     action:
       'Check whether growing WIP or a downstream queue is slowing completion.',
   }

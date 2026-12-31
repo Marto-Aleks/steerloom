@@ -8,6 +8,7 @@ import {
   madeUpDashboards,
 } from '../../../lib/workspace/made-up-teams'
 import { active, board, DOING, steady } from '../../../test/flow-board'
+import { AllTeams } from '../AllTeams'
 import { TeamsSection } from './TeamsSection'
 
 afterEach(cleanup)
@@ -36,7 +37,7 @@ it('leads to a copy of one’s own and to the made-up teams', () => {
 
 /** What a card says, without its numbers and dates: those are made up. */
 const words = (text: string | null | undefined) =>
-  text?.replace(/\d+ (?=→)|\d+( [A-Z][a-z]{2}\b)?/g, '#').trim()
+  text?.replace(/\d+ (?=→)|\d+(?:\.\d)?(?: [A-Z][a-z]{2}\b)?/g, '#').trim()
 const said = (card: Element) => ({
   standing: card.querySelector('.status-badge')?.textContent,
   number: Boolean(card.querySelector('.home-card__number')),
@@ -92,4 +93,20 @@ it('says only what the program says of such teams', () => {
       ]),
     ),
   ).toBe(screen.getByText('Checkout needs you first').textContent)
+
+  const button = document.querySelector('.copy-button')!
+  render(
+    <AllTeams
+      cards={{
+        ready: true,
+        ranked: [
+          { id: 'a', name: 'Platform', madeUp: false, card: track },
+          { id: 'b', name: 'Checkout', madeUp: false, card: risk },
+        ],
+      }}
+    />,
+  )
+  expect(button.textContent).toBe(
+    screen.getByRole('button', { name: /all teams$/ }).textContent,
+  )
 })

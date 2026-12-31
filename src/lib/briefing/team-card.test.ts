@@ -6,7 +6,9 @@ import {
   earlier,
   finished,
   FLOW_NOW,
+  slower,
   steady,
+  withBreak,
   type Row,
 } from '../../test/flow-board'
 import type { FlowBoardSnapshot, SprintRecord } from '../../types'
@@ -44,7 +46,7 @@ describe('the card of a team without sprints', () => {
     expect(shown).toMatchObject({
       standing: 'risk',
       raised: 3,
-      line: 'First: 4 items past the usual 7 days',
+      line: 'First: 4 items past the usual 7.7 days',
       shows: { view: 'briefing' },
       since: {
         label: 'Since last week',
@@ -86,8 +88,58 @@ describe('the card of a team without sprints', () => {
     expect(shown.standing).toBe('watch')
     expect(shown.raised).toBe(0)
     expect(shown.quiet).toBe('The date moved')
-    expect(shown.line).toMatch(/^A week ago it was \d+ (Dec|Jan)$/)
+    expect(shown.line).toMatch(
+      /^A week ago it was \d+ (Dec|Jan): \d more items are in progress$/,
+    )
     expect(shown.since.rows.at(-1)).toMatchObject({ worse: true })
+  })
+
+  it('is to watch when only the times got clearly worse', () => {
+    // Four a week as ever, each taking three times as long for a month now.
+    const shown = card(slower)
+    expect(shown).toMatchObject({
+      standing: 'watch',
+      raised: 0,
+      quiet: 'Items take longer',
+      line: 'Typically 9.5 days, 3.5 in the previous 30 days',
+      rank: { slipping: false },
+    })
+    // In a sentence in the briefing, and for the reader of all teams.
+    const report = computeReport(board(slower), DOING)
+    expect(report.briefing.headline).toBe(
+      'Delivery is moving, but items take longer than in the previous 30 days.',
+    )
+    expect(shown.summary).toMatch(
+      /^Items take longer than in the previous 30 days\. 85% likely /,
+    )
+    // Nothing under that headline, or for the AI, says that all is well.
+    expect(report.focusNow.signals).toEqual([])
+    expect(
+      computeReport(board(steady), DOING).focusNow.signals.map(({ id }) => id),
+    ).toEqual(['healthy'])
+  })
+
+  it('does not take a holiday for a slowdown', () => {
+    // Six items a week for half a year, then two weeks off, back for ten days.
+    const six = Array.from({ length: 26 * 6 }, (_, index) =>
+      finished(0.4 + (7 * index) / 6, 2 + (index % 4)),
+    )
+    const snapshot = board([...withBreak(six, 14, 10.2), active(1)])
+    const read = (windowDays: number) => {
+      const filters = { ...DOING, windowDays }
+      return {
+        ...computeReport(snapshot, filters),
+        card: teamCard(snapshot, filters),
+      }
+    }
+    // The figures are what they are; the team did not get slower.
+    const month = read(30)
+    expect(month.change?.figures?.throughput).toMatchObject({ clear: true })
+    expect(month.changes.paused).toBe(true)
+    expect(month.slowed).toBeUndefined()
+    expect(month.card.quiet).not.toBe('Delivery slowed')
+    // Over 90 days two weeks are few enough to count like any others.
+    expect(read(90).changes.paused).toBeUndefined()
   })
 
   it('is on track with nothing to raise', () => {
@@ -234,6 +286,82 @@ describe('the card of a team without sprints', () => {
       standing: 'early',
       line: 'Too early to say more: 5 finished in the last 30 days',
     })
+  })
+})
+
+describe('a team’s line in the message about all teams', () => {
+  const line = (rows: Row[]) => card(rows).summary
+
+  it('says why it stands so and when its work lands', () => {
+    expect(teamCard(demoSnapshot('demo-product', NOW), DEMO_FILTERS)).toEqual(
+      expect.objectContaining({
+        summary:
+          '4 of 9 items in progress have taken longer than usual. 85% likely that the next 9 items are finished by Mon 18 Jan. A week ago, for 6 items, it was Tue 5 Jan.',
+      }),
+    )
+    expect(
+      line([...steady, active(9), active(1), active(2), active(3)]),
+    ).toMatch(
+      /^1 of 4 items in progress has taken longer than usual\. 85% likely /,
+    )
+    // A date that moved explains itself.
+    expect(
+      line([
+        ...steady,
+        ...Array.from({ length: 9 }, (_, index) => active(0.1 + index / 100)),
+      ]),
+    ).toMatch(/^85% likely .* A week ago, for 2 items, it was \w+ \d+ \w+\.$/)
+  })
+
+  it('leaves out what it cannot say', () => {
+    // No forecast yet: its label, which would say of what, is not there.
+    expect(line([active(1), { ...active(2), flagged: true }])).toBe(
+      '1 active item is blocked.',
+    )
+    expect(line(earlier(steady, 31))).toBe('')
+  })
+
+  it('names no stage, and no sprint without quotation marks', () => {
+    const snapshot = scrumDemoSnapshot(NOW)
+    const data = snapshot.sprints!
+    const running = data.sprints.find(({ state }) => state === 'active')!
+    const done = snapshot.board.statuses.find(
+      ({ category }) => category === 'done',
+    )!
+    const allDone = {
+      ...snapshot,
+      transitions: [
+        ...snapshot.transitions,
+        ...data.items
+          .filter(({ sprintIds }) => sprintIds.includes(running.id))
+          .map(({ issueId }) => ({
+            issueId,
+            statusId: done.id,
+            enteredAt: new Date(FLOW_NOW - 3_600_000).toISOString(),
+          })),
+      ],
+    }
+    const shown = teamCard(allDone, SCRUM_DEMO_FILTERS)
+    expect(shown.line).toBe('Sprint 24 changed after it started')
+    expect(shown.summary).toBe(
+      'The sprint changed after it started. All 13 items in “Sprint 24” are done.',
+    )
+    // At risk or past its end, the sprint explains itself.
+    expect(teamCard(snapshot, SCRUM_DEMO_FILTERS).summary).toMatch(
+      /^85% likely that at least 8 of 13 items in “Sprint 24” are done by /,
+    )
+    expect(
+      teamCard(
+        scrum((sprint) =>
+          sprint.state === 'active'
+            ? { ...sprint, endAt: new Date(FLOW_NOW - 2 * DAY).toISOString() }
+            : sprint,
+        ),
+        SCRUM_DEMO_FILTERS,
+      ).summary,
+    ).toMatch(
+      /^3 of 13 items in “Sprint 24” are done\. The sprint reached its end on /,
+    )
   })
 })
 

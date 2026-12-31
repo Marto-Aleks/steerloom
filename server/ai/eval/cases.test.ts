@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { expect, it } from 'vitest'
+import type { AiDateMove } from '../../../src/lib/ai/report-context'
 import { parseAiChatRequest } from '../request'
 import {
   EVAL_CODE,
@@ -9,6 +10,8 @@ import {
   EVAL_SPRINT_CONTEXT,
   evalBoard,
 } from './board'
+import { comparePeriods } from '../../../src/lib/ai/compare-periods'
+import { finishDatesWhatIf } from '../../../src/lib/ai/what-if'
 import { EVAL_CASES, scoreAnswer } from './cases'
 
 /*
@@ -143,4 +146,61 @@ it('checks the shape of an answer where the shape matters', () => {
   )
   // Unknown shape (an older saved run): the word checks still apply.
   expect(scoreAnswer(draft, message, new Set()).pass).toBe(true)
+})
+
+it('holds the calculated questions to what the tools answer on this board', () => {
+  const { forecast, finishedWork, generatedAt } = EVAL_CONTEXT
+  const moved = (forecast as { moved?: AiDateMove }).moved!
+  const now = finishDatesWhatIf(forecast, moved.itemsNow)!
+  const then = finishDatesWhatIf(forecast, moved.itemsThen)!
+  const days = (from: string | null, to: string | null) =>
+    (Date.parse(to!) - Date.parse(from!)) / 86_400_000
+  expect(now.p85).toBe(moved.to)
+  expect(then.p85).toBe('2026-12-30')
+  expect(days(then.p85, now.p85)).toBe(moved.daysFromWorkInProgress)
+  expect(days(moved.from, moved.to)).toBe(
+    moved.daysPassed + moved.daysFromWorkInProgress + moved.daysFromPace,
+  )
+
+  const since = (afterStart: string) =>
+    comparePeriods(finishedWork!, generatedAt, { afterStart })
+  const compared = since('2026-09-01')
+  if ('problem' in compared) throw new Error(compared.problem)
+  // The slow end looks five days longer, and that is no change.
+  const { throughput, typicalTime, p85 } = compared.figures
+  expect(p85!.after - p85!.before).toBeGreaterThan(5)
+  expect([throughput, typicalTime!, p85!].map(({ clear }) => clear)).toEqual([
+    false,
+    false,
+    false,
+  ])
+  expect(since('2026-03-01')).toHaveProperty(
+    'problem',
+    expect.stringContaining('goes back to 2026-02-05 only'),
+  )
+})
+
+it('fails an answer worked out in the model’s head', () => {
+  const test = EVAL_CASES.find((item) => item.id === 'compare-unchanged')!
+  const good =
+    '**No clear change since 1 September**: 1.8 items a week before and after.'
+  expect(scoreAnswer(test, good, new Set(), 'text', 1)).toEqual({
+    pass: true,
+    failures: [],
+  })
+  expect(scoreAnswer(test, good, new Set(), 'text', 0).failures).toEqual([
+    'answered without the calculation in code',
+  ])
+  expect(
+    scoreAnswer(
+      test,
+      'Yes, the team got faster since 1 September.',
+      new Set(),
+      'text',
+      1,
+    ).failures,
+  ).toEqual([
+    'missing: nothing clearly changed',
+    'says: calls it better or worse',
+  ])
 })

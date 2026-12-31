@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { FlowBoardSnapshot, FlowMetrics } from '../../types'
-import { BRIEF_FOOTER, buildBriefText, buildLabelledText } from './brief-text'
+import {
+  BRIEF_FOOTER,
+  buildBriefText,
+  buildLabelledText,
+  outsideTitle,
+} from './brief-text'
 import { buildFocusNowSummary, type FocusSignal } from './focus-now'
 
 /* Fictional data: no real board, item or person. */
@@ -538,6 +543,17 @@ describe('A message of labelled lines', () => {
     expect(message.html).toContain('<strong>Sprint 1&quot;:</strong> Ends &lt;')
     expect(message.links).toBe(0)
   })
+})
+
+it('tells people who do not know the board what a signal says, without its names', () => {
+  expect(outsideTitle(blocked)).toBe(`${blocked.title}.`)
+  const titled = (id: 'wip-concentration' | 'sprint-carry-over') =>
+    outsideTitle({ ...blocked, id, title: 'Work is piling up in “Fiona”' })
+  expect(titled('wip-concentration')).toBe('Work is piling up in one stage.')
+  // One item or several: people outside the team are not told how many.
+  expect(titled('sprint-carry-over')).toBe(
+    'Work was carried over into the sprint.',
+  )
 })
 
 it('hands a card the first point without its full stop, and nothing when all is well', () => {

@@ -1608,6 +1608,8 @@ input[type='radio'] {
 
 .metric-evidence {
   display: grid;
+  /* On a phone the table scrolls sideways, not everything around it. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
 }
 
@@ -2181,34 +2183,6 @@ input[type='radio'] {
   font-size: 0.7rem;
   font-weight: var(--font-weight-semibold);
   line-height: 1.45;
-}
-
-.ai-chat__agent-confirmation {
-  align-self: stretch;
-  border: 1px solid var(--status-info-border);
-  border-radius: var(--radius-control);
-  color: var(--text-primary);
-  background: var(--status-info-surface);
-  padding: var(--space-4);
-}
-
-.ai-chat__agent-confirmation > p {
-  margin: 0;
-}
-
-.ai-chat__agent-confirmation > p + p {
-  margin-top: var(--space-2);
-  color: var(--text-secondary);
-  font-size: var(--text-caption);
-  line-height: 1.55;
-}
-
-.ai-chat__agent-confirmation-actions {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
 }
 
 .ai-chat__welcome {

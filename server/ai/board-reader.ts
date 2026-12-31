@@ -60,6 +60,22 @@ export interface BoardReader {
   search(query: BoardSearch, signal?: AbortSignal): Promise<BoardSearchResult>
 }
 
+/**
+ * In place of a board where there is none: a made-up team has a briefing, and
+ * nothing behind it that could be read. The assistant is never offered a read
+ * there (agent.ts), but it still calculates from the briefing.
+ */
+export const NO_BOARD: BoardReader = {
+  label: 'the board',
+  keyExample: 'DEMO-12',
+  normaliseKey(raw) {
+    const key = raw.trim().toUpperCase()
+    return /^[A-Z][A-Z0-9_]{1,29}-\d{1,9}$/.test(key) ? key : null
+  },
+  items: (keys) => Promise.resolve({ items: [], unavailable: keys }),
+  search: () => Promise.resolve({ items: [], total: 0, more: false }),
+}
+
 /** Days between 1 and 3650, or undefined. */
 export function days(value: unknown): number | undefined {
   const number = typeof value === 'number' ? value : Number(value)

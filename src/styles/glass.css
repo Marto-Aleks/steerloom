@@ -238,6 +238,11 @@
   box-shadow: var(--shadow-inner), var(--shadow-level-1);
 }
 
+/* A picture of the button, on the landing page. */
+.copy-button[data-picture] {
+  pointer-events: none;
+}
+
 .copy-button__tile {
   --tile: 28px;
   position: relative;

@@ -47,6 +47,8 @@ export interface AzureBoardHistory {
   stateCategories: Record<string, Record<string, AzureStateCategory>>
   items: AzureBoardItem[]
   historyWarnings?: string[]
+  /** Set on a large board: finished work is whole from this moment on. */
+  finishedFrom?: string
 }
 
 const COLUMN_CATEGORY: Record<
@@ -190,6 +192,7 @@ export function normalizeAzureBoard(
     issues,
     transitions,
     loadedAt,
+    ...(payload.finishedFrom ? { finishedFrom: payload.finishedFrom } : {}),
     historyWarnings: [
       ...(payload.historyWarnings ?? []),
       ...(omitted

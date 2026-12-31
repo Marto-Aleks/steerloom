@@ -64,7 +64,7 @@ Lucide names are given for UI icons; sprite ids for spot icons.
 | Warning | `triangle-alert` |
 | Error | `circle-x` |
 | Progress step to do / current | `circle` / `circle-dot` |
-| Trend up / down / flat | `arrow-up` / `arrow-down` / `move-right` |
+| Trend up / down, a clear change only | `arrow-up` / `arrow-down` |
 | Minimize | `minus` |
 | Add | `plus` |
 | Light / dark appearance | `sun` / `moon` |

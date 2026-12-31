@@ -1,3 +1,4 @@
+import { toFinishedWork } from '../ai/compare-periods'
 import { toAiSprintContext } from '../ai/sprint-context'
 import type { SprintBriefing } from '../statistics/sprint'
 import type { AiReportContext } from '../ai/report-context'
@@ -14,7 +15,7 @@ import {
 } from '../statistics'
 import { agingBaselineState, collectAgingWork } from '../statistics/aging-work'
 import { assessDataQuality } from '../statistics/data-quality'
-import { buildBriefing, stageLoads } from '../statistics/briefing'
+import { buildBriefing, slowdown, stageLoads } from '../statistics/briefing'
 import {
   buildFlowPeriodComparison,
   buildMetricEvidence,
@@ -27,6 +28,7 @@ import { buildFocusNowSummary } from '../statistics/focus-now'
 import { forecastThroughput } from '../statistics/forecast'
 import { backtestForecast } from '../statistics/forecast-backtest'
 import { pullRequestInsight } from '../statistics/pull-requests'
+import { periodChange } from '../statistics/real-change'
 import { flowChanges } from '../statistics/since'
 import {
   filterBoardSnapshot,
@@ -40,7 +42,8 @@ import type {
   FlowMetrics,
 } from '../../types'
 import type { CodeReviewGroup } from './code-review-types'
-import { describeTrend, isPartialWeek } from './format'
+import { isPartialWeek } from './format'
+import { describeTrends } from './trends'
 
 /*
  * What a dashboard derives from its board and code, without React: the
@@ -122,6 +125,10 @@ export function computeReport(
   const everFinished =
     calculateBoardMetrics(workInProgressSnapshot, filters.selectedColumnIds)
       ?.cycleTimes ?? []
+  // Whether the last period differs from the one before it by more than the
+  // team's usual ups and downs. Whatever says "better", "slower" or "more"
+  // goes by this.
+  const change = periodChange(everFinished, currentPeriod)
   // Where finished work in this period spent its time, per measured stage.
   const timeShares = stageTimeShares(scopedSnapshot, filters.selectedColumnIds)
   const focusNow = buildFocusNowSummary({
@@ -130,7 +137,7 @@ export function computeReport(
     metrics,
     windowDays: filters.windowDays,
     timeShares,
-    finishedBefore: everFinished.length > 0,
+    everFinished,
   })
   const agingWork = collectAgingWork(
     workInProgressSnapshot,
@@ -178,6 +185,10 @@ export function computeReport(
     reportNow,
     new Date(),
   )
+  // Nothing is said of a period in which nothing finished, or which a holiday
+  // fills for a good part: of course fewer items finished in it.
+  const slowed =
+    metrics.workItemCount && !changes.paused ? slowdown(change) : undefined
   // What the briefing named a week ago and what happened to it since.
   const flagged = replayFlaggedItems(snapshot, filters, reportNow)
   const briefing = buildBriefing({
@@ -188,7 +199,8 @@ export function computeReport(
     activeCount: agingWork.length,
     beyondLimitCount: beyondLimit,
     reenteredCount: focusNow.reenteredWorkInProgress.length,
-    comparison: periodComparison,
+    change,
+    slowed,
     dataQuality: dataQuality.status,
     dateLater: changes.dateLater,
     still: changes.stillSince !== undefined,
@@ -216,37 +228,7 @@ export function computeReport(
       .filter(({ week }) => isPartialWeek(week, currentPeriod, reportNow))
       .map(({ week }) => week),
   )
-  const comparisonDays = periodComparison?.previous.period.days ?? 0
-  const trends = {
-    completed: describeTrend(
-      periodComparison?.current.completedObservations ?? null,
-      periodComparison?.previous.completedObservations ?? null,
-      'count',
-      'higher',
-      comparisonDays,
-    ),
-    median: describeTrend(
-      periodComparison?.current.medianCycleTimeDays ?? null,
-      periodComparison?.previous.medianCycleTimeDays ?? null,
-      'days',
-      'lower',
-      comparisonDays,
-    ),
-    p85: describeTrend(
-      periodComparison?.current.percentile85CycleTimeDays ?? null,
-      periodComparison?.previous.percentile85CycleTimeDays ?? null,
-      'days',
-      'lower',
-      comparisonDays,
-    ),
-    throughput: describeTrend(
-      periodComparison?.current.exitThroughputPerWeek ?? null,
-      periodComparison?.previous.exitThroughputPerWeek ?? null,
-      'throughput',
-      'higher',
-      comparisonDays,
-    ),
-  }
+  const trends = describeTrends(change)
 
   return {
     loadedAt,
@@ -261,12 +243,21 @@ export function computeReport(
     periodComparison,
     cycleTimeTrend,
     completedOutliers,
-    focusNow,
+    // "On track" has no place under a headline that says what got worse.
+    focusNow:
+      slowed || changes.dateLater
+        ? {
+            ...focusNow,
+            signals: focusNow.signals.filter(({ id }) => id !== 'healthy'),
+          }
+        : focusNow,
     agingWork,
     beyondLimit,
     forecast,
     forecastCheck,
     everFinished,
+    change,
+    slowed,
     changes,
     dataQuality,
     flagged,
@@ -430,6 +421,8 @@ export function dashboardAiContext({
     agingWork,
     forecast,
     forecastCheck,
+    change,
+    changes,
     dataQuality,
     loads,
     flagged,
@@ -454,6 +447,9 @@ export function dashboardAiContext({
     periodComparison,
     forecast,
     forecastCheck,
+    change,
+    finishedWork: toFinishedWork(report.everFinished, snapshot.finishedFrom),
+    changes,
     currentWork: agingWork,
     dataQuality,
     stageLoads: loads,

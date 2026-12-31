@@ -206,6 +206,8 @@ it('reads every board once, one after the other, and then rests', async () => {
     'a',
     'b',
   ])
+  // The message about all teams goes by need at once.
+  expect(hook.result.current!.ranked.map(({ id }) => id)).toEqual(['b', 'a'])
   act(() => hook.result.current!.settle())
   expect(hook.result.current).toMatchObject({
     headline: 'B needs you first',
@@ -296,6 +298,7 @@ it('names the day of an all-clear once that day is over', async () => {
   vi.useFakeTimers({ now: Date.now() + 26 * 3_600_000, toFake: ['Date'] })
   await lookAgain()
   expect(hook.result.current!.headline).toBe(`Nothing needed you on ${day}`)
+  expect(hook.result.current!.ranked).toMatchObject([{ day }, { day }])
   act(() => hook.result.current!.visit())
   await settle()
   await end('a')
@@ -757,6 +760,7 @@ it('keeps the figures of a board that cannot be read again, with their time', as
     headline: 'No board could be read again',
     ready: true,
     readAt: before.loadedAt,
+    ranked: [{ old: true }, { old: true }],
   })
   act(() => hook.result.current!.readAgain())
   await settle()
@@ -1260,6 +1264,7 @@ it('says so when a slow GitHub gives no answer in the end, and reads nothing for
   expect(hook.result.current).toMatchObject({
     ready: true,
     withoutCode: 'failed',
+    ranked: [{ partly: true }],
   })
   expect(world.log).toEqual(['read a'])
 })

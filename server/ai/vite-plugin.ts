@@ -23,7 +23,13 @@ import { answerStats, statsLine, type AnswerOutcome } from './answer-stats'
 import type { AgentStats } from './agent'
 import type { AnswerCard } from '../../src/lib/ai/answer-card'
 import { jiraReader } from './board-readers'
-import { endpointKey, rejectsTools, runAgent, toollessEndpoints } from './agent'
+import {
+  endpointKey,
+  refusesRequest,
+  rejectsTools,
+  runAgent,
+  toollessEndpoints,
+} from './agent'
 import {
   chooseAiSkill,
   fallbackAiAgentPlan,
@@ -354,10 +360,11 @@ export function createAiHandler(
         chatRequest.allowJiraForConversation ||
         chatRequest.agentApproval?.allowJira === true
 
-      // The agent: the model reads the board itself with read-only tools.
+      // The agent: the model reads the board itself with read-only tools. A
+      // made-up team has no board, and its forecast can still be made again.
       // Gateways that do not take tools get the planner below instead.
       if (
-        reader &&
+        (reader || !scope) &&
         !chatRequest.agentApproval &&
         !toollessEndpoints.has(endpointKey(config))
       ) {
@@ -380,9 +387,19 @@ export function createAiHandler(
           )
           return
         } catch (caught) {
-          if (controller.signal.aborted || !rejectsTools(caught)) throw caught
-          if (toollessEndpoints.size >= 200) toollessEndpoints.clear()
-          toollessEndpoints.add(endpointKey(config))
+          const named = rejectsTools(caught)
+          // Not every service says that it takes no tools. One that refuses
+          // the first request is asked once more without them; only one that
+          // named them gets none from now on, as there are other reasons.
+          if (
+            controller.signal.aborted ||
+            !(named || (refusesRequest(caught) && !client.usage().requests))
+          )
+            throw caught
+          if (named) {
+            if (toollessEndpoints.size >= 200) toollessEndpoints.clear()
+            toollessEndpoints.add(endpointKey(config))
+          }
           report({ step: 'plan', label: startLabel })
         }
       }

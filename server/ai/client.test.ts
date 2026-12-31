@@ -173,6 +173,36 @@ describe('on-prem AI response parsing', () => {
     expect(prompt).toContain('never answer about other items instead')
   })
 
+  it('gives the verdicts on change, and leaves finished work to the tool', () => {
+    const prompt = buildAiSystemPrompt(
+      {
+        ...emptyReportContext,
+        periodChange: {
+          days: 30,
+          figures: {
+            itemsFinishedPerWeek: {
+              before: 2.5,
+              after: 4.2,
+              verdict: 'up',
+              usualFrom: 1.2,
+              usualTo: 3.7,
+            },
+            typicalTimeDays: null,
+            percentile85Days: null,
+          },
+        },
+        finishedWork: { from: '2025-02-03', items: [[417, 88.8]] },
+      },
+      getAiSkill('flow-diagnosis'),
+    )
+    expect(prompt).toContain('"verdict":"up"')
+    expect(prompt).not.toContain('2025-02-03')
+    expect(prompt).not.toContain('88.8')
+    // What the verdicts mean, and that nothing else is a change.
+    expect(prompt).toContain('- periodChange')
+    expect(prompt).toContain('never call one of these numbers a change')
+  })
+
   it('briefs the assistant on the product, the reader and the evidence rules', () => {
     const prompt = buildAiSystemPrompt(
       emptyReportContext,
@@ -287,6 +317,30 @@ describe('on-prem AI response parsing', () => {
       ),
     ).toBe('Incorrect API key: [key].')
     expect(providerReason('<html>proxy</html>', 'k')).toBe('')
+  })
+
+  it('finds the reason where gateways put it', () => {
+    const key = 'fictional-key-1'
+    for (const [body, reason] of [
+      [{ message: `No tools for ${key}` }, 'No tools for [key].'],
+      [{ detail: 'Unexpected field: tools' }, 'Unexpected field: tools.'],
+      [
+        {
+          status: 400,
+          error: 'Bad Request',
+          message: 'Unknown field "tools".',
+        },
+        'Unknown field "tools".',
+      ],
+      [
+        { error: { message: '' }, detail: 'Not allowed here' },
+        'Not allowed here.',
+      ],
+      // A list of what is wrong with each field is nothing to show.
+      [{ detail: [{ loc: ['body', 'tools'], msg: 'extra fields' }] }, ''],
+      [{ error: 'Bad Request', message: 'Bad Request' }, ''],
+    ] as const)
+      expect(providerReason(body, key)).toBe(reason)
   })
 
   it('takes the bare name of a status or a code for no reason', () => {

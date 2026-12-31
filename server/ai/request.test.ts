@@ -350,6 +350,149 @@ describe('on-prem AI request validation', () => {
     invalid.forEach((value) => expect(withForecast(value)).toBeNull())
   })
 
+  it('accepts why the forecast date moved, in days and counts only', () => {
+    const moved = {
+      comparedWith: 'last week',
+      from: '2026-09-18',
+      to: '2026-09-28',
+      itemsThen: 4,
+      itemsNow: 6,
+      daysPassed: 7,
+      daysFromWorkInProgress: 5,
+      daysFromPace: -2,
+    }
+    const withMove = (value: unknown) =>
+      parseAiChatRequest({
+        ...validRequest,
+        context: {
+          ...validRequest.context,
+          forecast: {
+            basis: {
+              sampleStart: '2026-07-16',
+              sampleEndExclusive: '2026-09-10',
+              sampledDays: 56,
+              completedItems: 31,
+            },
+            finishCurrentWork: null,
+            nextTwoWeeks: { atLeastItemsP85: 5, itemsP50: 8 },
+            moved: value,
+          },
+        },
+      })?.context.forecast
+    expect(withMove({ ...moved, items: ['DEMO-SECRET'] })).toMatchObject({
+      moved,
+    })
+    expect(
+      JSON.stringify(withMove({ ...moved, items: ['DEMO-SECRET'] })),
+    ).not.toContain('DEMO-SECRET')
+    // Not within a year, then or now.
+    expect(withMove({ ...moved, from: null, to: null })).toMatchObject({
+      moved: { from: null, to: null },
+    })
+    for (const wrong of [
+      { ...moved, from: 'Friday' },
+      { ...moved, itemsNow: 2.5 },
+      { ...moved, itemsThen: -1 },
+      { ...moved, daysPassed: '7' },
+      { ...moved, daysFromPace: 1e9 },
+      { ...moved, comparedWith: 'x'.repeat(41) },
+      'later',
+      null,
+    ])
+      expect(withMove(wrong)).toBeUndefined()
+  })
+
+  it('accepts finished work as days and durations, never with a key', () => {
+    const withWork = (value: unknown) =>
+      parseAiChatRequest({
+        ...validRequest,
+        context: { ...validRequest.context, finishedWork: value },
+      })?.context.finishedWork
+    const work = {
+      from: '2026-01-05',
+      items: [
+        [0, 4.5],
+        [3, 0],
+        [241, 12.25],
+      ],
+    }
+    expect(withWork(work)).toEqual(work)
+    // A placeholder of some boards for "no date": every question went wrong.
+    const since1900 = {
+      from: '1900-01-01',
+      items: [
+        [0, 0],
+        [46_383, 5],
+      ],
+    }
+    expect(withWork(since1900)).toEqual(since1900)
+    for (const wrong of [
+      { ...work, items: [[50_001, 4]] },
+      { ...work, from: 'January' },
+      { ...work, items: [['DEMO-SECRET', 4]] },
+      { ...work, items: [[1, 4, 'DEMO-SECRET']] },
+      { ...work, items: [[1.5, 4]] },
+      { ...work, items: [[1, -4]] },
+      { ...work, items: [[1, null]] },
+      { ...work, items: [[1, 1e9]] },
+      { ...work, items: 'many' },
+      { ...work, items: Array.from({ length: 10_001 }, () => [1, 1]) },
+      null,
+    ])
+      expect(withWork(wrong)).toBeUndefined()
+  })
+
+  it('accepts which figures changed, with a verdict it knows', () => {
+    const figure = {
+      before: 2.5,
+      after: 4.2,
+      verdict: 'up',
+      usualFrom: 1.2,
+      usualTo: 3.7,
+    }
+    const change = {
+      days: 60,
+      figures: {
+        itemsFinishedPerWeek: figure,
+        typicalTimeDays: { ...figure, verdict: 'no clear change' },
+        percentile85Days: null,
+      },
+    }
+    const withChange = (value: unknown) =>
+      parseAiChatRequest({
+        ...validRequest,
+        context: { ...validRequest.context, periodChange: value },
+      })?.context.periodChange
+    expect(withChange(change)).toEqual(change)
+    // Too little history to judge.
+    expect(withChange({ days: 60, figures: null })).toEqual({
+      days: 60,
+      figures: null,
+    })
+    for (const wrong of [
+      { ...change, days: 0 },
+      { days: 60 },
+      { days: 60, figures: { ...change.figures, itemsFinishedPerWeek: null } },
+      {
+        days: 60,
+        figures: {
+          ...change.figures,
+          itemsFinishedPerWeek: { ...figure, verdict: 'better' },
+        },
+      },
+      {
+        days: 60,
+        figures: {
+          ...change.figures,
+          percentile85Days: { ...figure, usualTo: null },
+        },
+      },
+      'up',
+      null,
+    ])
+      expect(withChange(wrong)).toBeUndefined()
+  })
+
   it('accepts the forecast’s replay on earlier dates, counts only', () => {
     const forecast = {
       basis: {

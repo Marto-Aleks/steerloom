@@ -1,8 +1,9 @@
 import type { CSSProperties } from 'react'
-import { ArrowDown, ArrowUp, MoveRight } from 'lucide-react'
+import { ArrowDown, ArrowUp } from 'lucide-react'
 import { UiIcon } from '../../components/UiIcon'
 import type { FlowMetricId } from '../../lib/statistics/flow-evidence'
-import { sparklinePath, type TrendDescriptor } from '../../lib/briefing/format'
+import { sparklinePath } from '../../lib/briefing/format'
+import type { TrendDescriptor } from '../../lib/briefing/trends'
 
 export function Sparkline({
   values,
@@ -100,17 +101,14 @@ export function MetricCard({
           data-tone={trend.tone}
           aria-hidden="true"
         >
-          <UiIcon
-            icon={
-              trend.direction === 'up'
-                ? ArrowUp
-                : trend.direction === 'down'
-                  ? ArrowDown
-                  : MoveRight
-            }
-            size={16}
-            className="briefing-metric__trend-arrow"
-          />
+          {/* An arrow stands for a clear change only. */}
+          {trend.direction !== 'flat' && (
+            <UiIcon
+              icon={trend.direction === 'up' ? ArrowUp : ArrowDown}
+              size={16}
+              className="briefing-metric__trend-arrow"
+            />
+          )}
           {trend.label}
         </span>
       ) : null}

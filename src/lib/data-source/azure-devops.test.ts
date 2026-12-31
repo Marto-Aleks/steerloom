@@ -165,6 +165,14 @@ describe('normalizeAzureBoard', () => {
     ])
   })
 
+  it('keeps from when on the finished work of a large board is whole', () => {
+    const finishedFrom = '2025-02-01T00:00:00.000Z'
+    const read = (extra: object) =>
+      normalizeAzureBoard({ ...payload(), ...extra }, '2026-02-01T00:00:00Z')
+    expect(read({ finishedFrom }).finishedFrom).toBe(finishedFrom)
+    expect(read({})).not.toHaveProperty('finishedFrom')
+  })
+
   it('leaves out items whose history cannot be read, and says so', () => {
     const data = payload()
     data.items.push({ id: 4, type: 'Bug', createdAt: 'never', revisions: [] })

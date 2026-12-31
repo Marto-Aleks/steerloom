@@ -2,6 +2,7 @@ import type { FlowBoardSnapshot } from '../../types'
 import {
   buildBriefText,
   buildLabelledText,
+  type BriefFact,
   type BriefText,
   type CopyText,
 } from '../statistics/brief-text'
@@ -10,10 +11,18 @@ import type { SprintBriefing } from '../statistics/sprint'
 import { sprintBrief } from '../statistics/sprint-brief'
 import { itemLinkResolver } from '../workspace/item-links'
 import { briefFacts } from './brief-facts'
-import { messageDay } from './format'
+import { listed, messageDay } from './format'
 import type { DashboardCodeReview, DashboardReport } from './report'
+import {
+  countedStandings,
+  speaking,
+  teamName,
+  type Team,
+  type TeamCard,
+  type TeamStanding,
+} from './team-order'
 import { shortName } from './visible-text'
-import type { WeekStatus } from './week-status'
+import { moveForward, type WeekStatus } from './week-status'
 
 /*
  * A briefing as a short message, put together from its report. "Copy
@@ -21,7 +30,8 @@ import type { WeekStatus } from './week-status'
  * terminal all call these, so they always say the same thing in the same
  * order. No AI and no request; what a message leaves out (titles, names) is
  * decided in statistics/brief-text.ts, and for the weekly status in
- * week-status.ts.
+ * week-status.ts. The message about all teams is put together from what their
+ * cards hold.
  */
 
 /**
@@ -62,7 +72,7 @@ export function flowMessage(
       forecast: report.forecast,
       throughputPerWeek: report.fullWindowThroughput,
       typicalDays: report.metrics.medianCycleTime,
-      comparison: report.periodComparison,
+      change: report.change,
       since: report.changes.since,
       stillSince: report.changes.stillSince,
       readAt: report.loadedAt,
@@ -101,6 +111,95 @@ export function weekMessage(name: string, week: WeekStatus): CopyText {
     lines: week.lines,
     links: (key) => week.links[key],
   })
+}
+
+/** The first words of a team's line: how it stands. */
+const STANDS: Record<TeamStanding, string> = {
+  risk: 'At risk',
+  watch: 'To watch',
+  early: 'Too early to say',
+  track: 'On track',
+}
+/** At most this many things are asked for in one message. */
+const ASKED = 3
+
+type ReadTeam = Team & { card: TeamCard }
+
+/**
+ * All teams in one message: a line for each one at risk or to watch, in the
+ * order of the opening screen, and the others by name. A team without figures
+ * is named too, so nobody takes silence for good news. No titles: what one
+ * team works on is not told to the readers of all the others.
+ */
+export function teamsMessage(ordered: Team[]): CopyText {
+  const teams = speaking(ordered)
+  const read = teams.filter((team): team is ReadTeam => Boolean(team.card))
+  // The day of the figures; a team with older ones says its own beside it.
+  const to = (read.find(({ day }) => !day) ?? read[0])?.card.week.to ?? ''
+  const nameOf = (team: Team) => {
+    const own = team.card?.week.to ?? to
+    return `${teamName(team)}${own === to ? '' : ` (week to ${own})`}`
+  }
+  const named = (label: string, which: Team[]): BriefFact[] =>
+    which.length ? [{ label, text: `${listed(which.map(nameOf))}.` }] : []
+  const standing = (...which: TeamStanding[]) =>
+    read.filter(({ card }) => which.includes(card.standing))
+  const count = countedStandings(read)
+  const request = requestOf(read)
+  return buildLabelledText({
+    title: `${marked(
+      `${teams.length} teams${count && `, ${count}`}`,
+      read[0]?.card.week.madeUp,
+    )}: week to ${to}`,
+    lines: [
+      ...standing('risk', 'watch').map((team) => ({
+        label: `${STANDS[team.card.standing]} · ${nameOf(team)}`,
+        text: team.card.summary,
+      })),
+      ...named(STANDS.early, standing('early')),
+      ...named(STANDS.track, standing('track')),
+      ...named(
+        'No figures',
+        teams.filter(({ card }) => !card),
+      ),
+      ...(read.some(({ partly }) => partly)
+        ? [{ label: 'Not included', text: 'pull requests.' }]
+        : []),
+      ...(request ? [{ label: 'Needed from you', text: request.text }] : []),
+    ],
+    links: request?.links,
+  })
+}
+
+/** One request for all teams: the same work can hold up several of them. */
+function requestOf(
+  read: ReadTeam[],
+): { text: string; links: (key: string) => string | undefined } | undefined {
+  const asked = new Map<string, { href?: string; teams: string[] }>()
+  for (const team of read) {
+    const { waitsFor, links } = team.card.week
+    for (const key of waitsFor) {
+      const known = asked.get(key)
+      asked.set(key, {
+        // Two trackers can have the same key: then no link is the right one.
+        href: known && known.href !== links[key] ? undefined : links[key],
+        teams: [...(known?.teams ?? []), teamName(team)],
+      })
+    }
+  }
+  if (!asked.size) return undefined
+  // What holds up the most teams first.
+  const most = [...asked]
+    .sort(([, left], [, right]) => right.teams.length - left.teams.length)
+    .map(([key, { teams }]) => `${key} (${listed(teams)})`)
+  const more = most.length - ASKED
+  return {
+    text: moveForward([
+      ...most.slice(0, ASKED),
+      ...(more > 0 ? [`${more} more`] : []),
+    ]),
+    links: (key) => asked.get(key)?.href,
+  }
 }
 
 /** A made-up team's message says that it is one, whatever the team is called. */

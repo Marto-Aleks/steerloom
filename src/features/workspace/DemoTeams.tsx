@@ -10,6 +10,7 @@ import {
   madeUpCode,
   madeUpDashboards,
 } from '../../lib/workspace/made-up-teams'
+import { AllTeams } from './AllTeams'
 import { TeamCards } from './TeamCards'
 import { TeamsHeader } from './TeamsHeader'
 import type { TeamCards as Cards } from './use-team-cards'
@@ -38,6 +39,7 @@ function madeUpTeams(): Cards {
       dashboard: dashboards.find((dashboard) => dashboard.id === id)!,
       card,
     })),
+    ranked: order,
     sorted: true,
     headline: teamsHeadline(order),
     ready: true,
@@ -60,7 +62,9 @@ export function DemoTeams({
   const [cards] = useState(madeUpTeams)
   return (
     <div className="workspace-home home screen-stack">
-      <TeamsHeader cards={cards} />
+      <TeamsHeader cards={cards}>
+        <AllTeams cards={cards} />
+      </TeamsHeader>
       <TeamCards
         cards={cards}
         onOpen={({ boardId }, shows) => onOpen(boardId, shows)}

@@ -81,7 +81,7 @@ describe('the weekly status', () => {
         'Checkout · Demo: week to Mon 28 Dec',
         '',
         'Finished: 3 items. A usual week is 3 to 5.',
-        'In progress: 9 items. 4 have taken longer than usual (most finish within 7 days).',
+        'In progress: 9 items. 4 have taken longer than usual (most finish within 8 days).',
         'Forecast: 85% likely that the next 9 items are finished by Mon 18 Jan. A week ago, for 6 items, it was Tue 5 Jan.',
         'Needed from you: If you need something before Mon 18 Jan, tell us which item.',
         '',
@@ -606,7 +606,7 @@ describe('the forecast', () => {
       ]),
     )
     expect(said.Forecast).toBe(
-      '85% likely that the next 9 items are finished by Mon 18 Jan. A week ago it was Thu 7 Jan.',
+      '85% likely that the next 9 items are finished by Mon 18 Jan. A week ago it was Thu 7 Jan. Fewer items finished lately.',
     )
     // So the line above it still says that the work grew.
     expect(said['In progress']).toMatch(/^9 items, up from 0 on Mon 14 Dec\./)
@@ -703,6 +703,30 @@ describe('needed from the reader', () => {
       )['Needed from you'],
     ).toBe(
       '3 of our items wait for work outside our board. Please help move OPS-7 and PAY-31 forward.',
+    )
+  })
+
+  it('keeps all that is waited for, for the request about all teams', () => {
+    const snapshot = board([
+      ...steady,
+      waiting(['PAY-31', 'SEC-2'], 2, 'SHOP-9'),
+      waiting(['OPS-7'], 4, 'SHOP-8'),
+      waiting(['WEB-1', 'PAY-31'], 1, 'SHOP-7'),
+    ])
+    const { waitsFor, links, lines } = weekStatus(
+      snapshot,
+      computeReport(snapshot, DOING, { forecastCheck: false }),
+      [],
+    )
+    expect(lines.at(-1)?.text).toContain('help move OPS-7 and PAY-31 forward.')
+    expect(waitsFor).toEqual(['OPS-7', 'PAY-31', 'SEC-2', 'WEB-1'])
+    expect(links).toMatchObject(
+      Object.fromEntries(
+        waitsFor.map((key) => [
+          key,
+          `https://jira.example.invalid/browse/${key}`,
+        ]),
+      ),
     )
   })
 
@@ -939,6 +963,16 @@ describe('a team with sprints', () => {
     const later = lines(endedDaysAgo(8), SCRUM_DEMO_FILTERS)
     expect(later).not.toHaveProperty('Last sprint')
     expect(later).toHaveProperty('Forecast')
+    // In the message about all teams the date is what matters, on both days.
+    for (const days of [1, 8]) {
+      const snapshot = endedDaysAgo(days)
+      const { outlook } = weekStatus(
+        snapshot,
+        computeReport(snapshot, SCRUM_DEMO_FILTERS, { forecastCheck: false }),
+        runningSprintBriefings(snapshot),
+      )
+      expect(outlook).toMatch(/^85% likely that the next \d+ items are /)
+    }
   })
 
   it('says that a sprint starts on a day still to come, though it runs already', () => {

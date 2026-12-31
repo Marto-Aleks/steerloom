@@ -1,9 +1,12 @@
 import type { AnalysisFilters, FlowBoardSnapshot } from '../../types'
 
-/** The demo dashboard's scope: In progress and Review, the last 30 days. */
+/**
+ * The demo dashboard's scope: In progress and Review, the last 60 days. This
+ * team got clearly quicker against the 60 days before.
+ */
 export const DEMO_FILTERS: AnalysisFilters = {
   selectedColumnIds: ['stage-1', 'stage-2'],
-  windowDays: 30,
+  windowDays: 60,
   ticketTypes: [],
 }
 

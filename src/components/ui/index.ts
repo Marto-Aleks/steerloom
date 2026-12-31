@@ -4,7 +4,7 @@ export {
   type NavigationView,
   type NavigationTheme,
 } from './FloatingNavigation'
-export { CopyButton } from './CopyButton'
+export { CopyButton, CopyPicture } from './CopyButton'
 export { GlassButton } from './GlassButton'
 export { GlassCard } from './GlassCard'
 export { GlassInput, GlassSelect } from './GlassInput'

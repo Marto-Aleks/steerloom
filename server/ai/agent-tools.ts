@@ -1,6 +1,13 @@
 import type { AiJiraIssueEvidence } from '../../src/lib/ai/jira-evidence'
 import type { AiItemPullRequests } from '../../src/lib/ai/pull-request-evidence'
-import type { AiReportContext } from '../../src/lib/ai/report-context'
+import {
+  toAiFigures,
+  type AiReportContext,
+} from '../../src/lib/ai/report-context'
+import {
+  comparePeriods,
+  type AiFinishedWork,
+} from '../../src/lib/ai/compare-periods'
 import {
   finishDatesWhatIf,
   sprintWhatIf,
@@ -47,7 +54,7 @@ export const TOOL_BUDGET = {
   items: 150,
   searches: 8,
   code: 30,
-  whatIfs: 8,
+  calculations: 8,
 }
 /** Items one get_code call returns. */
 const CODE_PER_CALL = 10
@@ -165,6 +172,22 @@ export function describeToolCall(
     const items = wholeNumber(call.args.items)
     return `Forecast when ${items ?? 'these'} ${items === 1 ? 'item' : 'items'} would be finished`
   }
+  if (call.name === 'compare_periods') {
+    const day = (value: unknown) => {
+      const time = Date.parse(typeof value === 'string' ? value : '')
+      return Number.isFinite(time)
+        ? new Date(time).toLocaleDateString('en-GB', {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+            timeZone: 'UTC',
+          })
+        : undefined
+    }
+    const from = day(call.args.after_start)
+    const to = day(call.args.after_end)
+    return `Compare the time ${from ? `since ${from}` : 'since then'}${to ? ` until ${to}` : ''} with the time before`
+  }
   return `Use ${call.name}`
 }
 
@@ -237,7 +260,7 @@ export interface ToolUsage {
   items: number
   searches: number
   code: number
-  whatIfs: number
+  calculations: number
 }
 
 export const newToolUsage = (): ToolUsage => ({
@@ -245,7 +268,7 @@ export const newToolUsage = (): ToolUsage => ({
   items: 0,
   searches: 0,
   code: 0,
-  whatIfs: 0,
+  calculations: 0,
 })
 
 /**
@@ -474,15 +497,20 @@ function bounded(value: unknown): string {
 }
 
 /* ---------------------------------------------------------------------------
- * What-if forecasts: the briefing's own forecasts made again for a changed
- * plan. They read no system and change nothing: they calculate, from facts
- * the briefing already sent, so they need no permission to read the board.
+ * Calculations: the briefing's own forecasts made again for a changed plan,
+ * and two periods of the team compared. They read no system and change
+ * nothing: they calculate, from facts the briefing already sent, so they need
+ * no permission to read the board.
  * ------------------------------------------------------------------------- */
 
-const WHAT_IF_TOOLS = new Set(['sprint_what_if', 'finish_dates_what_if'])
+const CALCULATIONS = new Set([
+  'sprint_what_if',
+  'finish_dates_what_if',
+  'compare_periods',
+])
 
 /** A tool that only calculates from the briefing: nothing is read anywhere. */
-export const isCalculation = (name: string) => WHAT_IF_TOOLS.has(name)
+export const isCalculation = (name: string) => CALCULATIONS.has(name)
 
 /**
  * A tool that needs the person's yes first: one that reads the board. A
@@ -494,8 +522,11 @@ export const isCalculation = (name: string) => WHAT_IF_TOOLS.has(name)
 export const readsTheBoard = (name: string) =>
   !isCalculation(name) && name !== 'get_code'
 
-/** The what-if tools this briefing can answer: none without a forecast. */
-export function whatIfTools(
+/**
+ * The calculations this briefing can answer: no what-if without a forecast,
+ * no comparison without finished work.
+ */
+export function calculationTools(
   context: AiReportContext,
   keyExample: string,
 ): AgentTool[] {
@@ -537,11 +568,33 @@ export function whatIfTools(
         required: ['items'],
       },
     })
+  if (context.finishedWork?.items.length)
+    tools.push(compareTool(context.finishedWork, context.generatedAt))
   return tools
 }
 
-/** Runs a what-if tool on the briefing's facts. */
-export function runWhatIfTool(
+function compareTool(work: AiFinishedWork, readAt: string): AgentTool {
+  const day = (description: string) => ({ type: 'string', description })
+  return {
+    name: 'compare_periods',
+    description: `Compares two periods of this team, in code: items finished a week, the typical time and the time 85% stay within, and for each whether it went up, went down or shows no clear change against the team's own usual ups and downs. Use it for every question whether something got better, worse, faster or slower since a day or an event, and for any two periods someone names; its figures and verdicts are the ones to quote. Days are yyyy-mm-dd, the first and the last day both count. Today is ${readAt.slice(0, 10)}, and finished work is known from ${work.from}. It reads nothing new, and it says what changed, never why.`,
+    parameters: {
+      type: 'object',
+      properties: {
+        after_start: day('First day of the later period.'),
+        after_end: day('Its last day. Leave out for today.'),
+        before_start: day(
+          'First day of the earlier period. Leave both out for the equally long time just before the later one.',
+        ),
+        before_end: day('Last day of the earlier period.'),
+      },
+      required: ['after_start'],
+    },
+  }
+}
+
+/** Runs a calculation on the briefing's facts. */
+export function runCalculation(
   context: AiReportContext,
   call: AgentToolCall,
   usage: ToolUsage,
@@ -551,10 +604,10 @@ export function runWhatIfTool(
     name: call.name,
     content: bounded(value),
   })
-  if (usage.whatIfs >= TOOL_BUDGET.whatIfs)
+  if (usage.calculations >= TOOL_BUDGET.calculations)
     return reply({
       error:
-        'The what-if limit for this answer is used up. Answer with the forecasts you have.',
+        'The calculation limit for this answer is used up. Answer with what you have.',
     })
   if (call.name === 'sprint_what_if') {
     const without = stringList(call.args.without)
@@ -570,7 +623,7 @@ export function runWhatIfTool(
         error:
           'This briefing has no sprint forecast to change. Say that the what-if cannot be calculated.',
       })
-    usage.whatIfs += 1
+    usage.calculations += 1
     const points = context.sprint?.unit === 'points'
     const count = (value: typeof result.now) => ({
       items: value.items,
@@ -624,7 +677,7 @@ export function runWhatIfTool(
         error:
           'This briefing has no finish forecast to make again. Say that the what-if cannot be calculated.',
       })
-    usage.whatIfs += 1
+    usage.calculations += 1
     return reply({
       items: result.items,
       finished_by: {
@@ -650,6 +703,23 @@ export function runWhatIfTool(
         items_finished: result.basis.finished,
       },
       note: 'A date of null is more than a year away. The forecast assumes the pace of the sampled days continues.',
+    })
+  }
+  if (call.name === 'compare_periods' && context.finishedWork) {
+    const { after_start, after_end, before_start, before_end } = call.args
+    const result = comparePeriods(context.finishedWork, context.generatedAt, {
+      afterStart: after_start,
+      afterEnd: after_end,
+      beforeStart: before_start,
+      beforeEnd: before_end,
+    })
+    if ('problem' in result) return reply({ error: result.problem })
+    usage.calculations += 1
+    return reply({
+      earlier: result.earlier,
+      later: result.later,
+      ...toAiFigures(result.figures),
+      note: 'Only "up" and "down" are changes. "no clear change" is within this team\'s usual ups and downs, usualFrom to usualTo, however large it looks. A time of null: too few items finished to compare.',
     })
   }
   return reply({ error: `There is no tool called ${call.name}.` })

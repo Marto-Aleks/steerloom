@@ -199,7 +199,50 @@ describe('AzureDevOpsClient', () => {
       },
     ])
     expect(history.stateCategories['User Story']?.Active).toBe('InProgress')
+    // Read whole: nothing to say about where finished work starts.
+    expect(history).not.toHaveProperty('finishedFrom')
     expect(history.columns[1]).toMatchObject({ name: 'Develop', isSplit: true })
+  })
+
+  it('says from when on the finished work of a large board is whole', async () => {
+    const queries: string[] = []
+    const ids = (count: number) => ({
+      workItems: Array.from({ length: count }, (_, id) => ({ id: id + 1 })),
+    })
+    route({
+      [`/_apis/projects/Web App/teams/${TEAM}`]: { name: 'Checkout' },
+      [`/Web App/${TEAM}/_apis/work/backlogs`]: {
+        value: [
+          {
+            name: 'Stories',
+            type: 'requirement',
+            workItemTypes: [{ name: 'User Story' }],
+          },
+        ],
+      },
+      [`/Web App/${TEAM}/_apis/work/teamsettings/teamfieldvalues`]: {
+        values: [{ value: 'Web App', includeChildren: true }],
+      },
+      [`/Web App/${TEAM}/_apis/work/boards/Stories`]: {
+        columns: [{ id: 'c1', name: 'New', columnType: 'incoming' }],
+      },
+      '/Web App/_apis/wit/workitemtypes/User Story/states': { value: [] },
+      [`/Web App/${TEAM}/_apis/wit/wiql`]: () => {
+        const [, init] = mocks.fetch.mock.lastCall!
+        const { query } = JSON.parse(init.body!) as { query: string }
+        queries.push(query)
+        return ids(query.includes('@Today - 365') ? 2 : 2_001)
+      },
+      '/Web App/_apis/wit/reporting/workitemrevisions': {
+        values: [],
+        isLastBatch: true,
+      },
+    })
+    const history = await client().history(TEAM)
+    expect(queries).toHaveLength(2)
+    expect(history.historyWarnings?.[0]).toMatch(/not changed in the last 12/)
+    const days = (Date.now() - Date.parse(history.finishedFrom!)) / 86_400_000
+    expect(days).toBeCloseTo(365, 1)
   })
 
   it('explains a rejected token, which Azure DevOps answers with a sign-in page', async () => {

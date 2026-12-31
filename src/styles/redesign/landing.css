@@ -752,6 +752,12 @@
   display: inline-block;
 }
 
+/* What moved the date: it lands after the date itself. */
+.sc-forecast__moved {
+  margin: -4px 0 0;
+  color: var(--text-secondary);
+}
+
 .sc-forecast__curve {
   width: 100%;
   height: 64px;
@@ -880,6 +886,11 @@
 .showcase__slide[data-active='true'] .sc-forecast__date {
   animation: sc-rise 420ms var(--sc-ease-out) both;
   animation-delay: calc(350ms + var(--sc-travel));
+}
+
+.showcase__slide[data-active='true'] .sc-forecast__moved {
+  animation: sc-rise 420ms var(--sc-ease-out) both;
+  animation-delay: calc(750ms + var(--sc-travel));
 }
 
 @keyframes sc-travel {
@@ -1912,7 +1923,8 @@
 
   .codeview:not([data-revealed]) .ct,
   .codeview:not([data-revealed]) .ct__side--code,
-  .codeview:not([data-revealed]) :is(.team-card, .teams-section__headline) {
+  .codeview:not([data-revealed])
+    :is(.team-card, .teams-section__headline, .copy-button) {
     opacity: 1;
   }
 }
@@ -1921,8 +1933,17 @@
    section above. The cards are the app's own (setup.css); here one stands
    large and two small beside it. They rise together, then the headline that
    names the first one lands. ---- */
+.teams-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
 .teams-section__headline {
-  margin: 0 0 var(--space-4);
+  margin: 0;
   color: var(--text-primary);
   font-family: var(--font-display);
   font-size: calc(var(--text-title) * 0.9);
@@ -1958,7 +1979,8 @@
   }
 }
 
-.teams-section:not([data-revealed]) :is(.team-card, .teams-section__headline) {
+.teams-section:not([data-revealed])
+  :is(.team-card, .teams-section__headline, .copy-button) {
   opacity: 0;
 }
 
@@ -1967,7 +1989,8 @@
   animation-delay: calc(var(--i) * 60ms);
 }
 
-.teams-section[data-revealed] .teams-section__headline {
+.teams-section[data-revealed]
+  :is(.teams-section__headline, .teams-section__head .copy-button) {
   animation: ld-rise 520ms var(--ld-ease) 520ms both;
 }
 
@@ -2333,10 +2356,10 @@
 .aw-board__stack {
   display: flex;
   width: 100%;
-  min-height: 142px;
+  min-height: 188px;
   flex-direction: column-reverse;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   border-bottom: 1.5px solid var(--separator);
   padding-bottom: 6px;
 }
@@ -2345,8 +2368,8 @@
   display: grid;
   place-items: center;
   width: min(100%, 76px);
-  height: 22px;
-  border-radius: 6px;
+  height: 26px;
+  border-radius: 7px;
   background: color-mix(in srgb, var(--accent) 22%, var(--surface-raised));
   color: var(--accent);
   font-size: 10.5px;
@@ -2358,6 +2381,7 @@
 }
 
 .aw-board__chip[data-key='API-212'] {
+  --aw-ring: var(--chart-alert);
   background: var(--ld-late);
   color: #fff;
 }
@@ -2369,13 +2393,19 @@
   animation: aw-ring 900ms var(--ld-ease) both;
 }
 
+/* The items an answer counts: the ones started since Friday. */
+.aw-board__chip[data-lit='true']:not([data-key='API-212']) {
+  background: var(--accent);
+}
+
 @keyframes aw-ring {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--chart-alert) 45%, transparent);
+    box-shadow: 0 0 0 0
+      color-mix(in srgb, var(--aw-ring, var(--accent)) 45%, transparent);
   }
   100% {
     box-shadow: 0 0 0 10px
-      color-mix(in srgb, var(--chart-alert) 0%, transparent);
+      color-mix(in srgb, var(--aw-ring, var(--accent)) 0%, transparent);
   }
 }
 
@@ -2434,7 +2464,8 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-height: 176px;
+  /* Holds the longest exchange, so the page does not move while they play. */
+  min-height: 252px;
 }
 
 .aw-msg p {
@@ -2548,6 +2579,7 @@
 }
 
 .aw-track {
+  --at: 0.78;
   position: relative;
   display: block;
   height: 5px;
@@ -2561,9 +2593,21 @@
   inset: 0;
   border-radius: inherit;
   background: var(--gradient-brand);
-  transform: scaleX(0.78);
+  transform: scaleX(var(--at));
   transform-origin: left;
   animation: aw-fill 600ms var(--ld-ease) both;
+}
+
+/* A figure that changed: the band is what is usual, the dot lands past it. */
+.aw-track[data-picture='change'] {
+  --at: 0.87;
+}
+
+.aw-track[data-picture='change'] .aw-track__fill {
+  inset-inline: 41% 33%;
+  background: color-mix(in srgb, var(--accent) 32%, var(--separator));
+  transform: none;
+  animation: none;
 }
 
 @keyframes aw-fill {
@@ -2575,7 +2619,7 @@
 .aw-track__runner {
   position: absolute;
   inset: 0;
-  transform: translateX(78%);
+  transform: translateX(calc(var(--at) * 100%));
   animation: aw-travel 600ms var(--ld-ease) both;
 }
 
@@ -2605,6 +2649,28 @@
   100% {
     box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent) 0%, transparent);
   }
+}
+
+/* The questions that come next, as under an answer in the app. */
+.aw-next {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.aw-next span {
+  border: 1px solid var(--separator);
+  border-radius: 999px;
+  padding: 4px 10px;
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: var(--font-weight-semibold);
+  animation: ld-rise 320ms var(--ld-ease) both;
+}
+
+.aw-next span:nth-child(2) {
+  animation-delay: 80ms;
 }
 
 .aw-input {
@@ -2677,10 +2743,6 @@
   .aw-panel {
     border-top: 1px solid var(--separator);
     border-left: 0;
-  }
-
-  .aw-board__stack {
-    min-height: 140px;
   }
 }
 

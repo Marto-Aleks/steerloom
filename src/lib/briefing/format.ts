@@ -45,6 +45,12 @@ export function messageDay(day: Date, weekday = false): string {
   ].join(' ')
 }
 
+/** "A", "A and B", "A, B and C". */
+export const listed = (names: string[]): string =>
+  [names.slice(0, -1).join(', '), ...names.slice(-1)]
+    .filter(Boolean)
+    .join(' and ')
+
 export function formatPercentage(value: number): string {
   return `${value.toFixed(1)}%`
 }
@@ -103,55 +109,6 @@ export function formatCompactDays(value: number | null) {
 
 export function formatThroughput(value: number | null) {
   return value === null ? 'Not available' : `${formatNumber(value)}/week`
-}
-
-export function formatChangeMagnitude(
-  value: number,
-  format: 'count' | 'days' | 'throughput',
-) {
-  if (format === 'days') return `${formatNumber(value)}d`
-  if (format === 'throughput') return `${formatNumber(value)}/week`
-  return formatNumber(value)
-}
-
-export interface TrendDescriptor {
-  direction: 'up' | 'down' | 'flat'
-  tone: 'positive' | 'negative' | 'neutral'
-  /** Short visible label, e.g. "+3 vs previous 30 days". */
-  label: string
-  /** Full spoken label for assistive technology. */
-  description: string
-}
-
-// Compares a metric with the previous period. Differences under 0.05 count as
-// no change, matching the period-comparison table.
-export function describeTrend(
-  current: number | null,
-  previous: number | null,
-  format: 'count' | 'days' | 'throughput',
-  betterWhen: 'higher' | 'lower',
-  periodDays: number,
-): TrendDescriptor | null {
-  if (current === null || previous === null) return null
-  const difference = current - previous
-  const period = `previous ${periodDays} days`
-  if (Math.abs(difference) < 0.05) {
-    return {
-      direction: 'flat',
-      tone: 'neutral',
-      label: `Unchanged vs ${period}`,
-      description: `Unchanged compared with the ${period}`,
-    }
-  }
-  const increased = difference > 0
-  const favorable = increased ? betterWhen === 'higher' : betterWhen === 'lower'
-  const magnitude = formatChangeMagnitude(Math.abs(difference), format)
-  return {
-    direction: increased ? 'up' : 'down',
-    tone: favorable ? 'positive' : 'negative',
-    label: `${increased ? '+' : '−'}${magnitude} vs ${period}`,
-    description: `${increased ? 'Up' : 'Down'} ${magnitude} compared with the ${period}; ${favorable ? 'favourable' : 'unfavourable'} movement`,
-  }
 }
 
 const WEEK_MS = 7 * 86_400_000

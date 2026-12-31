@@ -163,6 +163,19 @@ describe('a board as the server read it', () => {
     expect(snapshot.historyWarnings).toEqual(['one', 'two', 'three'])
   })
 
+  it('knows from when on the finished work of a large board is whole', async () => {
+    const finishedFrom = '2025-12-28T09:00:00.000Z'
+    const read = (sent: unknown) =>
+      boardFromProvider(
+        { id: 'c_1', provider: 'jira' },
+        '42',
+        jiraPayload({ finishedFrom: sent }),
+      )
+    expect((await read(finishedFrom)).finishedFrom).toBe(finishedFrom)
+    expect(await read(undefined)).not.toHaveProperty('finishedFrom')
+    expect(await read(42)).not.toHaveProperty('finishedFrom')
+  })
+
   it('adds no warnings and no sprints when the board sent none', async () => {
     const snapshot = await boardFromProvider(
       { id: 'c_1', provider: 'jira' },

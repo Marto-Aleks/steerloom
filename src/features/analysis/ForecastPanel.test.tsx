@@ -149,6 +149,64 @@ describe('ForecastPanel', () => {
     expect(chance('Friday')).toMatch(/^62% chance/)
   })
 
+  it('says why the date moved, and offers to ask what would win the days back', () => {
+    const onAsk = vi.fn()
+    const moved = (change: 'later' | 'earlier'): FlowSince => ({
+      comparedWith: 'last week',
+      finished: [],
+      date: {
+        then: '2026-06-01',
+        now: '2026-06-12',
+        itemsThen: change === 'later' ? 2 : 8,
+        itemsNow: 5,
+        days: 11,
+        change,
+        causes: { passed: 7, work: 4, pace: 0, named: ['work'] },
+      },
+    })
+    const panel = (since: FlowSince) => (
+      <ForecastPanel
+        onAsk={onAsk}
+        since={since}
+        result={{
+          simulatedDays: 1,
+          daily: [],
+          forecast: {
+            basis,
+            finishCurrentWork: {
+              items: 5,
+              p50: '2026-06-05',
+              p70: '2026-06-07',
+              p85: '2026-06-12',
+              p95: '2026-06-14',
+              beyondYear: false,
+              withinTwoWeeksPercent: 62,
+            },
+            nextTwoWeeks: { atLeastItemsP85: 4, itemsP50: 6 },
+          },
+        }}
+      />
+    )
+    const { container, rerender } = render(panel(moved('later')))
+    const said = () => container.querySelector('.forecast__chance')!.textContent
+    expect(said()).toMatch(
+      /last week: a week passed and 3 more items are in progress\. 62% chance/,
+    )
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Ask AI what would win the days back',
+      }),
+    )
+    expect(onAsk).toHaveBeenLastCalledWith(
+      'Why did our forecast date move, and what would win the days back?',
+    )
+    rerender(panel(moved('earlier')))
+    expect(said()).toMatch(/last week: 3 fewer items are in progress\. 62%/)
+    expect(
+      screen.getByRole('button', { name: 'Ask AI what could change this' }),
+    ).toBeVisible()
+  })
+
   it('explains why no forecast is shown', () => {
     render(
       <ForecastPanel

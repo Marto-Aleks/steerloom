@@ -12,11 +12,14 @@
  * package, so it must describe the program as it is now.
  */
 export const RELEASE = {
-  version: '2026.12.25.2',
+  version: '2026.12.31',
   notes: [
-    'In a briefing, an item that passed the usual limit since the last working day says “newly late” in the card that lists it',
-    'When the 85% date has moved, the forecast card says what it was before, and on which day',
-    'The “Since Friday” line above a briefing’s cards is gone, because it repeated them. The team cards and Copy briefing still say what changed',
+    'When the 85% date moves, the forecast card says why: more items in progress, or fewer finished lately. Copy briefing, the weekly status and Terminal say it too',
+    'Better or worse shows only when a change is more than your team’s usual ups and downs. Otherwise a card says “No clear change”, or that it is too early to compare',
+    'Ask Steerloom AI “Did we get better since 1 October?” or “What would win the days back?”. Code does the maths, and it says when it is too early to tell',
+    'Weekly status, all teams: one click on the opening screen copies one message about all your teams, the one that needs you most first',
+    'Steerloom AI reads your board when a question needs it, without asking first. Turn off, in the chat, stops that for every board in this browser',
+    'Fixed: Stop, in the chat, sent the question again. After an update, typing steerloom starts the new version, also when the one before still runs',
   ],
 } as const
 

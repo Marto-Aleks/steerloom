@@ -105,6 +105,11 @@ export interface FlowBoardSnapshot {
   transitions: FlowTransition[]
   loadedAt: string
   historyWarnings?: string[]
+  /**
+   * Set where a large board was not read whole: finished work is complete
+   * from this moment on (ISO), and has gaps before it.
+   */
+  finishedFrom?: string
   /** Scrum boards only: their sprints and each item's sprint history. */
   sprints?: SprintData
 }

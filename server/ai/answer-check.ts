@@ -1,4 +1,7 @@
-import type { AiReportContext } from '../../src/lib/ai/report-context'
+import {
+  withoutToolData,
+  type AiReportContext,
+} from '../../src/lib/ai/report-context'
 
 /*
  * What an answer may rest on, whatever model wrote it: the briefing's facts,
@@ -144,17 +147,6 @@ export function untracedFigures(answer: string, seen: SeenEvidence): string[] {
   ]
 }
 
-/**
- * Everything in the briefing itself, as the model is given it: without the
- * code trail and the forecast's daily sample, which only tools read.
- */
-export function seenInBriefing(context: AiReportContext): SeenEvidence {
-  const forecast =
-    context.forecast && !('unavailable' in context.forecast)
-      ? { ...context.forecast, sampledDaily: undefined }
-      : context.forecast
-  return see(
-    newSeen(),
-    JSON.stringify({ ...context, codeLookup: undefined, forecast }),
-  )
-}
+/** Everything in the briefing itself, as the model is given it. */
+export const seenInBriefing = (context: AiReportContext): SeenEvidence =>
+  see(newSeen(), JSON.stringify(withoutToolData(context)))

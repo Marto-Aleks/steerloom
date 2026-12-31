@@ -47,18 +47,26 @@ export async function stopRunning(
 }
 
 /**
- * What runs for this home folder when `steerloom` is about to start. A
- * Steerloom that cannot prove whose it is, is most likely this person's
- * earlier version, from before the access key. It accepts their stop code, so
- * this version starts in its place. Anyone else's goes on answering: `other`.
+ * What runs for this home folder when `steerloom` is about to start. The
+ * version that is typed is the one that runs afterwards: this person's running
+ * copy of another version is stopped, and named in `replaced`. A Steerloom
+ * that cannot prove whose it is, is most likely theirs from before the access
+ * key. It accepts their stop code too. Anyone else's goes on answering:
+ * `other`.
  */
 export async function makeWay(
   home: string,
+  version: string,
   ask: Ask = askThisComputer,
-): Promise<{ own?: OwnCopy; other?: number; replaced?: true }> {
+): Promise<{ own?: OwnCopy; other?: number; replaced?: string }> {
   const found = await findCopy(home, ask)
-  if (!found.other) return found
+  if (found.own ? found.own.version === version : !found.other) return found
   await stopRunning(home, ask)
   const now = await findCopy(home, ask)
-  return now.own || now.other ? now : { replaced: true }
+  if (now.own || now.other) return now
+  return {
+    replaced: found.own
+      ? `Steerloom ${found.own.version}`
+      : 'An earlier version',
+  }
 }

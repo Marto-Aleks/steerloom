@@ -136,16 +136,21 @@ export function looksLikeCard(answer: string): boolean {
   return trimmed.startsWith('{') || trimmed.startsWith('```json')
 }
 
+/** Whether a card can be shown: valid JSON that says something. */
+export function isReadableCard(answer: string): boolean {
+  const raw = readCardJson(answer)
+  return Boolean(raw && text(raw.verdict) && text(raw.next))
+}
+
 export function checkAnswerCard(
   answer: string,
   context: AiReportContext,
   evidence: CardEvidence,
 ): AnswerCard | null {
   const raw = readCardJson(answer)
-  if (!raw) return null
+  if (!raw || !isReadableCard(answer)) return null
   const verdict = text(raw.verdict)
   const next = text(raw.next)
-  if (!verdict || !next) return null
 
   const known = knownKeys(context)
   const isKnown = (key: string) =>

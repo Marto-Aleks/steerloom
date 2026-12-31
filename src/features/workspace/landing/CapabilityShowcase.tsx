@@ -225,6 +225,9 @@ function ForecastVisual({ playing }: { playing: boolean }) {
         <span className="sc-forecast__count">{shown}%</span> likely by{' '}
         <span className="sc-forecast__date">Nov 14</span>
       </p>
+      <p className="sc-forecast__moved">
+        Was Nov 5 on Friday: 3 more items are in progress.
+      </p>
       <svg
         className="sc-forecast__curve"
         viewBox="0 0 520 64"
@@ -289,9 +292,9 @@ const slides: ReadonlyArray<{
   {
     id: 'forecast',
     title: 'Know when current work will finish',
-    body: 'Dates with odds, not guesses.',
+    body: 'A date with odds, and the reason when it moves.',
     description:
-      'A forecast: 85% likely by November 14, based on 8 weeks of the team’s throughput.',
+      'A forecast: 85% likely by November 14, based on 8 weeks of the team’s throughput. On Friday it was November 5; it moved because 3 more items are in progress.',
     render: (playing) => <ForecastVisual playing={playing} />,
   },
 ]

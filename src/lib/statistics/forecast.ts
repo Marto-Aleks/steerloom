@@ -113,13 +113,8 @@ export function forecastThroughput({
     const index = Math.floor((time - sampleStart) / DAY_MS)
     daily[index] = (daily[index] ?? 0) + 1
   })
-  const completedItems = daily.reduce((sum, value) => sum + value, 0)
-  const basis: ForecastBasis = {
-    sampleStart: isoDay(sampleStart),
-    sampleEndExclusive: isoDay(sampleEnd),
-    sampledDays: days,
-    completedItems,
-  }
+  const basis = basisOf(daily, sampleStart)
+  const { completedItems } = basis
 
   if (days < FORECAST_MIN_SAMPLE_DAYS) {
     return {
@@ -134,6 +129,38 @@ export function forecastThroughput({
     }
   }
 
+  return {
+    ...simulate(daily, sampleStart, currentWorkInProgress, trials),
+    daily,
+  }
+}
+
+/**
+ * The forecast for another amount of work, from the days a forecast was drawn
+ * from: the same days and the same amount give the same dates again.
+ */
+export function forecastFrom(
+  daily: number[],
+  /** The first of those days (yyyy-mm-dd). */
+  sampleStart: string,
+  currentWorkInProgress: number,
+): ThroughputForecast {
+  return simulate(
+    daily,
+    Date.parse(sampleStart),
+    currentWorkInProgress,
+    FORECAST_TRIALS,
+  ).forecast
+}
+
+function simulate(
+  daily: number[],
+  sampleStart: number,
+  currentWorkInProgress: number,
+  trials: number,
+): { forecast: ThroughputForecast; simulatedDays: number } {
+  const days = daily.length
+  const sampleEnd = sampleStart + days * DAY_MS
   const items = Math.max(0, Math.floor(currentWorkInProgress))
   const random = mulberry32(seedFrom(daily, items, sampleStart))
   const trialCount = Math.max(1, Math.floor(trials))
@@ -193,7 +220,7 @@ export function forecastThroughput({
 
   return {
     forecast: {
-      basis,
+      basis: basisOf(daily, sampleStart),
       finishCurrentWork,
       nextTwoWeeks: {
         atLeastItemsP85: horizonCounts[atLeastIndex(trialCount, 0.85)] ?? 0,
@@ -201,7 +228,15 @@ export function forecastThroughput({
       },
     },
     simulatedDays,
-    daily,
+  }
+}
+
+function basisOf(daily: number[], sampleStart: number): ForecastBasis {
+  return {
+    sampleStart: isoDay(sampleStart),
+    sampleEndExclusive: isoDay(sampleStart + daily.length * DAY_MS),
+    sampledDays: daily.length,
+    completedItems: daily.reduce((sum, value) => sum + value, 0),
   }
 }
 

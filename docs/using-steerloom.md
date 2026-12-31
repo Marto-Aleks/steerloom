@@ -32,7 +32,9 @@ speaks about the sprint. The cards fill one by one, and any briefing can be
 opened meanwhile. When a board cannot be read again, its card keeps the figures
 it had and says so. A card does not wait long for GitHub: while pull requests
 are still being read, or when they could not be read, the line above the cards
-says so, as something that waits there would be missing.
+says so, as something that waits there would be missing. With two teams or
+more, **Weekly status, all teams** beside the headline copies
+[one message about all of them](#weekly-status).
 
 Until the page is loaded again, a board is read again only when you ask for it
 (**Read again**, **Try again**, opening its briefing or saving its settings),
@@ -46,16 +48,17 @@ briefing you read last, which reads that board.
 
 What a card's status means:
 
-| Status        | A team without a running sprint                                                                                                                                                                                                                                                                                                                               | With a running sprint                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| **At risk**   | At least two items past the usual limit, a third or more of the active work, and one and a half times this team's own usual share. It needs ten finished items to know what is usual. A week or more without any move on the board, such as a holiday, is not counted while it lasts and for two weeks after, unless such quiet weeks are usual for the team. | The Sprint tab says the sprint is at risk.                       |
-| **Watch**     | There is something to raise, or the 85% date is further away than in each of the last four weeks, by three days and by a fifth.                                                                                                                                                                                                                               | There is something to raise, or the sprint is past its end date. |
-| **Too early** | Fewer than ten items finished in the period measured, and nothing to raise.                                                                                                                                                                                                                                                                                   | No forecast yet, and nothing to raise.                           |
-| **On track**  | None of these.                                                                                                                                                                                                                                                                                                                                                | None of these.                                                   |
+| Status        | A team without a running sprint                                                                                                                                                                                                                                                                                                                                                                                                                   | With a running sprint                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| **At risk**   | At least two items past the usual limit, a third or more of the active work, and one and a half times this team's own usual share. It needs ten finished items to know what is usual. A week or more without any move on the board, such as a holiday, is not counted while it lasts and for two weeks after, unless such quiet weeks are usual for the team.                                                                                     | The Sprint tab says the sprint is at risk.                       |
+| **Watch**     | There is something to raise; or the 85% date is further away than in each of the last four weeks, by three days and by a fifth; or, by [a clear change](#a-clear-change-or-not) against the period before, fewer items finish or a typical item takes longer. Longer times do not count while the team clearly finishes more. Neither counts while a break without any move on the board, such as a holiday, fills a fifth or more of the period. | There is something to raise, or the sprint is past its end date. |
+| **Too early** | Fewer than ten items finished in the period measured, and nothing to raise.                                                                                                                                                                                                                                                                                                                                                                       | No forecast yet, and nothing to raise.                           |
+| **On track**  | None of these.                                                                                                                                                                                                                                                                                                                                                                                                                                    | None of these.                                                   |
 
 It is a judgement by fixed rules on what the board shows. A team in trouble that
 does not show it on the board can still read **On track**, and a healthy team can
-read **At risk** after an unusual week. Where nothing on the board has moved for
+read **At risk** after an unusual week, or **Watch** for a few weeks after a
+holiday in which part of the team worked. Where nothing on the board has moved for
 five weekdays, the card of a team without a running sprint says since when: you
 know whether it was a holiday.
 
@@ -135,9 +138,11 @@ The briefing reads top to bottom with each fact shown once: the headline; the
 items past the usual limit, where "newly late" marks those that passed it
 since the last working day, with **Where work sits now** beside them; **Needs a
 decision today**, one row per signal; **When current work could finish**, which
-says what the 85% date was on that day if it moved; and **How the team is trending**, three numbers
-(throughput, cycle time, usual limit) with their change against the previous
-period and a small trend line, above two charts side by side: items finished
+says what the 85% date was on that day if it moved, and
+[why it moved](#why-the-date-moved); and **How the team is trending**, three numbers
+(throughput, cycle time, usual limit) with
+[a change against the previous period](#a-clear-change-or-not) where there is a
+clear one, and a small trend line, above two charts side by side: items finished
 each week, and how long each finished item took. Method notes sit behind
 **How it's calculated** links instead of under every card. Each one explains
 the number in plain words: what it means, how it was read off this report's
@@ -162,13 +167,17 @@ below is not shown as a label; it decides which headline is used:
   or a critical signal fired.
 - **Watch**: a warning signal (for example work piling up in one stage or a
   throughput drop), the 85% date further away than in each of the last four
-  weeks (by three days and by a fifth), or fewer than ten finished items.
+  weeks (by three days and by a fifth), fewer items finishing or a typical item
+  taking longer than in the previous period by
+  [a clear change](#a-clear-change-or-not), or fewer than ten finished items.
 - **Steady**: none of the above.
 
 The summary is one sentence: the usual limit (P85) and the number of finished
-items it is based on, plus how typical time changed against the previous period when it changed and both periods have
-data. Other signals get one row each under **Needs a decision today**; its
-count includes the hero card above it. "Where work sits now" shows active
+items it is based on, plus how typical time changed against the previous period
+when that is [a clear change](#a-clear-change-or-not), or that only the slowest
+items take longer, as they do when old ones get closed. Other signals get one
+row each under **Needs a decision today**; its count includes the hero card
+above it. "Where work sits now" shows active
 items per measured stage and the share of finished items' time each stage
 took. A stage is a pile-up when finished work spent 60% or more of its measured
 time there, at least four active items sit there now, and they are clearly more
@@ -183,9 +192,33 @@ performance. **Active items have no owner** fires when at least three active
 items are assigned to nobody, and only on boards where someone holds work, so a
 team that does not use the field is never flagged. Names are read with the board for the report and never saved.
 
-When the earlier
-period has partial history, a note under **How the team is trending** says the
-changes are a rough guide.
+## A clear change, or not
+
+Work never finishes evenly: with nothing changed, one month can easily bring a
+third more items than the month before. So Steerloom shows an arrow only when a
+figure moved by more than this team's usual ups and downs. The cards say one of
+four things:
+
+| On the card                 | What it means                                                                                                                             |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| **+1.8/week vs previous …** | More than this team's usual ups and downs explain.                                                                                        |
+| **No clear change**         | Within them, however large the difference looks.                                                                                          |
+| **Too few items**           | Fewer than five items finished in one of the two periods, or so few a week that chance alone could explain any difference in their times. |
+| **Too early to compare**    | Finished work covers fewer than ten weeks, or does not go back to the start of the earlier period.                                        |
+
+**How it's calculated** gives both values and the range that is usual for the
+team.
+
+What is usual comes from the team's own last half year. Steerloom deals its
+weeks out at random into two periods of the same length, a thousand times, and
+calls a change clear when at most 3 in 100 of them differ as much. A team with
+uneven weeks needs a larger change than a steady one. The rule is not perfect:
+on a team that did not change, about one comparison in ten still shows an arrow
+on one of the three figures, and a real improvement of a small team can stay
+"no clear change" for a while. A longer period sees more.
+
+The headline, **Copy briefing**, `steerloom brief` and Steerloom AI go by the
+same rule. It says that something changed, never why.
 
 ## Item keys
 
@@ -203,8 +236,9 @@ title (Jira summary, Trello card name, Azure DevOps title), which is also
 searchable in the active-work review. Titles are loaded with the board and
 shown in the browser. The report the AI receives carries no item titles: it
 has the figures, the project key and item keys, the names of the board, its
-stages, its item types and its sprint with the sprint goal, and your team
-notes. When it reads items from the board it sees their titles too (see
+stages and item types, its sprints with their goals, your team notes and, when
+one person holds at least 40% of the active items, that person's name. When it
+reads items from the board it sees their titles too (see
 [Steerloom AI](#steerloom-ai)). Keys the AI
 mentions that are not on the board get a link built from the board's own
 link shape (Jira `…/browse/KEY`, Azure `…/_workitems/edit/ID`); Trello card
@@ -215,7 +249,8 @@ links cannot be built from a key. The demo board carries fictional titles.
 Every briefing shows the same things, whatever the board: Throughput (the
 number and the weekly chart), Cycle time and the usual limit (P85), the chart
 of each finished item, the items past the usual limit with the active-work
-review, and the change against the previous period on each number. New
+review, and on each number whether it clearly changed against the previous
+period. New
 dashboards read the last 90 days.
 
 Earlier versions offered a Daily or Weekly review and a choice of metrics,
@@ -241,9 +276,10 @@ rest, and sentences that only explain a rule are left out.
 Under the signals come up to three lines on the team as a whole:
 **Forecast** (the date by which as many items as are active now are 85% likely
 to be finished), **Flow** (throughput and typical time, each with its change
-against the previous period when that period's history is complete) and **Since
-Friday**, or **Since yesterday** (what finished, what is newly late, and the
-85% date when it moved). A line with nothing to say is left out. When nothing needs
+against the previous period when that is a clear one, or that there is no clear
+change) and **Since Friday**, or **Since yesterday** (what finished, what is
+newly late, and the 85% date when it moved, with the reason). A line with nothing
+to say is left out. When nothing needs
 raising, the message says so with the briefing's headline. The last line says
 "From Steerloom".
 
@@ -278,7 +314,8 @@ a briefing, puts a message for stakeholders on the clipboard, up to four lines l
   without passing them is named apart. Either way it counts the item types you
   measure.
 - **In progress:** how many now, and how many are past the usual limit.
-- **Forecast:** the 85% date and, when it clearly moved, what it was a week ago.
+- **Forecast:** the 85% date and, when it clearly moved, what it was a week ago
+  and what moved it: for how many items it was, or fewer items finished lately.
   With a running sprint, how many of all its items are likely to be done, and
   how many were added or taken out since then. An item closed as Won't Do counts
   as taken out.
@@ -289,6 +326,16 @@ saved. It names no people. Trello and Azure DevOps do not tell Steerloom which
 items wait for another one, so there the ask is never about that. Read it before
 you send it: the names of the team and its sprint are in it, and up to four item
 titles, in quotation marks and with "…" in place of a web or mail address.
+
+**All teams in one message.** With two teams or more, **Weekly status, all
+teams** beside the headline of the opening screen copies one message for the
+people who follow all of them. It has a line for each team at risk or to watch,
+the one that needs you most first: why, and when its work could be done. The
+teams on track are named together, and so are those without figures, so silence
+is never taken for good news. At the end stands one request: it names up to
+three items outside the teams' boards that hold up their work, each with the
+team that waits, and counts the rest. It has no item titles and no people's
+names, needs no AI key and reads nothing: it is made from the cards.
 
 ### In Terminal or PowerShell
 
@@ -374,10 +421,9 @@ trail with **get_code**, shown in the panel like its Jira reads ("Read the code
 trail of MMA-1814"). It makes no new GitHub request: it looks the item up in
 what the briefing already loaded, up to 200 items, and that list is never
 written into the prompt; only the items it asks for are read, at most 30 per
-answer. Like a what-if, it reads nothing from the board, so it asks no
-permission: what it returns is the same timing, counts and sizes the summary
-holds for other items, with no people and no comment text. Reading the board
-itself still asks first.
+answer. Like a what-if, it reads nothing from the board, so it works with board
+reading turned off too: what it returns is the same timing, counts and sizes
+the summary holds for other items, with no people and no comment text.
 
 Only timing is used. Steerloom compares authors and reviewers on the server, so
 an author's own reply is not counted as a review, but never keeps or shows
@@ -619,24 +665,23 @@ with two read-only tools, a few calls at a time, and follows what it finds,
 for example from a stuck item to the item blocking it:
 
 - **Read items**: title, status, assignee, priority, type and dates for up to
-  25 items; with detail, also the description, recent comments, the history of
-  status and assignee changes, parent, children and links for up to 5. On
-  Trello, detail adds the card description, checklists, comments, list moves
-  and member changes; on Azure DevOps, the description, acceptance criteria,
-  comments, state and assignee history and work item links.
+  25 items; with detail, also the description, recent comments, other fields
+  such as labels, the history of its changes, parent, children and links for up
+  to 5. On Trello, detail adds the card description, checklists, comments, list
+  moves and member changes; on Azure DevOps, the description, acceptance
+  criteria, comments, the history of its changes and work item links.
 - **Search items**: by words in the title, status or list, assignee (or
   unassigned), type or label, parent or epic, open or finished, and changed
   within or unchanged for a number of days. Searches stay inside the board's
   project and are built from these filters, never from text the model writes.
 
-The first time a question needs the board, the panel lists what the
-assistant wants to read. **Allow Jira** (or Trello, or Azure DevOps) lets it
-read boards from then on, in this browser: you are asked once, not per
-board or per chat,
-and the top of the panel says "Reads Jira when a question needs it, read-only"
-with **Turn off** next to it. **Continue without** answers from the report
-alone and is never remembered. When a question asks about each item in a set,
-the assistant reads all of them, five in detail at a time. Each answer is
+It reads without asking first: what it reads goes to the AI service you
+connected, and nowhere else. The top of the panel says "Reads Jira when a
+question needs it, read-only" (or Trello, or Azure DevOps) with **Turn off**
+next to it, which also ends an answer being written. Turned off, answers come
+from the report alone, on every board in this browser, until you turn it on
+again. While it works, the panel shows what it is reading. When a question asks
+about each item in a set, the assistant reads all of them, five in detail at a time. Each answer is
 limited to eight rounds of reading, eight searches and 30 items read in
 detail; when a limit stops it, the unread keys are listed once at the end.
 Under each answer, the panel lists the items that were checked.
@@ -648,8 +693,18 @@ and explains it; it does not work the numbers out itself. On a running sprint
 the answer sets the items and points then likely done beside today's. On any
 board with a forecast it gives the finish dates for that many items, from the
 same daily throughput as the briefing's forecast. A what-if reads nothing from
-the board, so it asks no permission. Each remaining item keeps its own chance:
+the board. Each remaining item keeps its own chance:
 the forecast does not model people being freed up by a change.
+
+**Did we get better?** Ask it since any day ("Did we get better since 1
+October?"), or for any two periods, and Steerloom compares them in code: items
+finished a week, typical time and the time 85% stay within, each up, down or
+[no clear change](#a-clear-change-or-not). Without an earlier period it takes
+the equally long time just before or, when the finished work does not go back
+that far, what there is of it, at least four weeks. With less than that, the
+answer is that it is too early to tell. The AI explains the result
+and does not judge it itself. An empty chat offers the question for the start
+of the quarter when the board has the history for it.
 
 **What an answer rests on.** Steerloom checks this itself, whichever model
 wrote the answer. On a card, a reason about an item nobody read is marked "Not
@@ -660,6 +715,10 @@ checked: KEY is not in this briefing or in what Steerloom AI read."
 While an answer is being written, **Stop** ends it and puts the question back
 in the box. When the model declines to answer, the panel says so.
 
+A made-up team has no board behind it, so there Steerloom AI answers from the
+briefing: it reads no items, and makes the forecast again and compares periods
+as on your own boards.
+
 Item keys in answers work like keys everywhere else in Steerloom: they link
 to the item and show its title on hover, including items the assistant read
 that are not in the briefing.
@@ -667,10 +726,10 @@ that are not in the briefing.
 Company AI gateways that do not accept tool definitions are detected on the
 first question and answered with the earlier planner instead: it proposes one
 bounded check (named keys, delayed work, outliers, re-entered items or a
-stage), which the person allows the same way. The panel then says **Limited
-mode**: on that AI service there is no board search, no pull-request lookup
-and no what-if forecast. A model or service that accepts tool definitions
-(function calling) ends it.
+stage), unless board reading is turned off. The panel then says **Limited
+mode**: on that AI service there is no board search, no pull-request lookup,
+no what-if forecast and no comparing of periods. A model or service that
+accepts tool definitions (function calling) ends it.
 
 Neither the agent nor the planner writes its own JQL or WIQL, sees
 credentials, or writes to the board. A busy or overloaded AI service (408,
@@ -691,8 +750,9 @@ stops. It is never written to a file, to the log or to the browser's storage.
 AI receives a minimized report snapshot and bounded,
 authorized provider evidence; credentials, emails, attachments, worklogs, and
 arbitrary custom fields are excluded. The forecast's daily counts of finished
-items travel with the snapshot for what-if questions and are not written into
-the prompt. Model-service retention is governed by the configured enterprise
+items, and for each finished item its day and its days in work, travel with the
+snapshot as far as Steerloom's own server, for what-if questions and
+comparisons. They are not written into the prompt. Model-service retention is governed by the configured enterprise
 provider.
 
 ### Forecast
@@ -745,6 +805,26 @@ What it means and what it does not:
   matters; the 50% date is a coin flip.
 - It is not shown when there is too little history: fewer than 14 days of
   history or fewer than 10 finished items in the sampled window.
+
+### Why the date moved
+
+When the 85% date moved by more than time alone moves it, the forecast card
+says what it was and why: "Was 1 Jan on Friday: 3 more items are in progress."
+**Copy briefing** and `steerloom brief` say the same.
+
+Steerloom finds the reason in code. It makes the forecast again with only the
+work in progress changed, then with only the pace changed, and counts the days
+each one brings. It names what brought at least a quarter of the move and can be
+seen on the board: more or fewer items in progress, more or fewer items finished
+lately. "Fewer items finished lately" is said only when the last week, or each of
+the last few, was below a usual week of this team. The forecast's pace also falls
+when a strong week becomes too old to count; that is not called a slowdown. When
+nothing stands out, it names none. What is behind it, such as a holiday, the
+board does not say.
+
+When the date slipped, the link on the card asks Steerloom AI **what would win
+the days back**. It has the days each reason brought, and can make the forecast
+again for fewer items.
 
 ## Metric definitions
 

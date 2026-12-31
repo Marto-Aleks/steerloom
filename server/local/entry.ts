@@ -70,6 +70,13 @@ async function moveFromEarlierInstall(): Promise<boolean> {
   return true
 }
 
+/** The version that is typed is the one that runs: another one is stopped. */
+async function clearTheWay() {
+  const found = await makeWay(layout.home, RELEASE.version)
+  if (found.replaced) say(`${found.replaced} was running. It was stopped.`)
+  return found
+}
+
 async function main() {
   if (process.env[SUPERVISOR_ENV] || process.argv.includes('--no-supervisor')) {
     await import('./main')
@@ -87,13 +94,12 @@ async function main() {
         process.exitCode = 1
         return
       }
-      const { own, other, replaced } = await makeWay(layout.home)
+      const { own, other } = await clearTheWay()
       if (other) {
         say(notReplaced(other, layout.home))
         process.exitCode = 1
         return
       }
-      if (replaced) say('An earlier version was running. It was stopped.')
       detach({
         execPath: process.execPath,
         script,
@@ -104,9 +110,11 @@ async function main() {
         rotate: !own,
       })
       say(
-        own
-          ? `Steerloom is already running at ${addressOf(own.port)}`
-          : `Steerloom is starting at ${addressOf(portOf(layout.home))}`,
+        !own
+          ? `Steerloom is starting at ${addressOf(portOf(layout.home))}`
+          : own.version === RELEASE.version
+            ? `Steerloom is already running at ${addressOf(own.port)}`
+            : `Steerloom ${own.version} did not stop when asked. It is still running at ${addressOf(own.port)}`,
       )
       say('Print a briefing with: steerloom brief')
       say('Stop it with: steerloom stop')
@@ -122,6 +130,9 @@ async function main() {
       })
       return
     case 'supervise':
+      // For the copy that `steerloom` starts in the background, the way is
+      // clear already. What stays in it is named by the server itself.
+      if (!process.argv.includes(SUPERVISE)) await clearTheWay()
       runSupervisor({
         execPath: process.execPath,
         script,
@@ -149,7 +160,9 @@ async function main() {
             ? notProven(other, layout.home)
             : 'Steerloom is not running. Start it with: steerloom',
       )
-      say(`Installed version: ${RELEASE.version}`)
+      say(
+        `Installed version: ${RELEASE.version}${own && own.version !== RELEASE.version ? ' (type steerloom to start it)' : ''}`,
+      )
       say(`Your data and settings: ${layout.home}`)
       return
     }

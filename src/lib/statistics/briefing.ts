@@ -1,7 +1,7 @@
 import type { AgingWorkItem } from './aging-work'
 import type { DataQualityStatus } from './data-quality'
 import type { FocusSignal } from './focus-now'
-import type { FlowPeriodComparison } from './flow-evidence'
+import type { FigureChange, PeriodChange } from './real-change'
 import { isPileUp } from './stage-time'
 
 /*
@@ -14,8 +14,9 @@ import { isPileUp } from './stage-time'
  *  attention     at least one active item is past the usual limit (P85), or a
  *                critical signal fired.
  *  watch         a warning signal fired (work piling up in one stage, fewer
- *                items finishing), fewer than SMALL_SAMPLE items finished, or
- *                the forecast date is further away than in the last weeks.
+ *                items finishing), the forecast date is further away than in
+ *                the last weeks, the team clearly slowed down against the
+ *                period before, or fewer than SMALL_SAMPLE items finished.
  *  steady        everything else: healthy or informational signals only.
  */
 
@@ -36,7 +37,10 @@ export interface BriefingInput {
   activeCount: number
   beyondLimitCount: number
   reenteredCount?: number
-  comparison?: FlowPeriodComparison | null
+  /** Against the period before; null without a fixed period. */
+  change?: PeriodChange | null
+  /** What clearly got worse in it, if that says something about the team. */
+  slowed?: Slowdown
   dataQuality?: DataQualityStatus
   /** The 85% date is further away than in each of the last four weeks. */
   dateLater?: boolean
@@ -77,7 +81,7 @@ export function buildBriefing(input: BriefingInput): Briefing {
   )
   const critical = signals.some((signal) => signal.severity === 'critical')
   const facts = `Half of the ${countOf(completedCount, 'finished item')} took ${days(medianDays)} or less; 85% within ${days(p85Days)}`
-  const trend = typicalTimeTrend(input.comparison)
+  const trend = timeTrend(input.change)
   const extras = warnings.map(warningPhrase).filter(Boolean)
 
   if (beyondLimitCount > 0) {
@@ -112,19 +116,22 @@ export function buildBriefing(input: BriefingInput): Briefing {
     }
   }
 
-  if (completedCount < SMALL_SAMPLE) {
+  // Both are judged from months of finished work, so they come before a small
+  // number of items in the period: that would call the start of it steady.
+  const worse = input.dateLater ? 'the date moved later' : input.slowed?.text
+  if (worse) {
     return {
       tone: 'watch',
-      headline: `${input.still ? moving : 'Early signs look steady, but'} only ${countOf(completedCount, 'item')} ${completedCount === 1 ? 'has' : 'have'} finished so far.`,
+      headline: `${moving} ${worse}.`,
       summary: sentence([facts, trend]),
       caveats,
     }
   }
 
-  if (input.dateLater) {
+  if (completedCount < SMALL_SAMPLE) {
     return {
       tone: 'watch',
-      headline: `${moving} the date moved later.`,
+      headline: `${input.still ? moving : 'Early signs look steady, but'} only ${countOf(completedCount, 'item')} ${completedCount === 1 ? 'has' : 'have'} finished so far.`,
       summary: sentence([facts, trend]),
       caveats,
     }
@@ -166,18 +173,61 @@ function warningPhrase(signal: FocusSignal): string {
   }
 }
 
-function typicalTimeTrend(
-  comparison: FlowPeriodComparison | null | undefined,
-): string {
-  if (!comparison) return ''
-  const current = comparison.current.medianCycleTimeDays
-  const previous = comparison.previous.medianCycleTimeDays
-  if (current === null || previous === null) return ''
-  const period = `the previous ${comparison.previous.period.days} days`
-  const difference = current - previous
-  // An unchanged trend is not news; the briefing stays one short sentence.
-  if (Math.abs(difference) < 0.05) return ''
-  return `typical time is ${days(Math.abs(difference))} ${difference < 0 ? 'quicker' : 'slower'} than ${period}`
+/** What clearly got worse against the period before. */
+export interface Slowdown {
+  /** On a card, in large type. */
+  title: 'Delivery slowed' | 'Items take longer'
+  /** With its figures: "3 items a week, 7.7 in the previous 30 days". */
+  figures: string
+  /** After a "but": "fewer items finish than in the previous 30 days". */
+  text: string
+}
+
+/**
+ * Fewer items finish, or a typical item takes longer. Not when the team
+ * clearly finishes more: it grew. And not when only the slowest items took
+ * longer: that is what closing old items looks like, which the briefing asks
+ * for, and nobody got slower.
+ */
+export function slowdown(
+  change: PeriodChange | null | undefined,
+): Slowdown | undefined {
+  const { throughput, typicalTime } = change?.figures ?? {}
+  if (!change || !throughput) return undefined
+  const fewer = clearly(throughput) === 'less'
+  const longer =
+    clearly(typicalTime) === 'more' && clearly(throughput) !== 'more'
+  if (!fewer && !longer) return undefined
+  const before = `the previous ${change.days} days`
+  const pace = formatNumber(throughput.after)
+  return {
+    title: fewer ? 'Delivery slowed' : 'Items take longer',
+    figures: fewer
+      ? `${pace} ${pace === '1' ? 'item' : 'items'} a week, ${formatNumber(throughput.before)} in ${before}`
+      : `Typically ${days(typicalTime!.after)}, ${formatNumber(typicalTime!.before)} in ${before}`,
+    text: `${[
+      fewer ? 'fewer items finish' : '',
+      longer ? `${fewer ? 'they' : 'items'} take longer` : '',
+    ]
+      .filter(Boolean)
+      .join(' and ')} than in ${before}`,
+  }
+}
+
+const clearly = (figure: FigureChange | null | undefined) =>
+  figure?.clear ? (figure.after > figure.before ? 'more' : 'less') : undefined
+
+/** Said only when it is more than the team's usual ups and downs. */
+function timeTrend(change: PeriodChange | null | undefined): string {
+  const { typicalTime, p85 } = change?.figures ?? {}
+  const before = `the previous ${change?.days} days`
+  if (typicalTime?.clear) {
+    const longer = typicalTime.after - typicalTime.before
+    return `typical time is ${days(Math.abs(longer))} ${longer > 0 ? 'slower' : 'quicker'} than ${before}`
+  }
+  return clearly(p85) === 'more'
+    ? `the slowest items take longer than in ${before}`
+    : ''
 }
 
 export interface StageLoad {

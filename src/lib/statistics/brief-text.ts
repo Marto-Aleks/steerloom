@@ -83,16 +83,24 @@ const KEY_LIMIT = 3
  * them explains the rule or the consequence, which a chat message leaves
  * out. Without it the evidence goes in whole; 0 leaves it out, where it only
  * repeats the claim.
+ * `outside`: said in place of a title that names a stage, a sprint or an item,
+ * in the message about all teams: its readers do not know the boards.
  *
  * A new signal has to be placed here to compile, so what it puts into copied
  * text is decided once, on purpose.
  */
-const IN_BRIEF: Record<FocusSignal['id'], { items?: true; facts?: number }> = {
+const IN_BRIEF: Record<
+  FocusSignal['id'],
+  { items?: true; facts?: number; outside?: string }
+> = {
   'delayed-wip': { items: true, facts: 1 },
   'no-owner': { items: true, facts: 0 },
   'active-reentry': { items: true },
   'merged-not-done': { items: true, facts: 1 },
-  'sprint-carry-over': { items: true },
+  'sprint-carry-over': {
+    items: true,
+    outside: 'Work was carried over into the sprint',
+  },
   // Their evidence names the items already.
   'blocked-work': { facts: 1 },
   'checks-failing': { facts: 1 },
@@ -102,13 +110,17 @@ const IN_BRIEF: Record<FocusSignal['id'], { items?: true; facts?: number }> = {
   'insufficient-history': { facts: 1 },
   // Every sentence is a fact. (A column's name may hold a full stop, so
   // evidence that names one is never cut.)
-  'wip-concentration': {},
+  'wip-concentration': { outside: 'Work is piling up in one stage' },
   'start-finish': {},
   'review-wait': {},
   'large-pull-requests': {},
-  'sprint-scope': {},
+  'sprint-scope': { outside: 'The sprint changed after it started' },
   healthy: {},
 }
+
+/** What a signal says to people who do not know the board. */
+export const outsideTitle = ({ id, title }: FocusSignal): string =>
+  sentence(IN_BRIEF[id].outside ?? title)
 
 /** Item keys as they appear in a sentence: Jira and Trello keys, Azure ids. */
 const KEY_PATTERN = /\b[A-Z][A-Z0-9_]{1,29}-\d{1,7}\b|#\d{1,9}\b/g
