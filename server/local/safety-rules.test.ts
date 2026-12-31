@@ -41,6 +41,7 @@ import {
   PROGRAM_STARTERS,
   SCHEDULERS,
   SECRETS_CHECKED,
+  SECRET_FORMS,
   SERVER_MODULES,
   SHELLS,
   STORED_FIELDS,
@@ -732,6 +733,93 @@ describe('6. It sends data only on a deliberate act', () => {
         server.filter(({ source }) => callsOf(source, 'setInterval').length),
       ),
     ).toEqual(['server/local/update-check.ts'])
+  })
+
+  it('sends a typed key, token or password on a press only', () => {
+    const attribute = (node: ts.JsxAttributes, name: string) =>
+      node.properties.find(
+        (item): item is ts.JsxAttribute =>
+          ts.isJsxAttribute(item) && item.name.getText() === name,
+      )
+    const names = (node: ts.Node) => {
+      const found = new Set<string>()
+      const visit = (inner: ts.Node) => {
+        if (ts.isIdentifier(inner)) found.add(inner.text)
+        ts.forEachChild(inner, visit)
+      }
+      visit(node)
+      return found
+    }
+    const forms: string[] = []
+    for (const { path, source } of browser) {
+      const nodes = nodesOf(source)
+      // What the password fields hold: value={token}.
+      const secrets = new Set<string>()
+      for (const node of nodes)
+        if (
+          ts.isJsxAttributes(node) &&
+          attribute(node, 'type')?.initializer?.getText() === '"password"'
+        ) {
+          const value = attribute(node, 'value')?.initializer
+          expect(
+            value,
+            `a password field without a value in ${path}`,
+          ).toBeTruthy()
+          for (const name of names(value!)) secrets.add(name)
+        }
+      if (!secrets.size) continue
+      forms.push(path)
+      // A function that reads a secret can send it: it counts as one too.
+      const isFunction = (node: ts.Node | undefined): boolean =>
+        !!node &&
+        (ts.isArrowFunction(node) ||
+          ts.isFunctionExpression(node) ||
+          (ts.isCallExpression(node) && node.arguments.some(isFunction)))
+      const reads = (node: ts.Node) =>
+        [...names(node)].some((name) => secrets.has(name))
+      for (let before = 0; before !== secrets.size; ) {
+        before = secrets.size
+        for (const node of nodes) {
+          if (ts.isFunctionDeclaration(node) && node.name && node.body)
+            if (reads(node.body)) secrets.add(node.name.text)
+          if (
+            ts.isVariableDeclaration(node) &&
+            ts.isIdentifier(node.name) &&
+            isFunction(node.initializer) &&
+            reads(node.initializer!)
+          )
+            secrets.add(node.name.text)
+        }
+      }
+      // Code that runs by itself, when something changes or time passes.
+      for (const name of [
+        'useEffect',
+        'useLayoutEffect',
+        'useInsertionEffect',
+        'setTimeout',
+        'setInterval',
+        'requestAnimationFrame',
+        'queueMicrotask',
+      ])
+        for (const call of callsOf(source, name))
+          expect(
+            [...names(call)].filter((word) => secrets.has(word)),
+            `${name} in ${path}`,
+          ).toEqual([])
+      // Handlers of anything but a press: typing, pasting, leaving a field.
+      for (const node of nodes)
+        if (
+          ts.isJsxAttribute(node) &&
+          /^on[A-Z]/.test(node.name.getText()) &&
+          !['onClick', 'onSubmit'].includes(node.name.getText()) &&
+          node.initializer
+        )
+          expect(
+            [...names(node.initializer)].filter((word) => secrets.has(word)),
+            `${node.name.getText()} in ${path}`,
+          ).toEqual([])
+    }
+    expect(forms.sort()).toEqual(Object.keys(SECRET_FORMS).sort())
   })
 
   it('starts nothing because the page came back into view', () => {

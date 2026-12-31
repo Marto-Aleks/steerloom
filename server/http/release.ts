@@ -12,14 +12,11 @@
  * package, so it must describe the program as it is now.
  */
 export const RELEASE = {
-  version: '2026.12.31',
+  version: '2026.12.31.2',
   notes: [
-    'When the 85% date moves, the forecast card says why: more items in progress, or fewer finished lately. Copy briefing, the weekly status and Terminal say it too',
-    'Better or worse shows only when a change is more than your team’s usual ups and downs. Otherwise a card says “No clear change”, or that it is too early to compare',
-    'Ask Steerloom AI “Did we get better since 1 October?” or “What would win the days back?”. Code does the maths, and it says when it is too early to tell',
-    'Weekly status, all teams: one click on the opening screen copies one message about all your teams, the one that needs you most first',
-    'Steerloom AI reads your board when a question needs it, without asking first. Turn off, in the chat, stops that for every board in this browser',
-    'Fixed: Stop, in the chat, sent the question again. After an update, typing steerloom starts the new version, also when the one before still runs',
+    'Security: an AI key you type is sent only when you press Check and save, to the service named beside the button. Until now the form sent it while you were still filling it in',
+    'If you pasted a company AI key before its address stood in the form, or filled the form from a whole mail, another service may have received it. Ask your AI team for a new key',
+    'To use another AI model, press Change key or model on the workspace page: it lists the models your saved key can use',
   ],
 } as const
 

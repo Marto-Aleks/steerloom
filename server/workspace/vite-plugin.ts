@@ -544,11 +544,10 @@ export function createWorkspaceServices(
         return
       }
       if (path === '/api/workspace/ai-models' && request.method === 'POST') {
-        const secret = readAiKeyInput(
-          await readBody(request),
-          getStore().aiKey(userId),
-          { requireModel: false },
-        )
+        // Of the saved key, from the service it was saved for. A typed key is
+        // not taken here: it leaves this computer when the person saves it.
+        const secret = getStore().aiKey(userId)
+        if (!secret) throw new Error('Connect an AI key first.')
         json(response, 200, {
           models: await new AiClient(
             aiConfigFromKey(secret, aiNetwork()),

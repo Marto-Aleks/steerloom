@@ -405,9 +405,11 @@ opens **AI assistant** on the workspace page and connects one of:
 | Grok             | API key from the xAI console and a model name. Stored as an endpoint with xAI's own address.        |
 | Company endpoint | The gateway's base address (OpenAI- or Anthropic-style, Azure, OpenRouter) and key; model optional. |
 
-Steerloom sends one small test request before saving. For a company
-endpoint it first works out how the gateway wants to be called, trying only
-the address that was typed: three API styles (OpenAI `…/chat/completions`,
+Nothing is sent while the form is filled in. **Check and save** sends the key,
+with one small test request, to the service or address named beside the button,
+and saves it when that answers. Afterwards **Change key or model** lists the
+models the saved key can use. For a company endpoint Steerloom first works out
+how the gateway wants to be called, trying only the address that was typed: three API styles (OpenAI `…/chat/completions`,
 Anthropic `…/messages`, Gemini `…/models/<model>:generateContent` under a
 versioned base such as `…/v1beta` or a gateway's `…/api/google/v1`), the key
 in `Authorization: Bearer`, `api-key`, `x-api-key`,
@@ -436,6 +438,8 @@ calling the key wrong, with what the gateway said.
 takes the `curl` example a company AI team hands out. Steerloom reads the
 address, the key header, the API style and the model from it (never the key's
 value), fills the fields, and saves with those exact settings, no guessing.
+From a whole mail it takes the command that asks the model, not another link
+in the text; where that is not clear it leaves the address empty.
 Examples in a style Steerloom does not speak (OpenAI Responses API, AWS
 Bedrock, Vertex AI) are named as such so the person can ask for another.
 

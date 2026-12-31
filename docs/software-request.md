@@ -143,7 +143,7 @@ policy says `connect-src 'self'`).
 | `dev.azure.com`                                                                                                            | An Azure DevOps board the person connected                                                                                                                                | No such connection                                               | `boards.allowedHosts`                           |
 | `api.trello.com`, `trello.com`                                                                                             | A Trello board the person connected                                                                                                                                       | No such connection                                               | `boards.allowedHosts`                           |
 | `api.github.com`                                                                                                           | Pull requests of the repositories the person connected: when they open Steerloom, and with each briefing                                                                  | No GitHub connection                                             | `codeHosts.allowedHosts`                        |
-| `api.anthropic.com`, `api.openai.com`, `generativelanguage.googleapis.com`, `api.x.ai`, or the AI address the person names | When the person asks Steerloom AI a question                                                                                                                              | No AI key saved                                                  | `ai.enabled`, `ai.allowedHosts`                 |
+| `api.anthropic.com`, `api.openai.com`, `generativelanguage.googleapis.com`, `api.x.ai`, or the AI address the person names | When the person saves an AI key, opens its form to change it, or asks Steerloom AI a question                                                                             | No AI key saved                                                  | `ai.enabled`, `ai.allowedHosts`                 |
 | `github.com`                                                                                                               | Once an hour, and when the page loads: asks whether a newer version exists                                                                                                | `STEERLOOM_UPDATE_CHECK=off` in the settings file                | `updateCheck`                                   |
 | `api.figma.com`                                                                                                            | Only for a Figma connection saved by an earlier version; this one has no place to add it                                                                                  | No such connection                                               | `figma.enabled`                                 |
 | `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`                                                       | Sign-in with Google. Nobody needs it on their own computer                                                                                                                | Off unless the settings file holds a Google client id            | `googleSignIn.enabled`                          |
@@ -180,8 +180,10 @@ Notes for a firewall rule:
 
 ### What reaches an AI service
 
-Nothing, unless the person saves an AI key. Then each question they ask goes
-to the service they chose, with:
+Nothing, until the person presses **Check and save** on an AI key. That sends
+the key, with a one-line check question, to the service or the address named
+beside the button; a key that is only typed goes nowhere. From then on, each
+question they ask goes to the service they chose, with:
 
 - the question, and the earlier turns of the same chat;
 - a reduced copy of the report: figures, the project key, item keys, and the

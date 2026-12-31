@@ -472,10 +472,6 @@ export const TIMERS: Record<
     setTimeout: 1,
     what: 'A pause inside one answer the person asked for.',
   },
-  'src/features/workspace/AiKeySettings.tsx': {
-    setTimeout: 1,
-    what: 'Waits for a pause in typing in the AI form, then lists that service’s models. No board content.',
-  },
   'src/features/workspace/UpdateNotice.tsx': {
     setInterval: 1,
     what: 'Re-reads, hourly, what this computer’s Steerloom knows about a newer version.',
@@ -504,6 +500,27 @@ export const TIMERS: Record<
     setTimeout: 1,
     what: 'Returns a Copy button to its label.',
   },
+}
+
+/**
+ * Every form that takes a token, a key or a password, and what sends it. A
+ * secret that is typed leaves with a press on that button and with nothing
+ * else: not while it is typed, not when its field is left, and not when
+ * something else in the form changes.
+ */
+export const SECRET_FORMS: Record<string, string> = {
+  'src/features/workspace/AiKeySettings.tsx':
+    'Check and save: the AI key, to the service or the address the form names beside the button.',
+  'src/features/workspace/FigmaSettings.tsx':
+    'Check and save: the Figma token. Shown only where an earlier version saved one.',
+  'src/features/workspace/GithubSettings.tsx':
+    'Check and save: the GitHub token, to the GitHub address in the form.',
+  'src/features/workspace/HostedAccountSetup.tsx':
+    'Hosted site only: signing in, creating an account and choosing a new password.',
+  'src/features/workspace/SignIn.tsx':
+    'Signing in, where a local account is used.',
+  'src/features/workspace/WorkspaceHome.tsx':
+    'Connect: the token of a board, to the address in the form.',
 }
 
 /**

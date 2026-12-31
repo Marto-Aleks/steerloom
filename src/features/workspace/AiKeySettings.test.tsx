@@ -166,3 +166,219 @@ it('in the AI panel: no card heading, the form open from the start, and says whe
   })
   await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
 })
+
+it('sends a typed key nowhere before Check and save, whatever is chosen or typed meanwhile', async () => {
+  vi.useFakeTimers()
+  try {
+    mocks.request.mockRejectedValue(new Error('Not available'))
+    render(<AiKeySettings session={session()} onSession={vi.fn()} />)
+    const wait = () => act(() => vi.advanceTimersByTime(60_000))
+    fireEvent.click(screen.getByRole('button', { name: 'Connect an AI key' }))
+    // The key first, as people paste it, then looking for the right service.
+    fireEvent.change(screen.getByLabelText('API key'), {
+      target: { value: 'fictional-company-key-123456' },
+    })
+    wait()
+    for (const name of ['OpenAI', 'Gemini', 'Grok', 'Anthropic', 'Company']) {
+      fireEvent.click(screen.getByRole('button', { name }))
+      wait()
+    }
+    // The address by hand: on the way it names other companies' servers.
+    const address = screen.getByLabelText('Endpoint address')
+    for (const value of [
+      'https://ai.example',
+      'https://ai.example.com',
+      'https://ai.example.com/v1',
+    ]) {
+      fireEvent.change(address, { target: { value } })
+      wait()
+    }
+    fireEvent.blur(address)
+    wait()
+    expect(mocks.request).not.toHaveBeenCalled()
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Check and save' }))
+    })
+    wait()
+    // One press, one request, with the address as it stands now.
+    expect(mocks.request).toHaveBeenCalledTimes(1)
+    expect(mocks.request).toHaveBeenCalledWith(
+      '/api/workspace/ai-settings',
+      'PUT',
+      expect.objectContaining({
+        provider: 'custom',
+        apiKey: 'fictional-company-key-123456',
+        endpoint: 'https://ai.example.com/v1',
+      }),
+    )
+    // Refused, the key stays in its box: correcting the address sends nothing.
+    fireEvent.change(address, { target: { value: 'https://ai.example.org' } })
+    wait()
+    expect(mocks.request).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('names the service or address the key goes to, beside the button', () => {
+  render(<AiKeySettings session={session()} onSession={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Connect an AI key' }))
+  const said = () => screen.getByRole('button', { name: 'Check and save' })
+  for (const [choice, host] of [
+    ['Anthropic', 'api.anthropic.com'],
+    ['OpenAI', 'api.openai.com'],
+    ['Gemini', 'generativelanguage.googleapis.com'],
+    ['Grok', 'api.x.ai'],
+    ['Company', 'the endpoint address above'],
+  ] as const) {
+    fireEvent.click(screen.getByRole('button', { name: choice }))
+    expect(said()).toHaveAccessibleDescription(
+      new RegExp(
+        `^Steerloom sends your key to ${host.replaceAll('.', '\\.')} when you press Check and save, and nowhere else`,
+      ),
+    )
+  }
+  fireEvent.change(screen.getByLabelText('Endpoint address'), {
+    target: { value: 'https://ai.example.com/v1' },
+  })
+  expect(said()).toHaveAccessibleDescription(/ to ai\.example\.com when /)
+})
+
+it('lists the models of the saved key, and of no key that is typed', async () => {
+  mocks.request.mockResolvedValue({
+    models: [
+      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
+      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
+    ],
+  })
+  render(
+    <AiKeySettings
+      session={session({ provider: 'anthropic', model: 'claude-sonnet-5-5' })}
+      onSession={vi.fn()}
+    />,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Change key or model' }))
+  expect(
+    await screen.findByText('2 models available to your saved key.'),
+  ).toBeInTheDocument()
+  const list = screen.getByRole('combobox', { name: 'Model' })
+  expect(list).toHaveValue('claude-sonnet-5-5')
+  // Asked without a key or an address: Steerloom knows both.
+  expect(mocks.request.mock.calls).toEqual([
+    ['/api/workspace/ai-models', 'POST', {}, expect.any(AbortSignal)],
+  ])
+
+  fireEvent.change(screen.getByLabelText('API key'), {
+    target: { value: 'another-fictional-key-123456' },
+  })
+  expect(screen.queryByRole('combobox', { name: 'Model' })).toBeNull()
+  expect(screen.getByLabelText('Model')).toHaveValue('claude-sonnet-5-5')
+  fireEvent.click(screen.getByRole('button', { name: 'OpenAI' }))
+  expect(mocks.request).toHaveBeenCalledTimes(1)
+})
+
+it('keeps the saved model when the service’s list leaves it out', async () => {
+  mocks.request.mockResolvedValue({
+    models: [{ id: 'model-a', label: 'model-a' }],
+  })
+  render(
+    <AiKeySettings
+      session={session({
+        provider: 'custom',
+        model: 'team-alias',
+        endpointHost: 'ai.example.com',
+      })}
+      onSession={vi.fn()}
+    />,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Change key or model' }))
+  expect(await screen.findByRole('combobox', { name: 'Model' })).toHaveValue(
+    'team-alias',
+  )
+  expect(
+    screen.getByRole('button', { name: 'Check and save' }),
+  ).toHaveAccessibleDescription(/ to ai\.example\.com when /)
+  // A new address means a new key: the saved one's list no longer applies.
+  fireEvent.change(screen.getByLabelText('Endpoint address'), {
+    target: { value: 'https://other.example.com' },
+  })
+  expect(screen.queryByRole('combobox', { name: 'Model' })).toBeNull()
+  expect(mocks.request).toHaveBeenCalledTimes(1)
+})
+
+it('opens again on what is saved: the typed key and address are gone, the model is chosen', async () => {
+  const saved = session({
+    provider: 'custom',
+    model: 'model-b',
+    endpointHost: 'ai.example.com',
+  })
+  mocks.request.mockImplementation((path: string) =>
+    Promise.resolve(
+      path === '/api/workspace/ai-models'
+        ? { models: ['model-a', 'model-b'].map((id) => ({ id, label: id })) }
+        : { session: saved },
+    ),
+  )
+  const { rerender } = render(
+    <AiKeySettings session={session()} onSession={vi.fn()} />,
+  )
+  await fillCompanyEndpoint()
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Check and save' }))
+  })
+  rerender(<AiKeySettings session={saved} onSession={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Change key or model' }))
+  expect(await screen.findByRole('combobox', { name: 'Model' })).toHaveValue(
+    'model-b',
+  )
+  expect(screen.getByLabelText('API key')).toHaveValue('')
+  expect(screen.getByLabelText('Endpoint address')).toHaveValue('')
+
+  // Cancel drops what was typed since, and the choice of another service.
+  fireEvent.change(screen.getByLabelText('API key'), {
+    target: { value: 'another-fictional-key-123456' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'OpenAI' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Change key or model' }))
+  expect(screen.getByRole('button', { name: 'Company' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  expect(screen.getByLabelText('API key')).toHaveValue('')
+  expect(await screen.findByRole('combobox', { name: 'Model' })).toHaveValue(
+    'model-b',
+  )
+})
+
+it('fills the form from a whole mail with the address of its example request', () => {
+  render(<AiKeySettings session={session()} onSession={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Connect an AI key' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Company' }))
+  const paste = (value: string) =>
+    fireEvent.change(screen.getByLabelText('Example request'), {
+      target: { value },
+    })
+  paste(
+    `Guide: https://wiki.example.org/ai\ncurl https://ai.example.com/v1/chat/completions -H "api-key: K" -d '{"model":"company-model","messages":[]}'`,
+  )
+  expect(
+    screen.getByText(
+      'Recognised: OpenAI style at ai.example.com, key in api-key, model company-model. Paste your key below and save.',
+    ),
+  ).toBeInTheDocument()
+  expect(screen.getByLabelText('Endpoint address')).toHaveValue(
+    'https://ai.example.com/v1/chat/completions',
+  )
+  expect(
+    screen.getByRole('button', { name: 'Check and save' }),
+  ).toHaveAccessibleDescription(/ to ai\.example\.com when /)
+
+  paste(
+    'Guide: https://wiki.example.org/ai\nService: https://ai.example.com/gateway',
+  )
+  expect(
+    screen.getByText(/^Steerloom could not read a request from this/),
+  ).toBeInTheDocument()
+})

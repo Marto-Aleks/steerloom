@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { parseAiExample } from './ai-example'
 
 it('reads an Azure OpenAI example: address with api-version, api-key header, deployment as model', () => {
@@ -78,4 +78,57 @@ it('reads Claude on Vertex behind a gateway, but not Google’s own Vertex addre
       `curl https://europe-west1-aiplatform.googleapis.com/v1/projects/p/locations/europe-west1/publishers/anthropic/models/claude-sonnet-5-5:rawPredict -H "Authorization: Bearer $(gcloud auth print-access-token)"`,
     ),
   ).toMatchObject({ unsupported: 'Google Vertex AI' })
+})
+
+describe('a whole mail, not only the example', () => {
+  const request = `curl https://ai.example.com/v1/chat/completions -H "Authorization: Bearer YOUR-KEY" -d '{"model":"company-model","messages":[]}'`
+  const read = {
+    endpoint: 'https://ai.example.com/v1/chat/completions',
+    model: 'company-model',
+    format: 'openai',
+    keyHeader: 'authorization',
+  }
+
+  it('takes the request’s address, not a link that stands before or after it', () => {
+    expect(
+      parseAiExample(
+        `The guide is at https://wiki.example.org/ai/start. You can test with curl like this:\n${request}\nQuestions: https://chat.example.net/ai-team`,
+      ),
+    ).toEqual(read)
+  })
+
+  it('takes the command that asks a model, not the one that fetches a token', () => {
+    expect(
+      parseAiExample(
+        `curl -X POST https://login.example.org/token -H "x-api-key: ANOTHER" -d '{"model":"none"}'\n${request}`,
+      ),
+    ).toEqual(read)
+  })
+
+  it('is not misled by links in the headers or the data', () => {
+    expect(
+      parseAiExample(
+        `curl -H "Referer: https://app.example.org/v1" -H 'Authorization: Bearer K' -d '{"model":"company-model","messages":[{"content":"see https://pictures.example.net/v1"}]}' https://ai.example.com/v1/chat/completions`,
+      ),
+    ).toEqual(read)
+  })
+
+  it('without a command, takes the one link that names a model’s address', () => {
+    expect(
+      parseAiExample(
+        `Guide: https://wiki.example.org/ai\nclient = OpenAI(base_url="https://ai.example.com/v1", api_key="...")`,
+      ).endpoint,
+    ).toBe('https://ai.example.com/v1')
+    expect(
+      parseAiExample('Our address is https://ai.example.com/gateway.').endpoint,
+    ).toBe('https://ai.example.com/gateway')
+  })
+
+  it('takes no address when it is not clear which link is the request’s', () => {
+    expect(
+      parseAiExample(
+        'Guide: https://wiki.example.org/ai\nService: https://ai.example.com/gateway',
+      ).endpoint,
+    ).toBeUndefined()
+  })
 })

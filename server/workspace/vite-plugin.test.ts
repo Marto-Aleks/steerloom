@@ -220,6 +220,81 @@ describe('workspace HTTP boundary', () => {
       ).status,
     ).toBe(401)
   })
+  it('lists models with the saved AI key, and sends a typed one nowhere', async () => {
+    // Two stand-ins on this computer: the AI address the person saved, and
+    // the one a half-typed address would name.
+    const asked: string[] = []
+    const standIns: Server[] = []
+    const standIn = async (name: string) => {
+      const service = createServer((request, response) => {
+        asked.push(
+          `${name} ${request.method} ${request.url} ${request.headers.authorization}`,
+        )
+        request.resume()
+        response.setHeader('Content-Type', 'application/json')
+        response.end(
+          JSON.stringify(
+            request.method === 'GET'
+              ? { data: [{ id: 'model-a' }, { id: 'model-b' }] }
+              : {
+                  model: 'model-a',
+                  choices: [{ message: { role: 'assistant', content: 'OK' } }],
+                },
+          ),
+        )
+      })
+      standIns.push(service)
+      await new Promise<void>((resolve) =>
+        service.listen(0, '127.0.0.1', resolve),
+      )
+      const address = service.address()
+      if (!address || typeof address === 'string') throw new Error('No port.')
+      return `http://127.0.0.1:${address.port}/v1`
+    }
+    try {
+      const own = await standIn('own')
+      const stranger = await standIn('stranger')
+      const cookie = await register()
+      const send = (path: string, method: string, body: unknown) =>
+        fetch(`${origin}/api/workspace/${path}`, {
+          method,
+          headers: {
+            Cookie: cookie,
+            Origin: origin,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        })
+      const typed = {
+        provider: 'custom',
+        apiKey: 'fictional-typed-key',
+        endpoint: stranger,
+      }
+      const none = await send('ai-models', 'POST', typed)
+      expect(none.status).toBe(400)
+      expect(await none.json()).toEqual({ error: 'Connect an AI key first.' })
+      expect(asked).toEqual([])
+
+      const saved = await send('ai-settings', 'PUT', {
+        provider: 'custom',
+        apiKey: 'fictional-saved-key',
+        endpoint: own,
+        model: 'model-a',
+      })
+      expect(saved.status).toBe(200)
+      asked.length = 0
+      const listed = await send('ai-models', 'POST', typed)
+      expect(await listed.json()).toMatchObject({
+        models: [{ id: 'model-a' }, { id: 'model-b' }],
+      })
+      expect(asked).toEqual(['own GET /v1/models Bearer fictional-saved-key'])
+    } finally {
+      for (const service of standIns) {
+        service.closeAllConnections()
+        service.close()
+      }
+    }
+  })
   it('does not let a user fetch another workspace’s connection', async () => {
     const cookie = await register()
     const response = await fetch(

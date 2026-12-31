@@ -7,6 +7,7 @@ import { createHostedWorkspaceServices, LIMITS } from './workspace-service'
 import type { TrelloProvider } from '../trello/oauth'
 import type { AtlassianProvider } from '../workspace/atlassian'
 import { TrelloClient } from '../trello/client'
+import { AiClient } from '../ai/client'
 import type { WorkspaceSession } from '../../src/lib/workspace/model'
 
 const workspace = '20000000-0000-4000-8000-000000000001'
@@ -396,6 +397,42 @@ it('rejects members starting Trello approval and invalid board links', async () 
   ).toBe(400)
   session.workspaceRole = 'member'
   expect((await request('/trello/start', 'POST', {})).status).toBe(403)
+})
+
+it('lists models with the saved AI key, and sends a typed one nowhere', async () => {
+  const used: unknown[] = []
+  vi.spyOn(AiClient.prototype, 'listModels').mockImplementation(function (
+    this: AiClient,
+  ) {
+    used.push((this as unknown as { config: unknown }).config)
+    return Promise.resolve([{ id: 'model-a', label: 'model-a' }])
+  })
+  const typed = {
+    provider: 'custom',
+    apiKey: 'fictional-typed-key',
+    endpoint: 'https://half-typed.example.com',
+  }
+  const key = vi.spyOn(store, 'aiKey').mockResolvedValue(undefined)
+  const none = await request('/ai-models', 'POST', typed)
+  expect(none.status).toBe(400)
+  expect(used).toEqual([])
+
+  key.mockResolvedValue({
+    provider: 'custom',
+    apiKey: 'fictional-saved-key',
+    model: 'model-a',
+    endpoint: 'https://ai.example.com/v1/chat/completions',
+  })
+  const listed = await request('/ai-models', 'POST', typed)
+  expect(await listed.json()).toEqual({
+    models: [{ id: 'model-a', label: 'model-a' }],
+  })
+  expect(used).toEqual([
+    expect.objectContaining({
+      apiKey: 'fictional-saved-key',
+      endpoint: 'https://ai.example.com/v1/chat/completions',
+    }),
+  ])
 })
 
 it('limits how often one account reads boards, checks connections and asks the AI in an hour', async () => {

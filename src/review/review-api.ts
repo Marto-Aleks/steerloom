@@ -260,7 +260,11 @@ export function installReviewApi(scenario: ReviewScenario) {
     }
     if (path === '/api/workspace/ai-models')
       return answer(200, {
-        models: ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5'],
+        models: [
+          { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
+          { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
+          { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
+        ],
       })
     if (path === '/api/workspace/github-settings') {
       session =

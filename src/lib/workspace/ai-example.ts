@@ -34,11 +34,54 @@ const KEY_HEADERS: AiExampleKeyHeader[] = [
   'x-goog-api-key',
 ]
 
+/** An address that asks a model, or the base of one: …/chat/completions, …/v1. */
+const ASKS_A_MODEL =
+  /\/(?:chat\/completions|messages|responses|converse|invoke)(?:\?|$)|:(?:stream)?(?:generateContent|rawPredict)(?:\?|$)|\/deployments\/[^/?]+|\/(?:openai|v\d+\w*)\/?$/i
+
+/** What a curl command sends along: headers and data can hold links too. */
+const SENT_ALONG =
+  /(?:-H|--header|-d|--data(?:-raw|-binary|-urlencode)?|--json|-e|--referer)\s+\$?(?:'[^']*'|"(?:\\.|[^"\\])*"|\S+)/gi
+
+const linksIn = (text: string) =>
+  [...text.matchAll(/https?:\/\/[^\s'"`<>\\]+/gi)].map((match) =>
+    match[0].replace(/[),.;]+$/, ''),
+  )
+
+const siteOf = (link: string) => /^https?:\/\/([^/?#]+)/i.exec(link)?.[1] ?? ''
+
+/**
+ * The request in the text, and its address. People paste the whole mail,
+ * which may link to a guide first or fetch a sign-in token before it asks
+ * the model. The key will go to the address read here, so where it is not
+ * clear which link is the request's own, none is taken.
+ */
+function requestIn(text: string): { source: string; url?: string } {
+  const commands = text
+    .split(/(?=\bcurl\s)/i)
+    .filter((part) => /^curl\s/i.test(part))
+    .map((source) => ({
+      source,
+      url: linksIn(source.replace(SENT_ALONG, ' '))[0],
+    }))
+    .filter(({ url }) => url)
+  const command =
+    commands.find(({ url }) => ASKS_A_MODEL.test(url!)) ?? commands[0]
+  if (command) return command
+  const links = linksIn(text)
+  const sites = new Set(links.map(siteOf))
+  return {
+    source: text,
+    url:
+      links.find((link) => ASKS_A_MODEL.test(link)) ??
+      (sites.size === 1 ? links[0] : undefined),
+  }
+}
+
 export function parseAiExample(text: string): AiExample {
-  const source = text.replace(/\\\r?\n/g, ' ').slice(0, 20_000)
+  const { source, url } = requestIn(
+    text.replace(/\\\r?\n/g, ' ').slice(0, 20_000),
+  )
   const result: AiExample = {}
-  const urlMatch = /https?:\/\/[^\s'"`<>\\]+/i.exec(source)
-  const url = urlMatch?.[0].replace(/[),.;]+$/, '')
   const headers = new Map<string, string>()
   for (const match of source.matchAll(
     /(?:-H|--header)\s+(?:'([^']*)'|"([^"]*)"|(\S+))/gi,

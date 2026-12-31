@@ -361,11 +361,10 @@ export function createHostedWorkspaceServices(
     if (path === '/ai-models' && request.method === 'POST') {
       if (!modelLists.hit(account, LIMITS.modelListsAnHour))
         return tooMany(response, TOO_MANY_CHECKS)
-      const secret = readAiKeyInput(
-        await readBody(),
-        await store.aiKey(context.token, workspaceId),
-        { requirePublic: !!publicOrigin, requireModel: false },
-      )
+      // Of the saved key, from the service it was saved for. A typed key is
+      // not taken here: it is sent on when the person saves it, not before.
+      const secret = await store.aiKey(context.token, workspaceId)
+      if (!secret) throw new Error('Connect an AI key first.')
       const controller = new AbortController()
       response.on('close', () => {
         if (!response.writableEnded) controller.abort()

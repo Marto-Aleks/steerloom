@@ -64,6 +64,23 @@ const keyHelp: Record<AiChoice, { text: string; href?: string }> = {
   },
 }
 
+/** Where "Check and save" sends the key. Empty while no address is typed. */
+function destinationOf(
+  choice: AiChoice,
+  typedEndpoint: string,
+  savedHost = '',
+): string {
+  if (choice === 'anthropic') return 'api.anthropic.com'
+  if (choice === 'openai') return 'api.openai.com'
+  if (choice !== 'custom') return AI_PRESETS[choice].host
+  if (!typedEndpoint.trim()) return savedHost
+  try {
+    return new URL(typedEndpoint.trim()).host
+  } catch {
+    return ''
+  }
+}
+
 const OTHER_MODEL = '__other__'
 
 const modelPlaceholder: Record<AiChoice, string> = {
@@ -78,6 +95,9 @@ const modelPlaceholder: Record<AiChoice, string> = {
 const GATEWAY_DEFAULT_MODEL = '(gateway default)'
 const modelName = (model: string) =>
   model === GATEWAY_DEFAULT_MODEL ? 'the gateway’s default model' : model
+/** The saved model as the form shows it: empty where the gateway chooses. */
+const savedModel = (saved: WorkspaceSession['ai']) =>
+  !saved || saved.model === GATEWAY_DEFAULT_MODEL ? '' : saved.model
 
 /**
  * Workspace AI key: owners and admins connect one provider key for the whole
@@ -110,9 +130,7 @@ export function AiKeySettings({
     currentChoice ?? 'anthropic',
   )
   const [apiKey, setApiKey] = useState('')
-  const [model, setModel] = useState(
-    current?.model === GATEWAY_DEFAULT_MODEL ? '' : (current?.model ?? ''),
-  )
+  const [model, setModel] = useState(savedModel(current))
   const [typedEndpoint, setEndpoint] = useState('')
   // From a pasted example request: the exact format and key header, which
   // the server then uses instead of working them out.
@@ -144,12 +162,11 @@ export function AiKeySettings({
   const [customModel, setCustomModel] = useState(false)
   const modelInput = useRef<HTMLInputElement>(null)
 
-  // Ask the provider which models this key can use, once a key (or the saved
-  // key) and, for company endpoints, an address are available.
-  const canList =
-    open &&
-    (apiKey.trim().length >= 20 || keepsKey) &&
-    (provider !== 'custom' || endpoint.trim().length > 8 || keepsKey)
+  // The models of the saved key, asked of the service it was saved for. A key
+  // that is being typed goes nowhere: it leaves with "Check and save" only,
+  // so it cannot reach a service that is not chosen yet or an address that is
+  // half typed.
+  const canList = open && keepsKey && !apiKey.trim() && !typedEndpoint.trim()
   useEffect(() => {
     if (!canList) {
       setModels([])
@@ -157,39 +174,37 @@ export function AiKeySettings({
       return
     }
     const controller = new AbortController()
-    const timer = window.setTimeout(() => {
-      setModelsState('loading')
-      workspaceRequest<{ models: AiModelOption[] }>(
-        '/api/workspace/ai-models',
-        'POST',
-        { provider: aiProviderOf(provider), apiKey, endpoint },
-        controller.signal,
-      )
-        .then(({ models: listed }) => {
-          setModels(listed)
-          setModelsState(listed.length ? 'ready' : 'failed')
-          setModel((chosen) =>
-            listed.some((item) => item.id === chosen)
-              ? chosen
-              : provider === 'anthropic'
-                ? (listed.find((item) => item.id.includes('sonnet'))?.id ??
-                  listed[0]?.id ??
-                  '')
-                : '',
-          )
-          setCustomModel(false)
-        })
-        .catch(() => {
-          if (controller.signal.aborted) return
-          setModels([])
-          setModelsState('failed')
-        })
-    }, 600)
-    return () => {
-      window.clearTimeout(timer)
-      controller.abort()
-    }
-  }, [canList, provider, apiKey, endpoint])
+    setModelsState('loading')
+    workspaceRequest<{ models: AiModelOption[] }>(
+      '/api/workspace/ai-models',
+      'POST',
+      {},
+      controller.signal,
+    )
+      .then(({ models: listed }) => {
+        setModels(listed)
+        setModelsState(listed.length ? 'ready' : 'failed')
+        setCustomModel(false)
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return
+        setModels([])
+        setModelsState('failed')
+      })
+    return () => controller.abort()
+  }, [canList])
+
+  /** Closes the form. What was typed is dropped: it opens on what is saved. */
+  function close(saved: WorkspaceSession['ai']) {
+    setOpen(false)
+    setApiKey('')
+    setEndpoint('')
+    setExample('')
+    setHints(null)
+    setProvider(saved ? aiChoiceOf(saved) : 'anthropic')
+    setModel(savedModel(saved))
+    setCustomModel(false)
+  }
 
   async function save(event: FormEvent) {
     event.preventDefault()
@@ -210,8 +225,7 @@ export function AiKeySettings({
             : {}),
         },
       )
-      setApiKey('')
-      setOpen(false)
+      close(result.session.ai)
       const answered = result.session.ai?.model
       setNotice(
         answered
@@ -255,6 +269,11 @@ export function AiKeySettings({
   }
 
   const help = keyHelp[provider]
+  const destination = destinationOf(
+    provider,
+    typedEndpoint,
+    keepsKey ? current?.endpointHost : '',
+  )
   const Wrapper = compact ? 'section' : GlassPanel
   return (
     <Wrapper
@@ -304,7 +323,7 @@ export function AiKeySettings({
                   setNotice('')
                 }}
               >
-                {current ? 'Change key' : 'Connect an AI key'}
+                {current ? 'Change key or model' : 'Connect an AI key'}
               </GlassButton>
               {current && (
                 <GlassButton
@@ -421,9 +440,9 @@ export function AiKeySettings({
                     ? 'Steerloom reads the address, the key header, the API style and the model from it. Your key is never taken from the example: paste it below.'
                     : hints.unsupported
                       ? `This example uses ${hints.unsupported}, which Steerloom does not speak yet. Ask your AI team for a chat-completions, Anthropic messages or Gemini example.`
-                      : hints.format
-                        ? `Recognised: ${{ openai: 'OpenAI style', anthropic: 'Anthropic style', gemini: 'Gemini style' }[hints.format]}${hints.keyHeader ? `, key in ${hints.keyHeader === 'authorization' ? 'Authorization' : hints.keyHeader}` : ''}${hints.model ? `, model ${hints.model}` : ''}. Paste your key below and save.`
-                        : 'Steerloom could not read a request from this. Paste the full curl example, including the address and headers.'}
+                      : hints.format && hints.endpoint
+                        ? `Recognised: ${{ openai: 'OpenAI style', anthropic: 'Anthropic style', gemini: 'Gemini style' }[hints.format]} at ${destinationOf('custom', hints.endpoint)}${hints.keyHeader ? `, key in ${hints.keyHeader === 'authorization' ? 'Authorization' : hints.keyHeader}` : ''}${hints.model ? `, model ${hints.model}` : ''}. Paste your key below and save.`
+                        : 'Steerloom could not read a request from this. Paste only the curl example, with its address and headers.'}
                 </p>
               </details>
             </>
@@ -455,6 +474,10 @@ export function AiKeySettings({
                 }}
               >
                 <option value="">Let Steerloom choose</option>
+                {/* The saved model stays the choice when the list leaves it out. */}
+                {model && !models.some((item) => item.id === model) && (
+                  <option value={model}>{model}</option>
+                )}
                 {models.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.label === item.id
@@ -477,30 +500,37 @@ export function AiKeySettings({
               />
             </label>
           )}
-          <p className="metadata-copy" aria-live="polite">
-            {modelsState === 'loading'
-              ? 'Checking which models this key can use…'
-              : modelsState === 'ready'
-                ? `${models.length} models available to this key.`
+          {canList && (
+            <p className="metadata-copy" aria-live="polite">
+              {modelsState === 'ready'
+                ? `${models.length} models available to your saved key.`
                 : modelsState === 'failed'
                   ? 'Steerloom finds the model when you save. If it can’t, it will say where to look.'
-                  : 'Paste the key to see the models it can use.'}
-          </p>
-          <p className="metadata-copy">
-            Usage is billed to this key&apos;s account. Steerloom checks the key
-            once, stores it encrypted on the server and never shows it again.
+                  : 'Checking which models your saved key can use…'}
+            </p>
+          )}
+          <p id="ai-key-destination" className="metadata-copy">
+            Steerloom sends your key to{' '}
+            <strong>{destination || 'the endpoint address above'}</strong> when
+            you press Check and save, and nowhere else. It stores the key
+            encrypted and never shows it again. Usage is billed to the
+            key&apos;s account.
           </p>
           {error && <StatusMessage variant="error">{error}</StatusMessage>}
           <div className="home-ai__actions">
-            <GlassButton type="submit" variant="primary" disabled={busy}>
+            <GlassButton
+              type="submit"
+              variant="primary"
+              disabled={busy}
+              aria-describedby="ai-key-destination"
+            >
               {busy ? 'Checking key…' : 'Check and save'}
             </GlassButton>
             <GlassButton
               variant="quiet"
               disabled={busy}
               onClick={() => {
-                setOpen(false)
-                setApiKey('')
+                close(current)
                 setError('')
               }}
             >
