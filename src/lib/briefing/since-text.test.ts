@@ -77,6 +77,8 @@ describe('a forecast day', () => {
     expect(forecastDay('2027-01-12', readAt)).toBe('12 Jan')
     expect(forecastDay('2027-01-12', readAt, true)).toBe('Tue 12 Jan')
     expect(forecastDay('2027-09-01', readAt)).toBe('1 Sep 2027')
+    // The weekday of a day that far says nothing.
+    expect(forecastDay('2027-09-01', readAt, true)).toBe('1 Sep 2027')
   })
 })
 

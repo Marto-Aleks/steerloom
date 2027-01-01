@@ -5,6 +5,7 @@ import {
   Search,
   SquareTerminal,
 } from 'lucide-react'
+import { CommandWords } from '../../../components/CommandWords'
 import { SpotIcon } from '../../../components/SpotIcon'
 import { UiIcon } from '../../../components/UiIcon'
 import { COMMAND_WINDOW } from '../../../lib/workspace/command-window'
@@ -14,6 +15,7 @@ import {
   headlineCount,
   terminalFrame,
   type GuidePlatform,
+  type TerminalBlock,
 } from './install-guide'
 
 /** What the first of the made-up teams has to raise. */
@@ -25,6 +27,7 @@ const RAISED = 3
  * it is read out as one image, described by `label`.
  */
 export function InstallScene({
+  blocks,
   scene,
   phase,
   platform,
@@ -32,6 +35,8 @@ export function InstallScene({
   playing,
   label,
 }: {
+  /** The commands the window runs, and what they answer. */
+  blocks: TerminalBlock[]
   scene: number
   phase: number
   platform: GuidePlatform
@@ -102,14 +107,14 @@ export function InstallScene({
         ) : kind === 'terminal' ? (
           <div className="lp-terminal__wrap">
             <pre className="lp-terminal">
-              {terminalFrame(scene - 1, phase, still).map(
+              {terminalFrame(blocks, scene - 1, phase, still).map(
                 (line, index, all) => (
                   <span key={index} className="lp-terminal__line">
                     {line.typed ? (
                       <>
                         <span className="lp-terminal__prompt">{prompt}</span>
                         <span data-pasted={line.pasted || undefined}>
-                          {line.text}
+                          <CommandWords command={line.text} />
                         </span>
                         {index === all.length - 1 && cursor}
                       </>

@@ -1,3 +1,5 @@
+import { Plug } from 'lucide-react'
+import { UiIcon } from '../../components/UiIcon'
 import { AI_MARKS, type AiChoice } from '../../lib/workspace/ai-choices'
 
 const brand = (file: string) => `${import.meta.env.BASE_URL}brands/${file}`
@@ -10,18 +12,15 @@ const brand = (file: string) => `${import.meta.env.BASE_URL}brands/${file}`
 export function AiProviderMarks({
   active,
   onPick,
-  size = 'regular',
   disabled,
 }: {
   active?: AiChoice
   onPick?: (choice: AiChoice) => void
-  size?: 'regular' | 'large'
   disabled?: boolean
 }) {
   return (
     <div
       className="ai-marks"
-      data-size={size}
       role={onPick ? 'group' : undefined}
       aria-label={onPick ? 'Connect an AI service' : undefined}
       aria-hidden={onPick ? undefined : true}
@@ -53,5 +52,19 @@ export function AiProviderMarks({
         )
       })}
     </div>
+  )
+}
+
+/** One service's mark beside its name; a plug for a company's own address. */
+export function AiMark({ service }: { service: AiChoice }) {
+  const mark = AI_MARKS.find(({ choice }) => choice === service)
+  return (
+    <span className="ai-mark" data-brand={service} aria-hidden="true">
+      {mark ? (
+        <img src={brand(mark.file)} alt="" />
+      ) : (
+        <UiIcon icon={Plug} size={18} />
+      )}
+    </span>
   )
 }

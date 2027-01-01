@@ -4,6 +4,7 @@ import { createServer, type RequestListener, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { commandsFor, SHORT } from '../../src/lib/workspace/install-commands'
 import { newAccessKey, proofOf } from './access-key'
 import {
   askThisComputer,
@@ -157,7 +158,8 @@ it('reads the port and the data folder from this home folder’s settings', () =
   )
   expect(portOf(home)).toBe(5391)
   expect(dataFolderOf(home)).toBe(join(home, 'elsewhere'))
-  for (const words of [notProven(5391, home), notReplaced(5391, home)]) {
+  const copy = { home, commands: commandsFor(SHORT) }
+  for (const words of [notProven(5391, copy), notReplaced(5391, home)]) {
     expect(words).toContain('http://127.0.0.1:5391/')
     expect(words).toContain('did not show that it is yours')
     expect(words).toContain(join(home, '.env.local'))

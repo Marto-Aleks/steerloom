@@ -1,9 +1,12 @@
-import type { CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { CommandWindow } from '../../../components/CommandWindow'
-import { messageDay } from '../../../lib/briefing/format'
 import { briefCommand } from '../../../lib/workspace/brief-command'
-import { visitorPlatform } from '../../../lib/workspace/command-window'
-import { BOARDS_COMMAND } from '../../../lib/workspace/install-commands'
+import {
+  COMMAND_FORM,
+  visitorPlatform,
+} from '../../../lib/workspace/command-window'
+import { commandsFor } from '../../../lib/workspace/install-commands'
+import { FORECAST, inDays } from './from-today'
 import { useRevealOnce } from './reveal'
 
 /*
@@ -12,34 +15,31 @@ import { useRevealOnce } from './reveal'
  * sentence; the words are the program's own, held by CommandSection.test.tsx.
  */
 const BOARD = { id: 'checkout', name: 'Checkout' }
-const BRIEF = briefCommand(BOARD, [BOARD])!
-const SPRINT = briefCommand(BOARD, [BOARD], 'sprint')!
-const WEEK = briefCommand(BOARD, [BOARD], 'week')!
 
-const COMMANDS = [
-  { command: BOARDS_COMMAND, prints: 'Your dashboards' },
-  { command: BRIEF, prints: 'One briefing' },
-  { command: SPRINT, prints: 'The running sprint' },
-  { command: WEEK, prints: 'A weekly status' },
+/** What can be added to it, each for another answer. */
+const ADDED = [
+  { option: '--items 40', prints: 'When 40 items are done' },
+  { option: '--sprint', prints: 'The running sprint' },
+  { option: '--week', prints: 'A weekly status' },
 ]
 
 /** The sample's lines, dated from today as the program would date them. */
-function printed(now = new Date()) {
-  const finish = new Date(now)
-  finish.setDate(finish.getDate() + 21)
-  return {
-    title: `${BOARD.name}: 3 to raise today · ${messageDay(now)}`,
-    points: [
-      '1. 4 items past the usual 7 days. …',
-      '2. An approved pull request is held by failing checks. …',
-      '3. Starting more than finishing. …',
-    ],
-    forecast: `Forecast: 85% likely that the next 9 items are finished by ${messageDay(finish, true)}.`,
-  }
-}
+const printed = () => ({
+  title: `${BOARD.name}: 3 to raise today · ${inDays(0)}`,
+  points: [
+    '1. 4 items past the usual 7 days. …',
+    '2. An approved pull request is held by failing checks. …',
+    '3. Starting more than finishing. …',
+  ],
+  forecast: `Forecast: 85% likely that the next 9 items are finished by ${inDays(FORECAST.nineItems, true)}.`,
+})
 
 export function CommandSection({ localHref }: { localHref: string }) {
   const [ref, revealed] = useRevealOnce<HTMLElement>(0.25)
+  const [platform] = useState(visitorPlatform)
+  // Typed whole in the window, as the install page has this visitor type it.
+  const { brief } = commandsFor(COMMAND_FORM[platform])
+  const briefing = briefCommand(brief, BOARD, [BOARD])!
   const { title, points, forecast } = printed()
   const lands = (step: number) => ({ '--i': step }) as CSSProperties
   return (
@@ -51,17 +51,17 @@ export function CommandSection({ localHref }: { localHref: string }) {
     >
       <div
         role="img"
-        aria-label="A command window. The command steerloom brief, with the name of the Checkout board, prints three points to raise today, then the forecast: 85% likely that the next 9 items are finished in three weeks."
+        aria-label="A command window. The command steerloom brief, with the name of the Checkout board, prints three points to raise today, then the forecast: 85% likely that the next 9 items are finished in less than four weeks."
       >
         <div className="cmd-section__window" aria-hidden="true">
           <CommandWindow
-            platform={visitorPlatform()}
+            platform={platform}
             command={
               <span
                 className="cmd-section__typed"
-                style={{ '--chars': BRIEF.length } as CSSProperties}
+                style={{ '--chars': briefing.length } as CSSProperties}
               >
-                <span>{BRIEF}</span>
+                <span>{briefing}</span>
               </span>
             }
           >
@@ -100,11 +100,14 @@ export function CommandSection({ localHref }: { localHref: string }) {
           Type it in Terminal or PowerShell while Steerloom runs. It prints what
           to raise today, ready to paste.
         </p>
-        <dl className="cmd-section__list">
-          {COMMANDS.map(({ command, prints }) => (
-            <div key={command}>
+        <p className="cmd-section__add" id="landing-command-add">
+          Add to it:
+        </p>
+        <dl className="cmd-section__list" aria-labelledby="landing-command-add">
+          {ADDED.map(({ option, prints }) => (
+            <div key={option}>
               <dt>
-                <code>{command}</code>
+                <code>{option}</code>
               </dt>
               <dd>{prints}</dd>
             </div>

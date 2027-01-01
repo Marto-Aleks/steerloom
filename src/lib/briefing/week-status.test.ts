@@ -82,8 +82,8 @@ describe('the weekly status', () => {
         '',
         'Finished: 3 items. A usual week is 3 to 5.',
         'In progress: 9 items. 4 have taken longer than usual (most finish within 8 days).',
-        'Forecast: 85% likely that the next 9 items are finished by Mon 18 Jan. A week ago, for 6 items, it was Tue 5 Jan.',
-        'Needed from you: If you need something before Mon 18 Jan, tell us which item.',
+        'Forecast: 85% likely that the next 9 items are finished by Sat 23 Jan. A week ago, for 6 items, it was Sat 9 Jan.',
+        'Needed from you: If you need something before Sat 23 Jan, tell us which item.',
         '',
         'From Steerloom',
       ].join('\n'),
@@ -514,10 +514,10 @@ describe('the forecast', () => {
       finished(1.6, 8.4),
     ]
     expect(lines(board(turnover)).Forecast).toBe(
-      '85% likely that the next 4 items are finished by Wed 6 Jan, still about 9 days away.',
+      '85% likely that the next 4 items are finished by Sat 9 Jan, still about 2 weeks away.',
     )
     expect(lines(board([...turnover, active(9), active(10)])).Forecast).toBe(
-      '85% likely that the next 6 items are finished by Sun 10 Jan.',
+      '85% likely that the next 6 items are finished by Thu 14 Jan.',
     )
   })
 
@@ -548,9 +548,8 @@ describe('the forecast', () => {
   it('counts the days to a date as a calendar does, at any hour', () => {
     const turnover = [
       ...steady,
-      ...[1, 1.5, 2, 2.5].map((started) => active(started)),
+      ...[1, 1.5, 2].map((started) => active(started)),
       finished(1, 8),
-      finished(1.6, 8.4),
     ]
     const away = [8, 13, 18, 23].map((hour) => {
       const now = new Date(2026, 11, 28, hour)
@@ -559,7 +558,7 @@ describe('the forecast', () => {
         /by \w+ (\d+) Jan, still about (\d+) days away\.$/.exec(Forecast!)!
       return Number(day) + 3 - Number(days)
     })
-    // From 28 December to the 6th of January are nine days.
+    // From 28 December to the 7th of January are ten days.
     expect(away).toEqual([0, 0, 0, 0])
   })
 
@@ -606,7 +605,7 @@ describe('the forecast', () => {
       ]),
     )
     expect(said.Forecast).toBe(
-      '85% likely that the next 9 items are finished by Mon 18 Jan. A week ago it was Thu 7 Jan. Fewer items finished lately.',
+      '85% likely that the next 9 items are finished by Mon 25 Jan. A week ago it was Wed 13 Jan. Fewer items finished lately.',
     )
     // So the line above it still says that the work grew.
     expect(said['In progress']).toMatch(/^9 items, up from 0 on Mon 14 Dec\./)
@@ -654,7 +653,7 @@ describe('the forecast', () => {
     )
     const pile = Array.from({ length: 95 }, () => active(40))
     expect(lines(board([...slow, ...pile])).Forecast).toBe(
-      'No date yet. At the current pace it is more than a year away.',
+      'Not 85% likely that the next 95 items are finished within a year.',
     )
     // Nothing in progress: nothing to forecast.
     expect(lines(board(steady))).not.toHaveProperty('Forecast')

@@ -203,7 +203,9 @@ workspaces or connections.
 
 Follow [launch setup](launch.md) to create the Render service from `render.yaml`.
 Build with `npm ci --include=dev && npm run build:hosted`, start with `npm start`,
-and use `/healthz`. Set the explicit HTTPS origin and exact provider callbacks.
+and use `/healthz`, which also says when
+[the account service is away](launch.md#when-the-account-service-is-away). Set
+the explicit HTTPS origin and exact provider callbacks.
 The persistent disk stores the encrypted sessions and the anonymous step
 counts (`usage.json`), not workspace data or the local `.flowlens` account
 store. A session file that could not be read is kept beside it as

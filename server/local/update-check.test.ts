@@ -1,5 +1,10 @@
 // @vitest-environment node
 import { expect, it } from 'vitest'
+import {
+  commandsFor,
+  installCommands,
+  OWN_FOLDER,
+} from '../../src/lib/workspace/install-commands'
 import { compareVersions, readRelease } from '../http/release'
 import { testReleases, updateCheckEnabled, updateChecker } from './update-check'
 
@@ -77,6 +82,26 @@ it('stays quiet offline and checks again when the connection is back, at most on
   expect(site.asked).toHaveLength(2)
 })
 
+it('tells a page that asks before the first answer is here what that answer says', async () => {
+  const answers: (() => void)[] = []
+  const site = fakeSite(() => ({ version: '2026.12.1' }))
+  const updates = updateChecker({
+    current: '2026.10.27',
+    request: async (url) => {
+      await new Promise<void>((ok) => answers.push(ok))
+      return site.request(url)
+    },
+  })
+  // Steerloom starts, its page opens at once, GitHub is still on its way.
+  void updates.check()
+  const page = updates.state(true)
+  // Whoever does not ask for a fresh answer still waits for nothing.
+  expect((await updates.state()).available).toBe(false)
+  answers.forEach((answer) => answer())
+  expect(await page).toMatchObject({ available: true, latest: '2026.12.1' })
+  expect(answers).toHaveLength(1)
+})
+
 it('reads a release’s version and notes only: a package address in it is never used, and the one request is for latest.json', async () => {
   const release = {
     version: '2026.12.1',
@@ -119,10 +144,21 @@ it('gives the update command without asking anyone: npm for a copy installed wit
     'steerloom stop; npm install -g --ignore-scripts steerloom@latest; steerloom',
   )
   // An earlier install is moved to the npm package.
-  expect((await updates.command()).command).toBe(
-    'npm install -g steerloom; steerloom',
-  )
+  expect(await updates.command()).toEqual(installCommands())
   expect(site.asked).toEqual([])
+})
+
+it('updates this copy in the form its own commands are typed, whatever the browser says of the system', async () => {
+  const { update } = commandsFor(OWN_FOLDER)
+  const updates = updateChecker({
+    current: '2026.10.27',
+    updateCommand: update,
+    request: fakeSite(() => new Error('offline')).request,
+  })
+  expect(await updates.command(true)).toEqual({
+    command: update,
+    windowsCommand: update,
+  })
 })
 
 it('gives the same npm command as the website when a newer version is known', async () => {

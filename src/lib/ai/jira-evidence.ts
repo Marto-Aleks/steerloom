@@ -72,6 +72,37 @@ export interface AiJiraRelatedIssue {
   issueType: string
 }
 
+/**
+ * Sub-tasks by whether they are done. Given one flat list, a model proposes
+ * to "finish" parts that are finished, and counts the open ones wrong.
+ */
+export interface AiSubtasks {
+  /** "2 of 5 done", over all of them; says when some could not be read. */
+  count: string
+  open: AiJiraRelatedIssue[]
+  done: AiJiraRelatedIssue[]
+}
+
+/** Most sub-tasks an item lists, the open ones first. */
+const SUBTASKS_LISTED = 15
+
+export function toSubtasks(
+  all: Array<{ subtask: AiJiraRelatedIssue; done: boolean }>,
+  notRead = 0,
+): AiSubtasks | undefined {
+  if (!all.length) return undefined
+  const which = (done: boolean) =>
+    all.filter((entry) => entry.done === done).map((entry) => entry.subtask)
+  const open = which(false)
+  const done = which(true)
+  const listed = open.slice(0, SUBTASKS_LISTED)
+  return {
+    count: `${done.length} of ${all.length} done${notRead ? `, ${notRead} more not read` : ''}`,
+    open: listed,
+    done: done.slice(0, SUBTASKS_LISTED - listed.length),
+  }
+}
+
 export interface AiJiraComment {
   author: string
   createdAt: string
@@ -95,7 +126,7 @@ export interface AiJiraIssueEvidence {
   updatedAt?: string
   dueDate?: string
   parent?: AiJiraRelatedIssue
-  subtasks?: AiJiraRelatedIssue[]
+  subtasks?: AiSubtasks
   links?: AiJiraIssueLink[]
   comments?: AiJiraComment[]
   history?: AiJiraHistoryEvent[]

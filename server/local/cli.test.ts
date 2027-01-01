@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { briefCommand } from '../../src/lib/workspace/brief-command'
 import {
-  BOARDS_COMMAND,
-  START_COMMAND,
+  commandsFor,
+  OWN_FOLDER,
+  SHORT,
+  WINDOWS,
 } from '../../src/lib/workspace/install-commands'
 import {
-  HELP,
+  help,
   oldNodeWarning,
   parseCommand,
   readsSystemCertificates,
@@ -85,6 +87,34 @@ describe('printing a briefing', () => {
     }
   })
 
+  it('takes a number of items and a day as they are typed, to be checked later', () => {
+    const asked = {
+      run: 'brief',
+      name: 'Payments board',
+      sprint: false,
+      week: false,
+    }
+    for (const words of [
+      ['Payments', 'board', '--items', '40', '--by', '2027-03-31'],
+      ['--by=2027-03-31', '--items', '40', 'Payments board'],
+    ])
+      expect(parseCommand(['brief', ...words])).toEqual({
+        ...asked,
+        items: '40',
+        by: '2027-03-31',
+      })
+    // A forgotten value does not take the option that follows it.
+    expect(
+      parseCommand(['brief', 'Payments board', '--items', '--by', '-1']),
+    ).toEqual({ ...asked, items: '', by: '-1' })
+    expect(parseCommand(['brief', 'Payments board', '--by'])).toEqual({
+      ...asked,
+      by: '',
+    })
+    expect(help(commandsFor(SHORT))).toContain('--items 40')
+    expect(help(commandsFor(SHORT))).toContain('--by YYYY-MM-DD')
+  })
+
   it('understands every command the page shows', () => {
     // As a terminal hands it over: the words, a quoted name as one of them.
     const typed = (command = '') =>
@@ -92,19 +122,27 @@ describe('printing a briefing', () => {
         .map(([, quoted, word]) => quoted ?? word!)
         .slice(1)
     const board = { id: 'demo:demo-product', name: 'Payments board' }
-    expect(parseCommand(typed(START_COMMAND)).run).toBe('start')
-    expect(parseCommand(typed(BOARDS_COMMAND)).run).toBe('boards')
-    expect(parseCommand(typed(briefCommand(board, [board])))).toEqual({
-      run: 'brief',
-      name: board.name,
-      sprint: false,
-      week: false,
-    })
-    // Two boards with one name: the id finds the right one.
     const twin = { ...board, id: 'demo:other' }
-    expect(
-      parseCommand(typed(briefCommand(board, [board, twin], 'sprint'))),
-    ).toEqual({ run: 'brief', name: board.id, sprint: true, week: false })
+    for (const form of [OWN_FOLDER, SHORT, WINDOWS]) {
+      const { start, stop, status, boards, brief, week } = commandsFor(form)
+      expect(parseCommand(typed(start)).run).toBe('start')
+      expect(parseCommand(typed(stop)).run).toBe('stop')
+      expect(parseCommand(typed(status)).run).toBe('status')
+      expect(parseCommand(typed(boards)).run).toBe('boards')
+      expect(parseCommand(typed(week))).toMatchObject({ week: true })
+      expect(parseCommand(typed(briefCommand(brief, board, [board])))).toEqual({
+        run: 'brief',
+        name: board.name,
+        sprint: false,
+        week: false,
+      })
+      // Two boards with one name: the id finds the right one.
+      expect(
+        parseCommand(
+          typed(briefCommand(brief, board, [board, twin], 'sprint')),
+        ),
+      ).toEqual({ run: 'brief', name: board.id, sprint: true, week: false })
+    }
   })
 
   it('explains itself instead of guessing at an option it does not have', () => {
@@ -112,11 +150,23 @@ describe('printing a briefing', () => {
       run: 'help',
       unknown: 'brief --titles',
     })
-    expect(HELP).toContain('steerloom boards')
-    expect(HELP).toContain('steerloom brief NAME')
-    expect(HELP).toContain('--week')
+    const text = help(commandsFor(SHORT))
+    expect(text).toContain('steerloom boards')
+    expect(text).toContain('steerloom brief NAME')
+    expect(text).toContain('--week')
     // --no-open alone keeps Steerloom in the window: the help shows the
     // form that does not.
-    expect(HELP).toContain('steerloom start --no-open')
+    expect(text).toContain('steerloom start --no-open')
+  })
+
+  it('says how the command is typed here when the word alone does not do', () => {
+    expect(help(commandsFor(SHORT))).toMatch(/^Steerloom on this computer\.\n/)
+    for (const form of [OWN_FOLDER, WINDOWS]) {
+      const { start, update, remove } = commandsFor(form)
+      const text = help(commandsFor(form))
+      expect(text).toContain(`Where it says steerloom, type ${start}\n`)
+      expect(text).toContain(`Update:   ${update}\n`)
+      expect(text).toContain(`Remove:   ${remove}\n`)
+    }
   })
 })

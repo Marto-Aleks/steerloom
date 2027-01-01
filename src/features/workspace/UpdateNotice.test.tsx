@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { typedCommand } from '../../test/typed-command'
 import { UpdateNotice } from './UpdateNotice'
 
 HTMLDialogElement.prototype.showModal = function () {
@@ -51,7 +52,9 @@ it('shows the pill and a sheet with what is new and the command to copy', async 
     'Your boards, dashboards and settings are kept.',
   )
   expect(screen.getByText('Update with a command')).toBeInTheDocument()
-  expect(await screen.findByText(COMMAND.command)).toBeInTheDocument()
+  expect(
+    await screen.findByText(typedCommand(COMMAND.command)),
+  ).toBeInTheDocument()
   const write = vi.fn().mockResolvedValue(undefined)
   Object.assign(navigator, { clipboard: { writeText: write } })
   fireEvent.click(
@@ -91,7 +94,9 @@ it('never updates by itself: it only reads, and nothing in the sheet starts an u
   fireEvent.click(
     await screen.findByRole('button', { name: /Update available/ }),
   )
-  expect(await screen.findByText(COMMAND.command)).toBeInTheDocument()
+  expect(
+    await screen.findByText(typedCommand(COMMAND.command)),
+  ).toBeInTheDocument()
   // The sheet offers to copy the command, to wait, or to close. No more.
   expect(
     screen

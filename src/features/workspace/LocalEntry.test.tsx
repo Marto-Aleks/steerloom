@@ -10,14 +10,22 @@ vi.mock('../../lib/workspace/api', () => ({
 afterEach(() => {
   cleanup()
   vi.resetAllMocks()
+  vi.unstubAllGlobals()
   window.history.replaceState(null, '', '/')
 })
+
+/** As this copy is started: installed into the person's own folder. */
+const START = '~/.local/bin/steerloom'
 
 /** What the local server says about how this copy is opened. */
 function server(opensWith?: 'command' | 'icon', newAccounts = !opensWith) {
   mocks.request.mockImplementation((path: string) =>
     path === '/api/auth/providers'
-      ? Promise.resolve({ newAccounts, ...(opensWith ? { opensWith } : {}) })
+      ? Promise.resolve({
+          newAccounts,
+          ...(opensWith ? { opensWith } : {}),
+          ...(opensWith === 'command' ? { startCommand: START } : {}),
+        })
       : Promise.reject(new Error('not asked in this test')),
   )
 }
@@ -29,13 +37,13 @@ const noForm = () => {
   expect(screen.queryByText(/Sign in again/)).toBeNull()
 }
 
-it('on a copy opened with steerloom, never shows a sign-in form: it gives the command', async () => {
+it('on a copy opened with a command, never shows a sign-in form: it gives the command as it is typed here', async () => {
   server('command')
   render(<LocalEntry ended={null} onSession={vi.fn()} />)
   expect(
     await screen.findByRole('heading', {
       level: 2,
-      name: 'Run steerloom to open Steerloom',
+      name: 'Open Steerloom from Terminal',
     }),
   ).toBeInTheDocument()
   expect(screen.getByText(/with no sign-in/)).toBeInTheDocument()
@@ -43,7 +51,7 @@ it('on a copy opened with steerloom, never shows a sign-in form: it gives the co
   const write = vi.fn().mockResolvedValue(undefined)
   Object.assign(navigator, { clipboard: { writeText: write } })
   fireEvent.click(screen.getByRole('button', { name: 'Copy the command' }))
-  expect(write).toHaveBeenCalledWith('steerloom')
+  expect(write).toHaveBeenCalledWith(START)
   expect(
     await screen.findByRole('button', { name: 'Copied' }),
   ).toBeInTheDocument()
@@ -53,14 +61,28 @@ it('on a copy opened with steerloom, never shows a sign-in form: it gives the co
   ])
 })
 
-it('after the automatic session ended, says to run steerloom again, not to sign in', async () => {
+it('names the command window of this computer', async () => {
+  vi.stubGlobal('navigator', {
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+  })
+  server('command')
+  render(<LocalEntry ended={null} onSession={vi.fn()} />)
+  expect(
+    await screen.findByRole('heading', {
+      level: 2,
+      name: 'Open Steerloom from PowerShell',
+    }),
+  ).toBeInTheDocument()
+})
+
+it('after the automatic session ended, says to open Steerloom again, not to sign in', async () => {
   server('command')
   for (const ended of ['expired', 'signed-out'] as const) {
     render(<LocalEntry ended={ended} onSession={vi.fn()} />)
     expect(
       await screen.findByRole('heading', {
         level: 2,
-        name: 'Run steerloom to open Steerloom again',
+        name: 'Open Steerloom again from Terminal',
       }),
     ).toBeInTheDocument()
     expect(
@@ -111,11 +133,11 @@ it('offers no new account where only an open workspace can create one', async ()
   expect(screen.queryByLabelText(/Workspace name/)).toBeNull()
   expect(screen.queryByRole('button', { name: /Create/ })).toBeNull()
   cleanup()
-  // Nobody has a password: the address changes nothing, steerloom opens it.
+  // Nobody has a password: the address changes nothing, the command opens it.
   server('command')
   render(<LocalEntry ended={null} onSession={vi.fn()} />)
   expect(
-    await screen.findByRole('heading', { level: 2, name: /Run steerloom/ }),
+    await screen.findByRole('heading', { level: 2, name: /^Open Steerloom/ }),
   ).toBeInTheDocument()
   noForm()
 })

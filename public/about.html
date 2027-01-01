@@ -11,7 +11,7 @@
     />
     <meta
       name="description"
-      content="Steerloom reads your Jira, Trello or Azure DevOps board and writes the briefing a delivery lead needs: what is stuck, why, what to raise today, and when the work will actually finish. Read-only."
+      content="Steerloom reads your Jira, Trello or Azure DevOps (Preview) board and tells you what to raise today, what is stuck and when work will likely be done. Free and open source. How to install it."
     />
     <link rel="canonical" href="https://steerloom.app/about.html" />
     <style>
@@ -68,8 +68,25 @@
       dd {
         margin: 0;
       }
+      @media (max-width: 36rem) {
+        dl {
+          display: block;
+        }
+        dd {
+          margin-bottom: 0.8rem;
+        }
+      }
       .nav {
         font-size: 0.95rem;
+      }
+      pre {
+        margin: 0.4rem 0 1rem;
+        padding: 0.75rem 1rem;
+        border-radius: 0.6rem;
+        background: #e6eef6;
+        font-size: 0.95rem;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
       }
     </style>
   </head>
@@ -78,10 +95,28 @@
       <p class="nav"><a href="/">Steerloom</a> · About</p>
       <h1>What Steerloom is</h1>
       <p class="lead">
-        Steerloom reads your team's Jira, Trello or Azure DevOps board and
-        writes the briefing a delivery lead needs: what is stuck, why, what to
-        raise today, and when the current work will actually finish. It is
-        read-only, and it explains every number in plain words.
+        Steerloom reads your team's Jira, Trello or Azure DevOps (Preview) board
+        and tells you what to raise today, what is stuck, and when work will
+        likely be done. It is free and open source, runs on your own computer,
+        needs no account and never changes your board.
+      </p>
+
+      <h2>Install it</h2>
+      <p>
+        You need
+        <a href="https://nodejs.org/en/download">Node.js 22 or newer</a>. On a
+        Mac or Linux, in Terminal:
+      </p>
+      <pre><code>npm install -g --prefix ~/.local steerloom
+~/.local/bin/steerloom</code></pre>
+      <p>On Windows, in PowerShell:</p>
+      <pre><code>npm.cmd install -g steerloom
+steerloom.cmd</code></pre>
+      <p>
+        The first line installs it, the second starts it and opens your browser.
+        <a href="/?hosted=1&amp;page=local">The guide</a> shows every step. To
+        look first, <a href="/?hosted=1&amp;demo=1">open the live demo</a>:
+        made-up data, nothing to install.
       </p>
 
       <h2>Who it is for</h2>
@@ -106,9 +141,10 @@
         </dd>
         <dt>A finish forecast</dt>
         <dd>
-          When the current work could be done at 50, 70, 85 and 95% confidence,
-          from 10,000 replays of your own recent throughput. When the date
-          moved, it says why.
+          Type a number of items and get the date by which they will likely be
+          done, or pick a day and get the number. From 10,000 replays of your
+          own recent throughput, each with the team somewhat quicker or slower.
+          When the date moved, it says why.
         </dd>
         <dt>The trend</dt>
         <dd>
@@ -123,10 +159,10 @@
         </dd>
         <dt>Steerloom AI</dt>
         <dd>
-          With your own key (Anthropic, OpenAI, Gemini, Grok or a company
-          gateway) it reads the tickets to say why work is stuck and who it
-          waits on, and drafts talking points. It reads; it never writes to your
-          board.
+          Optional. With your own key (Anthropic, OpenAI, Gemini, Grok or a
+          company gateway) it reads the tickets to say why work is stuck and who
+          it waits on, and drafts talking points. It reads; it never writes to
+          your board.
         </dd>
       </dl>
 
@@ -134,28 +170,25 @@
       <p>
         Not another metrics dashboard. Tools such as ActionableAgile, LinearB or
         Swarmia show charts of cycle time, aging work and forecasts. Steerloom
-        starts from the decision: what to raise today, why, and the evidence a
-        team can check. It works from the board alone, with no git or IDE
-        telemetry, and it never changes anything in your tracker.
+        starts from the decision: what to raise today, and the evidence a team
+        can check. It needs nothing but the board. On your own computer it can
+        also read GitHub pull requests, and shows where they and the board
+        disagree. It never changes anything in either.
       </p>
 
       <h2>Where your data lives</h2>
       <p>
-        On <a href="https://steerloom.app">steerloom.app</a>, board history is
-        read into memory for your session and not stored. The installed local
-        version keeps everything on your computer and reaches company Jira
-        servers behind a VPN that the hosted version cannot. Details in the
-        <a href="/privacy.html">privacy notice</a>.
-      </p>
-
-      <h2>Try it</h2>
-      <p>
-        <a href="/?hosted=1&amp;demo=1">Open the live demo</a> on a fictional
-        board, no account needed. Or
-        <a href="/?hosted=1&amp;page=signup">create a workspace</a> and connect
-        your own board in a few minutes.
+        On your own computer, board data stays in memory and is not sent to
+        Steerloom. If you connect an AI, your questions go to that service with
+        the board data behind them. This version also reaches company Jira
+        servers behind a VPN. The one on
+        <a href="https://steerloom.app">steerloom.app</a> needs an account; it
+        reads board history into memory for your session and does not store it.
+        Details in the <a href="/privacy.html">privacy notice</a>.
       </p>
       <p class="nav">
+        <a href="https://github.com/Marto-Aleks/steerloom">Source on GitHub</a>
+        ·
         <a href="/privacy.html">Privacy notice</a> ·
         <a href="/terms.html">Terms</a>
       </p>

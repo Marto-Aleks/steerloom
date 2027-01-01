@@ -109,11 +109,11 @@
 .lp-btn--quiet {
   border-color: transparent;
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-hover);
 }
 .lp-btn--quiet:hover {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-hover);
 }
 /* Top row */
 .lp-top {
@@ -283,14 +283,10 @@
 }
 .lp-install__note {
   max-width: 720px;
-  color: var(--lp-ink-3);
+  color: var(--lp-ink-2);
   font-size: var(--text-small);
   line-height: 1.55;
 }
-.lp-install__note code {
-  color: var(--lp-ink-2);
-}
-
 .lp-install__note a {
   color: var(--accent);
 }
@@ -426,6 +422,10 @@
   color: var(--lp-ink-2);
   font-size: var(--text-body);
   line-height: 1.55;
+}
+/* Right under a command: why it looks as it does. */
+.lp-step > .lp-step__note {
+  font-size: var(--text-small);
 }
 .lp-code {
   display: flex;
@@ -897,6 +897,10 @@
 }
 .lp-else__ask {
   margin-top: var(--space-2);
+}
+.lp-else__ask,
+.lp-install__note button,
+.lp-step__note button {
   border: 0;
   border-radius: var(--radius-small);
   padding: 0;
@@ -907,10 +911,14 @@
   text-align: left;
   cursor: pointer;
 }
-.lp-else__ask:hover {
+.lp-else__ask:hover,
+.lp-install__note button:hover,
+.lp-step__note button:hover {
   text-decoration: underline;
 }
-.lp-else__ask:focus-visible {
+.lp-else__ask:focus-visible,
+.lp-install__note button:focus-visible,
+.lp-step__note button:focus-visible {
   outline: none;
   box-shadow: var(--ring-focus);
 }
@@ -935,7 +943,7 @@
   letter-spacing: var(--tracking-title);
 }
 .lp-more__hint {
-  color: var(--lp-ink-3);
+  color: var(--lp-ink-2);
   font-size: var(--text-small);
 }
 .lp-more[open] {
@@ -943,6 +951,12 @@
   flex-direction: column;
   gap: var(--space-4);
   padding-bottom: var(--space-6);
+}
+/* Newer browsers put a box of their own around what a row opens. */
+.lp-more[open]::details-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 .lp-more .lp-code {
   max-width: none;
@@ -1277,6 +1291,23 @@
   .lp-step {
     margin-left: 44px;
     padding: var(--space-4);
+  }
+  /* The button goes under the command, which then has the whole width. */
+  .lp-code__line {
+    flex-wrap: wrap;
+    padding: var(--space-3);
+  }
+  .lp-code__line code {
+    flex-basis: 100%;
+  }
+  .lp-code__line button {
+    min-height: var(--touch-target);
+  }
+  .lp-search__result {
+    flex-wrap: wrap;
+  }
+  .lp-search__name {
+    min-width: max-content;
   }
   .lp-step__number {
     left: -44px;

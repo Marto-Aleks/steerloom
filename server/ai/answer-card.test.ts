@@ -164,6 +164,38 @@ it('removes options without an item, without a checkpoint, or with generic advic
   expect(result?.why).toBe('the reviewer already said what to change.')
 })
 
+it('draws an option’s letter once, and ends each of its sentences', () => {
+  const options = (...what: string[]) =>
+    checkAnswerCard(
+      card({
+        options: what.map((words) => ({
+          what: words,
+          tradeOff: 'Only if Ana is free',
+          checkpoint: 'EVAL-101 merged within a week',
+          keys: ['EVAL-101'],
+        })),
+        recommended: ['A'],
+      }),
+      EVAL_CONTEXT,
+      read,
+    )?.options?.map((option) => `${option.what} ${option.tradeOff}`)
+  expect(
+    options('A: Split EVAL-101', 'Option B) hand it over', 'C. Close it.'),
+  ).toEqual([
+    'Split EVAL-101. Only if Ana is free.',
+    'Hand it over. Only if Ana is free.',
+    'Close it. Only if Ana is free.',
+  ])
+  // Only its own letter, and only where it is a label.
+  expect(
+    options('B: first, then A', 'A review of EVAL-101?', 'Ask “Why now?”'),
+  ).toEqual([
+    'B: first, then A. Only if Ana is free.',
+    'A review of EVAL-101? Only if Ana is free.',
+    'Ask “Why now?” Only if Ana is free.',
+  ])
+})
+
 it('keeps plain answers plain, reads fenced cards, and never shows broken JSON', () => {
   expect(
     finishAnswer('EVAL-101 is held by Ana Ruiz.', EVAL_CONTEXT, read),
@@ -405,7 +437,7 @@ it('accepts a change to planning that names a sprint and the number to move', ()
   const result = checkAnswerCard(sprintCard, SPRINTS, { checked: new Set() })!
   expect(result.options).toEqual([
     expect.objectContaining({
-      what: 'Plan the next sprint to 30 points, what the team usually finishes',
+      what: 'Plan the next sprint to 30 points, what the team usually finishes.',
       recommended: true,
     }),
   ])
@@ -460,7 +492,7 @@ it('accepts a change to how the board works that names a stage and a number', ()
   // Tied to this board's stage and a number: kept. Naming no stage, or no
   // number to check: still removed.
   expect(result.options?.map((option) => option.what)).toEqual([
-    `Limit ${stage} to four items at a time`,
+    `Limit ${stage} to four items at a time.`,
   ])
   expect(result.removed).toHaveLength(2)
 })
@@ -495,6 +527,18 @@ it('takes the suggested next questions off a plain answer, as buttons', () => {
     'Draft a note to Ana about EVAL-101',
     'What if we split EVAL-107?',
   ])
+})
+
+it('gives a draft alone, as it is copied and sent', () => {
+  expect(
+    finishAnswer(
+      'Here is a draft to Ben:\n\nHi Ben, EVAL-102 is still blocked by EVAL-150. Has Logistics given a date?\n\nFollow-ups: Draft a note to Logistics | What if we drop EVAL-102?',
+      EVAL_CONTEXT,
+      read,
+    ).message,
+  ).toBe(
+    'Hi Ben, EVAL-102 is still blocked by EVAL-150. Has Logistics given a date?',
+  )
 })
 
 it('reads follow-ups however the model writes the line, and keeps two at most', () => {

@@ -179,6 +179,10 @@ checks workspace membership. Roles, invitations, configuration and migrations
 are described in [hosted pilot](hosted-pilot.md). Production session storage is
 described in [launch setup](launch.md#4-create-the-render-service).
 
+While the account service does not answer, the sign-in and sign-up pages say
+that accounts are paused and show no form
+([how the site notices](launch.md#when-the-account-service-is-away)).
+
 Password recovery works by email on the hosted site. Sending invitations
 from the app, admin screens, and moving a local account to the hosted site
 are not built.

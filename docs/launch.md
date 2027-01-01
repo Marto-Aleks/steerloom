@@ -81,7 +81,9 @@ on a fork. See [local setup](../LOCAL-SETUP.md).
 `STEERLOOM_PUBLIC_ORIGIN`, Supabase URL/keys, the stable credential key and
 `STEERLOOM_SESSION_FILE` on a persistent disk. Only hosted APIs and allowlisted
 built assets are served. Local account APIs, source files and environment files
-are unavailable. The landing URL opens hosted signup.
+are unavailable. The landing URL opens the product page. Its main buttons lead
+to **Run it on your computer**; accounts are created from the sign-in page
+(`src/lib/workspace/site-links.ts` holds where they lead).
 
 `render.yaml` describes a **paid** 0.5 CPU / 512 MB Node service in Frankfurt and a 1 GB persistent disk.
 Review Render's current cost before creating it. It uses one process/instance;
@@ -127,6 +129,23 @@ not persisted, and must be restarted if interrupted by deployment. Development
 Hosted Trello and Jira Cloud authorization bind approval to the browser,
 initiating session and selected workspace; rotating tokens stay encrypted on the
 server and refresh uses compare-and-swap.
+
+### When the account service is away
+
+Supabase can be paused or out of reach while the site itself runs. Opening the
+sign-in or sign-up page then says **Accounts are paused**, before anyone types,
+and leads to the page **Run it on your computer**
+(`server/hosted/account-service.ts`). The page asks the site's server, and the
+server asks Supabase's health address, twice if the first question gets no
+answer. It keeps "answering" for five minutes and "paused" for one, and asks
+only when somebody opens such a page.
+
+`/healthz` answers 200 all the while, because Render restarts a service whose
+health check fails, and a restart brings no account back. Its body repeats the
+last answer: `{"ok":true,"accounts":"paused"}`, or `"answering"`. It names
+neither until a sign-in page was opened since the start. An uptime monitor can
+look for the word `paused` there, or in `/api/hosted/config`, which also makes
+the server ask.
 
 ## 5. Register the production URLs
 

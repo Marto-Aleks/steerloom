@@ -10,7 +10,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { HELP, parseCommand } from './cli'
+import { help, parseCommand } from './cli'
 import {
   appLayout,
   carryOver,
@@ -19,10 +19,19 @@ import {
   removeEarlierLaunchers,
 } from './home'
 import {
+  commandsFor,
   installCommands,
   npmVersion,
-  updateCommands,
+  OWN_FOLDER,
+  SHORT,
+  WINDOWS,
 } from '../../src/lib/workspace/install-commands'
+
+/** As it is typed on the computer that runs the tests. */
+const typed = (command: string) =>
+  process.platform === 'win32'
+    ? command.replace(/^(npx|steerloom)\b/, '$1.cmd')
+    : command
 
 let user = ''
 beforeEach(() => {
@@ -40,6 +49,9 @@ it('keeps data in the home folder when installed with npm, and where it runs oth
     home: join(user, '.steerloom'),
     packaged: true,
     logFile: join(user, '.steerloom', 'steerloom.log'),
+    commands: expect.objectContaining({
+      start: typed('npx steerloom'),
+    }) as unknown,
   })
   // Unpacked by hand or set up by the earlier installer: as before.
   // Its stop file may be run from any folder: the data is still the app's.
@@ -52,6 +64,9 @@ it('keeps data in the home folder when installed with npm, and where it runs oth
     home: join(user, 'steerloom', 'steerloom-local'),
     packaged: false,
     logFile: join(user, 'steerloom', 'steerloom.log'),
+    commands: expect.objectContaining({
+      start: typed('steerloom'),
+    }) as unknown,
   })
   // A development build uses the folder it is started in.
   expect(
@@ -183,20 +198,49 @@ it('reads plain words from people and the earlier start files’ flags', () => {
     run: 'supervise',
     args: ['--open'],
   })
-  expect(HELP).toContain('steerloom stop')
+  expect(help(commandsFor(SHORT))).toContain('steerloom stop')
 })
 
 it('gives npm commands that work in Terminal and in PowerShell', () => {
+  // On macOS and Linux into the person's own folder: npm's own often belongs
+  // to the administrator. On Windows by the .cmd files: PowerShell refuses
+  // npm's and Steerloom's .ps1 files where scripts are not allowed.
   expect(installCommands()).toEqual({
-    command: 'npm install -g steerloom; steerloom',
-    windowsCommand: 'npm install -g steerloom; steerloom',
+    command:
+      'npm install -g --prefix ~/.local steerloom; ~/.local/bin/steerloom',
+    windowsCommand: 'npm.cmd install -g steerloom; steerloom.cmd',
   })
   // Install scripts off: nothing runs while it installs.
-  expect(updateCommands().command).toBe(
+  expect(commandsFor(SHORT).update).toBe(
     'steerloom stop; npm install -g --ignore-scripts steerloom@latest; steerloom',
   )
+  expect(commandsFor(OWN_FOLDER).update).toBe(
+    '~/.local/bin/steerloom stop; npm install -g --prefix ~/.local --ignore-scripts steerloom@latest; ~/.local/bin/steerloom',
+  )
+  expect(commandsFor(WINDOWS).update).toBe(
+    'steerloom.cmd stop; npm.cmd install -g --ignore-scripts steerloom@latest; steerloom.cmd',
+  )
   // Windows PowerShell 5.1 has no "&&".
-  expect(updateCommands().windowsCommand).not.toContain('&&')
+  for (const form of [SHORT, OWN_FOLDER, WINDOWS])
+    expect(Object.values(commandsFor(form)).join('\n')).not.toContain('&&')
+})
+
+it('types every command the way the first one was', () => {
+  // No command falls back to a word that the first way did not leave there.
+  const words = (form: typeof SHORT) =>
+    Object.values(commandsFor(form))
+      .join('; ')
+      .split('; ')
+      .map((command) => command.split(' ')[0])
+  expect(new Set(words(SHORT))).toEqual(new Set(['npm', 'steerloom']))
+  expect(new Set(words(OWN_FOLDER))).toEqual(
+    new Set(['npm', '~/.local/bin/steerloom']),
+  )
+  expect(new Set(words(WINDOWS))).toEqual(new Set(['npm.cmd', 'steerloom.cmd']))
+  // And npm is told the folder each time: installing, updating, removing.
+  for (const command of Object.values(commandsFor(OWN_FOLDER)))
+    if (command.includes('npm '))
+      expect(command).toMatch(/npm (?:un)?install -g --prefix ~\/\.local /)
 })
 
 it('turns release versions into versions npm accepts, in the same order', () => {

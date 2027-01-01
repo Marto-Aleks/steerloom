@@ -27,9 +27,12 @@ held by a test that reads the code the package is built from; see
 
 ## What is installed
 
-`npm install -g steerloom` puts one folder into npm's global folder
-(`npm root -g`). The package has no install scripts; add `--ignore-scripts`
-to have npm refuse them whatever a package says.
+On macOS and Linux, `npm install -g --prefix ~/.local steerloom` puts one
+folder into the person's own `~/.local/lib/node_modules`. On Windows,
+`npm.cmd install -g steerloom` puts it into npm's global folder
+(`npm.cmd root -g`), which Node.js keeps in the person's profile. The package
+has no install scripts; add `--ignore-scripts` to have npm refuse them
+whatever a package says.
 
 | In the package                                                                  | What it is                                                                                     |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -40,12 +43,19 @@ to have npm refuse them whatever a package says.
 | `LICENSE`, `THIRD-PARTY-LICENSES.txt`, `FONTS-LICENSE.txt`                      | Steerloom's licence and the licence texts of what is bundled.                                  |
 | `README.md`, `LOCAL-SETUP.md`, `SOFTWARE-REQUEST.md`, `.env.example`, `VERSION` | The set-up guide (twice, under both names), this page, a sample settings file, the build time. |
 
-npm itself adds the `steerloom` command to its own folder: a link on macOS
+npm itself adds the `steerloom` command: a link in `~/.local/bin` on macOS
 and Linux, and three small launcher files on Windows (`steerloom`,
 `steerloom.cmd`, `steerloom.ps1`). They come from npm, not from the package.
-Steerloom needs no administrator rights. `npm install -g` needs a global
-folder the person may write to; where that folder is an administrator's,
-install it for them or let them use `npx steerloom`.
+On Windows the person types `steerloom.cmd`: with the usual execution policy
+PowerShell refuses `steerloom.ps1`, and the policy does not have to change.
+Windows runs a `.cmd` file with `cmd.exe`; this one starts Node.js with
+`server.mjs` and does nothing else.
+
+Neither Steerloom nor this way of installing it needs administrator rights.
+No setting, shell file or PATH is changed, so on macOS and Linux the command
+is typed with its folder, `~/.local/bin/steerloom`, unless that folder is on
+the PATH already. On this page `steerloom` stands for the command as it is
+typed on the computer in question.
 
 The first start creates one folder for data: `~/.steerloom` (on Windows
 `%USERPROFILE%\.steerloom`), or the folder `STEERLOOM_HOME` names. See
@@ -103,15 +113,17 @@ cookie for `127.0.0.1` to any program on the computer whose page it opens, so
 the cookie alone opens nothing. Every session ends when Steerloom stops.
 
 `steerloom boards` and `steerloom brief` print the person's saved dashboards,
-and a briefing or a weekly status, in the command window. They ask the Steerloom that is running,
-at `127.0.0.1` and never through a proxy, and start no other program. They
-show it an access key: a random value Steerloom makes at every start, keeps in
-the data folder, and removes when it stops. First that Steerloom proves that
-it holds the same key, by answering a random question with it; a program that
-cannot is never shown the key. The key opens the list of dashboards, their
-briefings and their weekly statuses, and nothing else: no setting, no
-credential, no question to an AI service. A program that already runs as that
-person could read the key, as it could read the rest of the data folder.
+and a briefing, a weekly status or a forecast, in the command window. They ask
+the Steerloom that is running, at `127.0.0.1` and never through a proxy, and
+start no other program. They show it an access key: a random value Steerloom
+makes at every start, keeps in the data folder, and removes when it stops.
+First that Steerloom proves that it holds the same key, by answering a random
+question with it; a program that cannot is never shown the key. The key opens
+the list of dashboards and, for each, its briefing, its weekly status and how
+many items were finished on each day, which the forecast is made from. It opens
+nothing else: no setting, no credential, no question to an AI service. A
+program that already runs as that person could read the key, as it could read
+the rest of the data folder.
 
 After an update, the version that is typed is the one that runs: if another
 one still runs, `steerloom` asks it to stop, with a one-time code that does
@@ -136,17 +148,17 @@ Steerloom's server sends requests only for the reasons below. The page in
 the browser may contact nothing but this computer (its content security
 policy says `connect-src 'self'`).
 
-| Host                                                                                                                       | When                                                                                                                                                                      | What turns it off                                                | Policy key                                      |
-| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------- |
-| The Jira, Azure DevOps Server or GitHub Enterprise host the person names                                                   | When they open Steerloom (it reads the saved boards once, see below), connect, open or refresh a board, print its briefing or weekly status, or ask Steerloom AI about it | No such connection                                               | `boards.allowedHosts`, `codeHosts.allowedHosts` |
-| `api.atlassian.com`, `auth.atlassian.com`                                                                                  | A Jira Cloud board connected through Atlassian's own sign-in                                                                                                              | Not set up unless the settings file holds an Atlassian client id | `boards.allowedHosts`                           |
-| `dev.azure.com`                                                                                                            | An Azure DevOps board the person connected                                                                                                                                | No such connection                                               | `boards.allowedHosts`                           |
-| `api.trello.com`, `trello.com`                                                                                             | A Trello board the person connected                                                                                                                                       | No such connection                                               | `boards.allowedHosts`                           |
-| `api.github.com`                                                                                                           | Pull requests of the repositories the person connected: when they open Steerloom, and with each briefing                                                                  | No GitHub connection                                             | `codeHosts.allowedHosts`                        |
-| `api.anthropic.com`, `api.openai.com`, `generativelanguage.googleapis.com`, `api.x.ai`, or the AI address the person names | When the person saves an AI key, opens its form to change it, or asks Steerloom AI a question                                                                             | No AI key saved                                                  | `ai.enabled`, `ai.allowedHosts`                 |
-| `github.com`                                                                                                               | Once an hour, and when the page loads: asks whether a newer version exists                                                                                                | `STEERLOOM_UPDATE_CHECK=off` in the settings file                | `updateCheck`                                   |
-| `api.figma.com`                                                                                                            | Only for a Figma connection saved by an earlier version; this one has no place to add it                                                                                  | No such connection                                               | `figma.enabled`                                 |
-| `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`                                                       | Sign-in with Google. Nobody needs it on their own computer                                                                                                                | Off unless the settings file holds a Google client id            | `googleSignIn.enabled`                          |
+| Host                                                                                                                       | When                                                                                                                                                                                | What turns it off                                                | Policy key                                      |
+| -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------- |
+| The Jira, Azure DevOps Server or GitHub Enterprise host the person names                                                   | When they open Steerloom (it reads the saved boards once, see below), connect, open or refresh a board, print its briefing, weekly status or forecast, or ask Steerloom AI about it | No such connection                                               | `boards.allowedHosts`, `codeHosts.allowedHosts` |
+| `api.atlassian.com`, `auth.atlassian.com`                                                                                  | A Jira Cloud board connected through Atlassian's own sign-in                                                                                                                        | Not set up unless the settings file holds an Atlassian client id | `boards.allowedHosts`                           |
+| `dev.azure.com`                                                                                                            | An Azure DevOps board the person connected                                                                                                                                          | No such connection                                               | `boards.allowedHosts`                           |
+| `api.trello.com`, `trello.com`                                                                                             | A Trello board the person connected                                                                                                                                                 | No such connection                                               | `boards.allowedHosts`                           |
+| `api.github.com`                                                                                                           | Pull requests of the repositories the person connected: when they open Steerloom, and with each briefing                                                                            | No GitHub connection                                             | `codeHosts.allowedHosts`                        |
+| `api.anthropic.com`, `api.openai.com`, `generativelanguage.googleapis.com`, `api.x.ai`, or the AI address the person names | When the person saves an AI key, opens its form to change it, or asks Steerloom AI a question                                                                                       | No AI key saved                                                  | `ai.enabled`, `ai.allowedHosts`                 |
+| `github.com`                                                                                                               | Once an hour, and when the page loads: asks whether a newer version exists                                                                                                          | `STEERLOOM_UPDATE_CHECK=off` in the settings file                | `updateCheck`                                   |
+| `api.figma.com`                                                                                                            | Only for a Figma connection saved by an earlier version; this one has no place to add it                                                                                            | No such connection                                               | `figma.enabled`                                 |
+| `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`                                                       | Sign-in with Google. Nobody needs it on their own computer                                                                                                                          | Off unless the settings file holds a Google client id            | `googleSignIn.enabled`                          |
 
 Notes for a firewall rule:
 
@@ -202,6 +214,16 @@ question they ask goes to the service they chose, with:
 Credentials, emails, attachments and worklogs are never sent. To keep work
 content inside the company, allow only the company's own AI address with
 `ai.allowedHosts`, or switch Steerloom AI off with `ai.enabled`.
+
+An AI service in OpenAI's style may be asked at two addresses of the same host,
+`…/chat/completions` and the newer `…/responses`; no other host is involved.
+At the newer one a service stores answers unless a request says otherwise.
+Every request Steerloom sends there says so (`store: false`); it never asks
+without that, not even a service that refuses it. Once a service says that it
+stored an answer all the same, Steerloom sends nothing more to that address
+until the key is saved again or Steerloom restarts. What a service logs besides,
+to detect abuse or because your organisation switched logging on, follows its
+terms and your settings there, not Steerloom.
 
 ### Proxies and certificates
 
@@ -275,8 +297,8 @@ Every line starts with the time (UTC). The log holds:
 - one line per answer from Steerloom AI: the outcome, the model's name, the
   seconds it took, and counts of requests, lookups and tokens;
 - one line per pull-request read: counts and seconds;
-- one line per briefing or weekly status printed with `steerloom brief`: the
-  number of items and the seconds it took;
+- one line per briefing, weekly status or forecast printed with
+  `steerloom brief`: the number of items and the seconds it took;
 - for an error: its kind and the place in Steerloom's code, never its text.
 
 It never holds an item key, a title, a person's name, a credential, the
@@ -371,19 +393,30 @@ built it:
 gh attestation verify steerloom.tgz --repo Marto-Aleks/steerloom
 ```
 
-Install that file with `npm install -g --ignore-scripts ./steerloom.tgz`, or
-mirror it in your own registry. The copy on the npm registry carries npm's
-provenance record (`npm audit signatures`).
+Install that file with
+`npm install -g --prefix ~/.local --ignore-scripts ./steerloom.tgz`, on
+Windows with `npm.cmd install -g --ignore-scripts ./steerloom.tgz`, or mirror
+it in your own registry. Without `--prefix`, npm puts it into its global
+folder; on macOS and Linux that can need an administrator. The copy on the npm
+registry carries npm's provenance record (`npm audit signatures`).
 
 **Update.** Never by itself. When a newer version exists the app shows the
-command and the person runs it; with the update check off, you decide when:
+command for that computer and the person runs it; with the update check off,
+you decide when. On macOS and Linux:
 
 ```sh
-steerloom stop; npm install -g --ignore-scripts steerloom@latest; steerloom
+~/.local/bin/steerloom stop; npm install -g --prefix ~/.local --ignore-scripts steerloom@latest; ~/.local/bin/steerloom
+```
+
+On Windows:
+
+```powershell
+steerloom.cmd stop; npm.cmd install -g --ignore-scripts steerloom@latest; steerloom.cmd
 ```
 
 **Remove.** `steerloom uninstall --data` stops it and removes the data
-folder. `npm uninstall -g steerloom` removes the program. What stays is not
+folder. `npm uninstall -g --prefix ~/.local steerloom`, on Windows
+`npm.cmd uninstall -g steerloom`, removes the program. What stays is not
 Steerloom's to remove: the notes and the cookie the browser keeps for
 `127.0.0.1` (they open nothing any more), npm's own download cache, and a
 policy file if you placed one.

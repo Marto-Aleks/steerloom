@@ -1,6 +1,6 @@
 import type { DateMove, FlowChange } from '../statistics/since'
 import type { ThroughputForecastResult } from '../statistics/forecast'
-import { listed, messageDay } from './format'
+import { listed, messageDay, YEAR_SAID_AFTER } from './format'
 
 /*
  * What changed, in words and in rows. The line in the copied message and the
@@ -8,19 +8,16 @@ import { listed, messageDay } from './format'
  * figures and call a date "moved" by one rule.
  */
 
-const DAY = 86_400_000
-/** A date further away than this is said with its year. */
-const YEAR_SAID_AFTER = 180 * DAY
-
-/** A forecast day (yyyy-mm-dd) in words: "12 Jan", "Tue 12 Jan". */
+/** A forecast day (yyyy-mm-dd) in words: "12 Jan", "Tue 12 Jan", "1 Sep 2027". */
 export function forecastDay(
   day: string,
   readAt: Date,
   weekday = false,
 ): string {
   const date = new Date(`${day}T12:00:00`)
-  const far = date.getTime() - readAt.getTime() > YEAR_SAID_AFTER
-  return `${messageDay(date, weekday)}${far ? ` ${date.getFullYear()}` : ''}`
+  return date.getTime() - readAt.getTime() > YEAR_SAID_AFTER
+    ? `${messageDay(date)} ${date.getFullYear()}`
+    : messageDay(date, weekday)
 }
 
 /**

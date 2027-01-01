@@ -50,6 +50,7 @@ import { DemoCodeHint } from './features/workspace/GithubLocalNote'
 import { track } from './lib/usage/track'
 import {
   FIGMA_IN_BRIEFING,
+  UNNAMED_WORKSPACE,
   type DashboardMetric,
   type SavedDashboard,
   type WorkspaceBoard,
@@ -112,8 +113,9 @@ export default function App() {
   const briefCommands = useMemo(() => {
     const saved = session?.dashboards.find(({ id }) => id === dashboard?.id)
     if (!session?.briefCommand || !saved) return undefined
-    const flow = briefCommand(saved, session.dashboards)
-    const sprint = briefCommand(saved, session.dashboards, 'sprint')
+    const { briefCommand: brief, dashboards } = session
+    const flow = briefCommand(brief, saved, dashboards)
+    const sprint = briefCommand(brief, saved, dashboards, 'sprint')
     return flow && sprint ? { flow, sprint } : undefined
   }, [session, dashboard?.id])
   const generation = useRef(0)
@@ -604,6 +606,7 @@ export default function App() {
       setBusy(false)
     }
   }
+  const firstPage = view === 'home' && !session?.dashboards.length
   return (
     <div className="app-shell workspace-app">
       <div className="ambient-canvas" aria-hidden="true">
@@ -651,7 +654,11 @@ export default function App() {
             view={view}
             hasDashboard={dashboard !== null}
             hostedWorkspace={Boolean(session.workspaceId)}
-            workspaceName={session.workspaceName}
+            workspaceName={
+              session.workspaceName === UNNAMED_WORKSPACE
+                ? undefined
+                : session.workspaceName
+            }
             theme={theme}
             loadedAt={view === 'home' ? null : snapshot?.loadedAt}
             demo={view !== 'home' && dashboard?.provider === 'demo'}
@@ -664,8 +671,15 @@ export default function App() {
               else navigate(view === 'setup' ? 'setup' : 'report')
             }}
             onThemeToggle={toggleTheme}
-            onSignOut={() => void signOut()}
+            // Opened by starting Steerloom, with no board yet: there is
+            // nothing to sign out of.
+            onSignOut={
+              firstPage && session.briefCommand
+                ? undefined
+                : () => void signOut()
+            }
             signOutDisabled={busy}
+            plain={firstPage}
             notice={<UpdateNotice />}
           />
           <main id="main-content" className="workspace-main">
@@ -836,13 +850,13 @@ export default function App() {
               )}
             </CrashGuard>
           </main>
-          <footer className="workspace-footer">
-            <span>Steerloom</span>
-            <span>
-              Read-only sources. Transparent calculations. Your data stays in
-              memory.
-            </span>
-          </footer>
+          {/* The first page says this under its title. */}
+          {!firstPage && (
+            <footer className="workspace-footer">
+              <span>Steerloom</span>
+              <span>Read-only. Items from your board are never saved.</span>
+            </footer>
+          )}
         </div>
       )}
     </div>

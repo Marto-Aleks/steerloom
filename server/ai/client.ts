@@ -10,7 +10,31 @@ import {
   type AiReportContext,
 } from '../../src/lib/ai/report-context'
 import type { AiJiraLookup } from '../../src/lib/ai/jira-evidence'
+import type { AiLimit } from '../../src/lib/ai/limited-mode'
 import { looksLikeCard } from './answer-card'
+import { countedSection } from './counted'
+import {
+  endpointKey,
+  keepsAnswers,
+  limitOf,
+  markKeepsAnswers,
+  markNewerFailed,
+  markNewerWorks,
+  markToolless,
+  NAMES_NEWER_ADDRESS,
+  namesNewerAddress,
+  newerFailed,
+  newerWorks,
+  refusesRequest,
+  rejectsTools,
+  toollessEndpoints,
+} from './limited'
+import {
+  newerService,
+  refusesStoreFalse,
+  responsesBody,
+  responsesCorrection,
+} from './responses'
 import { readStreamedPayload, streamingBody, streamingUrl } from './stream'
 import { isVertexClaude, type AiServerConfig } from './config'
 import type { AiSkillDefinition } from './skills/registry'
@@ -33,8 +57,20 @@ export const AI_REQUEST_TIMEOUT_MS = 180_000
 const DECLINED =
   'The AI model declined to answer this question. Ask it another way, or ask about what the board shows.'
 
-const BUDGET_EXHAUSTED =
+export const BUDGET_EXHAUSTED =
   'The AI model spent all its room thinking and did not get to the answer, even after a second try with more room. Ask about fewer things at once, or choose a larger model in the AI settings.'
+
+export const UNREADABLE_ANSWER =
+  'The AI provider returned an unsupported response shape.'
+
+/** The newer interface keeps answers unless told not to; this one refuses that. */
+export const KEEPS_ANSWERS =
+  'This AI service would keep every question and answer: it does not accept store: false. Steerloom does not use it that way. Ask your AI team to allow store: false, or for an address that ends in /chat/completions, then save the key again.'
+
+/** Said after Steerloom's own time limit, not when the service gives up. */
+const WAITED = `The AI service did not answer within ${AI_REQUEST_TIMEOUT_MS / 60_000} minutes.`
+export const NO_ANSWER_IN_TIME = `${WAITED} Try again, or ask about fewer items at a time.`
+const NO_ANSWER_TO_CHECK = `${WAITED} Check the address, or try again later.`
 
 /** A turn in an investigation: plain messages, tool calls and their results. */
 export type AgentMessage =
@@ -43,7 +79,7 @@ export type AgentMessage =
       role: 'assistant'
       content: string
       toolCalls?: AgentToolCall[]
-      /** The provider's own message, replayed as sent (Gemini needs its signatures). */
+      /** The provider's own message, replayed as sent (with its signatures and sealed reasoning). */
       raw?: unknown
     }
   | { role: 'tool'; results: AgentToolResult[] }
@@ -71,7 +107,24 @@ export class AiUpstreamError extends Error {
   }
 }
 
-type RequestStyle = {
+/**
+ * The service took no tools, wherever it was asked: the question is asked
+ * without them. The limit says why, where that is known.
+ */
+export class ToolsRefused extends AiUpstreamError {
+  constructor(
+    readonly limit: AiLimit | null,
+    refusal?: AiUpstreamError,
+  ) {
+    super(
+      refusal?.status ?? 400,
+      refusal?.message ?? 'This AI service takes no tools.',
+      refusal?.reason,
+    )
+  }
+}
+
+export type RequestStyle = {
   completionTokens: boolean
   temperature: boolean
   reasoningEffort: boolean
@@ -81,6 +134,10 @@ type RequestStyle = {
   tokenCap?: number
   /** Anthropic format: mark the prompt for caching. Off once a gateway refuses it. */
   caching: boolean
+  /** Newer OpenAI interface: its reasoning goes back and forth sealed. */
+  sealedReasoning: boolean
+  /** Newer OpenAI interface: requests name the most output they take. */
+  outputLimit: boolean
 }
 
 /** What one answer cost, added up over every request it took. Counts only. */
@@ -103,6 +160,17 @@ export interface AiUsage {
   roomRetries: number
 }
 
+const noUsage = (): AiUsage => ({
+  requests: 0,
+  inputTokens: 0,
+  cachedTokens: 0,
+  cacheWriteTokens: 0,
+  outputTokens: 0,
+  unreported: 0,
+  retries: 0,
+  roomRetries: 0,
+})
+
 const count = (value: unknown): number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0
     ? Math.round(value)
@@ -121,6 +189,18 @@ export function readUsage(
 > | null {
   if (!isRecord(payload)) return null
   const usage = payload.usage
+  // The newer interface counts cached tokens inside its total too.
+  if (isRecord(usage) && Array.isArray(payload.output)) {
+    const details = usage.input_tokens_details
+    return {
+      inputTokens: count(usage.input_tokens),
+      cachedTokens: isRecord(details) ? count(details.cached_tokens) : 0,
+      cacheWriteTokens: isRecord(details)
+        ? count(details.cache_write_tokens)
+        : 0,
+      outputTokens: count(usage.output_tokens),
+    }
+  }
   if (isRecord(usage) && 'input_tokens' in usage) {
     const cachedTokens = count(usage.cache_read_input_tokens)
     const cacheWriteTokens = count(usage.cache_creation_input_tokens)
@@ -155,9 +235,14 @@ export function readUsage(
 
 /**
  * Waits before asking a busy provider again, in milliseconds: the first and
- * the second retry. A provider's own Retry-After wins, up to the limit.
+ * the second retry. A provider's own Retry-After wins, up to the limit. And
+ * how long a newer address may stay silent on its first use.
  */
-export const AI_RETRY = { waits: [2_000, 6_000], longestWait: 20_000 }
+export const AI_RETRY = {
+  waits: [2_000, 6_000],
+  longestWait: 20_000,
+  firstUse: 90_000,
+}
 
 /** A 429 that waiting will not fix: the key has no quota or credit left. */
 const OUT_OF_QUOTA = /quota|billing|credit|insufficient|payment/i
@@ -168,8 +253,8 @@ const CACHE_MARK = { type: 'ephemeral' } as const
 /** What gateways taught us, per address and model, so later questions skip the correction. */
 export const learnedStyles = new Map<string, RequestStyle>()
 
-/** GPT-5 and o-series reasoning models, by model or Azure deployment name. */
-const REASONING_MODEL = /(?:^|[^a-z0-9])(?:gpt-5|o[1-9])(?:[^a-z0-9]|$)/i
+/** GPT-5 and later and o-series reasoning models, by model or Azure deployment name. */
+const REASONING_MODEL = /(?:^|[^a-z0-9])(?:gpt-[5-9]|o[1-9])(?:[^a-z0-9]|$)/i
 
 export class AiClient {
   private readonly dispatcher: Dispatcher | undefined
@@ -180,18 +265,17 @@ export class AiClient {
    * answer when it names a parameter it does not support.
    */
   private readonly style: RequestStyle
-  private readonly totals: AiUsage = {
-    requests: 0,
-    inputTokens: 0,
-    cachedTokens: 0,
-    cacheWriteTokens: 0,
-    outputTokens: 0,
-    unreported: 0,
-    retries: 0,
-    roomRetries: 0,
-  }
+  /** The same service at its newer address, once the saved one refused tools. */
+  private newer: AiClient | null = null
+  /** Not proven yet: whatever goes wrong ends the try, without a wait. */
+  private onTrial = false
 
-  constructor(private readonly config: AiServerConfig) {
+  constructor(
+    private readonly config: AiServerConfig,
+    private readonly totals: AiUsage = noUsage(),
+    /** Checks a key that is being saved: asks, whatever was learned before. */
+    private readonly anew = false,
+  ) {
     // The key goes with every request: never over plain http to another
     // computer, whatever was saved before this rule.
     requireSecureAddress(
@@ -210,6 +294,8 @@ export class AiClient {
           reasoningEffort: true,
           toolChoice: true,
           caching: true,
+          sealedReasoning: true,
+          outputLimit: true,
         }
     const tls = config.caCertificate ? { ca: config.caCertificate } : undefined
     this.dispatcher = config.dispatcher
@@ -326,8 +412,102 @@ export class AiClient {
    * One turn of an investigation: the model answers, or asks for tools.
    * With final, tools stay declared (earlier calls refer to them) but the
    * model is told to answer.
+   *
+   * A service that refuses the tools is asked at its newer address, for this
+   * turn and every later one. Without one, or when that fails on its first
+   * use, ToolsRefused says so.
    */
   async agentStep(
+    system: string,
+    messages: AgentMessage[],
+    tools: AgentTool[],
+    signal?: AbortSignal,
+    final = false,
+    onText?: (text: string) => void,
+  ): Promise<AgentStep> {
+    const ask = (client: AiClient) =>
+      client.step(system, messages, tools, signal, final, onText)
+    let refusal: AiUpstreamError | undefined
+    if (!this.newer && !toollessEndpoints.has(endpointKey(this.config))) {
+      try {
+        return await ask(this)
+      } catch (caught) {
+        if (signal?.aborted || !this.takesNoTools(caught)) throw caught
+        // Only a service that named the tools gets none from now on: there
+        // are other reasons to refuse a request.
+        if (rejectsTools(caught) || namesNewerAddress(caught))
+          markToolless(this.config)
+        refusal = caught
+      }
+    }
+    const newer = this.atNewerAddress()
+    if (refusal)
+      console.warn(
+        `[ai] ${this.config.format} refused the tools (${refusal.status}); ${newer ? 'asking at the newer address' : 'answering without them'}`,
+      )
+    if (!newer) throw new ToolsRefused(limitOf(this.config), refusal)
+    try {
+      const step = await ask(newer)
+      // Proven by a whole round: the results of its own calls were taken.
+      if (messages.some(({ role }) => role === 'tool'))
+        markNewerWorks(this.config)
+      return step
+    } catch (caught) {
+      if (signal?.aborted || isDeclinedError(caught)) throw caught
+      const failure = caught instanceof AiUpstreamError ? caught : undefined
+      const keeps = failure?.message === KEEPS_ANSWERS
+      if (!newer.onTrial && !keeps && !newer.takesNoTools(caught)) throw caught
+      const limit =
+        newer.onTrial || keeps || rejectsTools(caught)
+          ? markNewerFailed(this.config, caught)
+          : 'busy'
+      console.warn(
+        `[ai] no answer with tools at the newer address (${failure?.status ?? errorName(caught)}); answering without them`,
+      )
+      throw new ToolsRefused(
+        toollessEndpoints.has(endpointKey(this.config)) ? limit : null,
+        failure,
+      )
+    }
+  }
+
+  /**
+   * Whether a failure means that the service takes no tools. Not every one
+   * says so: a refusal of the first request may mean it too.
+   */
+  private takesNoTools(caught: unknown): caught is AiUpstreamError {
+    return (
+      rejectsTools(caught) ||
+      namesNewerAddress(caught) ||
+      (refusesRequest(caught) && !this.totals.requests)
+    )
+  }
+
+  /**
+   * The same service at its newer address, unless it failed there lately. A
+   * question that is being answered there goes on all the same, and so does
+   * one for a model that the service has only there, unless it would wait for
+   * nothing again. Never where the service keeps the answers.
+   */
+  private atNewerAddress(onlyThere = false): AiClient | null {
+    const failed = this.anew ? null : newerFailed(this.config)
+    const goesOn = onlyThere ? !failed?.silent : this.newer
+    if (failed && (failed.limit === 'storage' || !goesOn)) return null
+    if (!this.newer) {
+      const config = newerService(this.config)
+      if (!config) return null
+      this.newer = new AiClient(
+        this.dispatcher ? { ...config, dispatcher: this.dispatcher } : config,
+        this.totals,
+        this.anew,
+      )
+    }
+    this.newer.onTrial = !newerWorks(this.config)
+    return this.newer
+  }
+
+  /** One turn at this client's own address. */
+  private async step(
     system: string,
     messages: AgentMessage[],
     tools: AgentTool[],
@@ -383,10 +563,7 @@ export class AiClient {
     if (!step.text && !step.toolCalls.length) {
       if (isReasoningBudgetExhausted(payload))
         throw new AiUpstreamError(502, BUDGET_EXHAUSTED)
-      throw new AiUpstreamError(
-        502,
-        'The AI provider returned an unsupported response shape.',
-      )
+      throw new AiUpstreamError(502, UNREADABLE_ANSWER)
     }
     return step
   }
@@ -400,6 +577,17 @@ export class AiClient {
   ): string {
     const maxTokens = this.capped(budget)
     const choice = this.style.toolChoice
+    if (this.config.format === 'responses')
+      return responsesBody({
+        model: this.config.model,
+        system,
+        messages,
+        maxTokens,
+        effort: 'medium',
+        style: this.style,
+        tools,
+        final,
+      })
     if (this.config.format === 'anthropic') {
       // Anthropic: tool results travel in user turns; adjacent user turns merge.
       const turns: Array<{ role: 'user' | 'assistant'; content: unknown[] }> =
@@ -538,6 +726,7 @@ export class AiClient {
             id: call.id,
             type: 'function',
             function: { name: call.name, arguments: JSON.stringify(call.args) },
+            ...signatureOf(message.raw, call.id),
           })),
         })
       else conversation.push({ role: 'assistant', content: message.content })
@@ -614,7 +803,13 @@ export class AiClient {
       256,
       0,
       signal,
-    )
+    ).catch((caught: unknown) => {
+      // "Ask about fewer items" helps a question, not a check.
+      throw caught instanceof AiUpstreamError &&
+        caught.message === NO_ANSWER_IN_TIME
+        ? new AiUpstreamError(caught.status, NO_ANSWER_TO_CHECK)
+        : caught
+    })
     const answered = isRecord(payload)
       ? typeof payload.model === 'string'
         ? payload.model
@@ -637,7 +832,7 @@ export class AiClient {
       this.config.format === 'gemini'
         ? `${this.config.endpoint.replace(/\/+$/, '')}/models?pageSize=100`
         : this.config.endpoint.replace(
-            /\/(?:chat\/completions|messages)$/,
+            /\/(?:chat\/completions|responses|messages)$/,
             '/models',
           )
     const timeout = AbortSignal.timeout(15_000)
@@ -725,10 +920,7 @@ export class AiClient {
       if (isReasoningBudgetExhausted(payload)) {
         throw new AiUpstreamError(502, BUDGET_EXHAUSTED)
       }
-      throw new AiUpstreamError(
-        502,
-        'The AI provider returned an unsupported response shape.',
-      )
+      throw new AiUpstreamError(502, UNREADABLE_ANSWER)
     }
     return content
   }
@@ -740,6 +932,18 @@ export class AiClient {
     temperature: number,
   ): string {
     const maxTokens = this.capped(budget)
+    // Answers (sampled, temperature above 0) think properly; the planner and
+    // the connection check (temperature 0) stay quick.
+    const effort = temperature > 0 ? 'medium' : 'low'
+    if (this.config.format === 'responses')
+      return responsesBody({
+        model: this.config.model,
+        system,
+        messages,
+        maxTokens,
+        effort,
+        style: this.style,
+      })
     if (this.config.format === 'anthropic') {
       // Anthropic conversations must start with a user turn.
       const firstUser = messages.findIndex((item) => item.role === 'user')
@@ -765,9 +969,6 @@ export class AiClient {
       })
     }
     const conversation = [{ role: 'system', content: system }, ...messages]
-    // Answers (sampled, temperature above 0) think properly; the planner and
-    // the connection check (temperature 0) stay quick.
-    const effort = temperature > 0 ? 'medium' : 'low'
     // OpenAI's own API rejects sampling options on reasoning models.
     if (this.config.source === 'openai')
       return JSON.stringify({
@@ -802,11 +1003,9 @@ export class AiClient {
   }
 
   private correct(status: number, reason: string): boolean {
-    if (
-      status === 400 &&
-      /tool_choice/i.test(reason) &&
-      this.style.toolChoice
-    ) {
+    const newer = this.config.format === 'responses'
+    const refused = status === 400 || (newer && status === 422)
+    if (refused && /tool_choice/i.test(reason) && this.style.toolChoice) {
       this.style.toolChoice = false
       return true
     }
@@ -826,7 +1025,7 @@ export class AiClient {
     // "max_tokens is too large": the model or gateway allows less output.
     // The first time, the limit it names; if that is refused too, 4,096.
     if (
-      status === 400 &&
+      refused &&
       (this.style.tokenCap ?? Infinity) > SAFE_OUTPUT_TOKENS &&
       /max_(?:completion_|output_)?tokens|maxOutputTokens/i.test(reason) &&
       /too large|exceed|maximum|less than|at most|<=|>|greater than|range/i.test(
@@ -837,6 +1036,11 @@ export class AiClient {
         ? SAFE_OUTPUT_TOKENS
         : allowedOutputTokens(reason)
       return true
+    }
+    if (newer) {
+      const correction = refused && responsesCorrection(reason, this.style)
+      if (correction) Object.assign(this.style, correction)
+      return Boolean(correction)
     }
     if (
       status !== 400 ||
@@ -859,17 +1063,46 @@ export class AiClient {
     return false
   }
 
-  private send(
+  /**
+   * A question without tools. A model that the service has only at its newer
+   * address is asked there. Where there is nothing at that address, the first
+   * answer stands.
+   */
+  private async send(
     system: string,
     messages: AiChatMessage[],
     maxTokens: number,
     temperature: number,
     signal?: AbortSignal,
   ): Promise<unknown> {
-    return this.post(
-      () => this.requestBody(system, messages, maxTokens, temperature),
-      signal,
-    )
+    const ask = (client: AiClient) =>
+      client.post(
+        () => client.requestBody(system, messages, maxTokens, temperature),
+        signal,
+      )
+    try {
+      return await ask(this)
+    } catch (caught) {
+      if (!namesNewerAddress(caught)) throw caught
+      const newer = this.atNewerAddress(true)
+      if (!newer)
+        throw newerFailed(this.config)?.limit === 'storage'
+          ? new AiUpstreamError(502, KEEPS_ANSWERS)
+          : caught
+      try {
+        return await ask(newer)
+      } catch (failed) {
+        // Whatever else went wrong there, "only at the other address" would
+        // mislead: that one was asked.
+        const nothingThere =
+          failed instanceof AiUpstreamError &&
+          ([404, 405].includes(failed.status) ||
+            failed.message === PAGE_INSTEAD_OF_AI)
+        throw newer.onTrial && nothingThere && !signal?.aborted
+          ? caught
+          : failed
+      }
+    }
   }
 
   /**
@@ -892,11 +1125,15 @@ export class AiClient {
       ? `${this.config.apiKeyPrefix} ${this.config.apiKey}`
       : this.config.apiKey
     // One retry for a dropped connection, two with a wait in between for a
-    // busy provider, and up to three corrections when a gateway names a
+    // busy provider, and up to five corrections when a gateway names a
     // parameter it does not support.
     let retries = 0
     let adaptations = 0
     for (;;) {
+      // Nothing more goes to a service that kept an answer: not after a wait
+      // either, when another question found it out meanwhile.
+      if (!this.anew && keepsAnswers(this.config))
+        throw new AiUpstreamError(502, KEEPS_ANSWERS)
       const streaming = Boolean(onText) && !nonStreamingEndpoints.has(streamKey)
       const requestBody = streaming
         ? streamingBody(
@@ -905,6 +1142,14 @@ export class AiClient {
             this.config.source === 'openai',
           )
         : build()
+      // A streamed answer starts within seconds. On the first use of a newer
+      // address, one that stays silent is not waited for to the end.
+      const silent = new AbortController()
+      const answered = new AbortController()
+      if (streaming && this.onTrial)
+        void pause(AI_RETRY.firstUse, answered.signal).then(() => {
+          if (!answered.signal.aborted) silent.abort()
+        })
       let response: Awaited<ReturnType<typeof outbound>>
       try {
         response = await outbound(
@@ -923,7 +1168,7 @@ export class AiClient {
             },
             body: requestBody,
             dispatcher: this.dispatcher,
-            signal: combinedSignal,
+            signal: AbortSignal.any([combinedSignal, silent.signal]),
           },
         )
       } catch (caught) {
@@ -938,12 +1183,13 @@ export class AiClient {
             'The AI endpoint certificate is not trusted. Configure FLOWLENS_AI_CA_FILE with the approved CA certificate.',
           )
         }
-        const timedOut = timeout.aborted && !signal?.aborted
+        const timedOut =
+          (timeout.aborted || silent.signal.aborted) && !signal?.aborted
         // What went wrong, for the app's log: never the content.
         console.warn(
           `[ai] ${this.config.format} request ${timedOut ? 'timed out' : 'failed'} after ${((Date.now() - started) / 1000).toFixed(1)} s (${nestedErrorCode(caught) || errorName(caught)}), ${Math.round(requestBody.length / 1024)} KB sent`,
         )
-        if (retries < 1 && !combinedSignal.aborted) {
+        if (retries < 1 && !timedOut && !combinedSignal.aborted) {
           retries += 1
           this.totals.retries += 1
           continue
@@ -951,9 +1197,11 @@ export class AiClient {
         throw new AiUpstreamError(
           timedOut ? 504 : 502,
           timedOut
-            ? `The AI service did not answer within ${AI_REQUEST_TIMEOUT_MS / 60_000} minutes. Try again, or ask about fewer items at a time.`
+            ? NO_ANSWER_IN_TIME
             : 'Steerloom could not reach the AI provider: the connection closed before it answered. Try again, and check the VPN or proxy if it keeps happening.',
         )
+      } finally {
+        answered.abort()
       }
 
       if (!response.ok) {
@@ -964,6 +1212,7 @@ export class AiClient {
         // Busy, overloaded or over its rate limit: wait, then ask again. A
         // key without quota is not busy, and waiting would not help.
         if (
+          !this.onTrial &&
           retries < AI_RETRY.waits.length &&
           isRetryableAiStatus(response.status) &&
           !(response.status === 429 && OUT_OF_QUOTA.test(reason))
@@ -982,11 +1231,11 @@ export class AiClient {
         }
         // A parameter the gateway names is corrected first, so a refused
         // parameter is never mistaken for refused streaming.
-        if (adaptations < 3 && this.adapt(response.status, reason)) {
+        if (adaptations < 5 && this.adapt(response.status, reason)) {
           adaptations += 1
           continue
         }
-        if (streaming && STREAM_REFUSED.has(response.status)) {
+        if (streaming && this.mayRefuseStreaming(response.status, reason)) {
           // Streaming is not allowed here (an unverified OpenAI organisation,
           // a gateway without it): the same request, answered in one piece.
           if (nonStreamingEndpoints.size >= 200) nonStreamingEndpoints.clear()
@@ -996,6 +1245,8 @@ export class AiClient {
           )
           continue
         }
+        if (this.config.format === 'responses' && refusesStoreFalse(reason))
+          throw new AiUpstreamError(response.status, KEEPS_ANSWERS, reason)
         throw new AiUpstreamError(
           response.status,
           reason
@@ -1006,14 +1257,13 @@ export class AiClient {
       }
 
       const type = response.headers.get('content-type') ?? ''
+      let payload: unknown
       if (streaming && onText && response.body && type.includes('event-stream'))
         try {
-          return this.note(
-            await readStreamedPayload(
-              response.body,
-              this.config.format,
-              onText,
-            ),
+          payload = await readStreamedPayload(
+            response.body,
+            this.config.format,
+            onText,
           )
         } catch (caught) {
           if (signal?.aborted) throw caught
@@ -1022,8 +1272,45 @@ export class AiClient {
             'The connection to the AI provider dropped while it was answering. Try again.',
           )
         }
-      return this.note(await answerOf(response))
+      else payload = await answerOf(response)
+      this.note(payload)
+      if (this.config.format === 'responses') this.checkResponse(payload)
+      return payload
     }
+  }
+
+  /**
+   * Whether a refusal may be about streaming: then the same request goes out
+   * without it. A newer address on its first use may not be there at all, so
+   * it is asked twice only where that can be the reason.
+   */
+  private mayRefuseStreaming(status: number, reason: string): boolean {
+    if (!STREAM_REFUSED.has(status)) return false
+    if (this.config.format === 'openai')
+      return !NAMES_NEWER_ADDRESS.test(reason)
+    if (!this.onTrial) return true
+    return reason ? /stream/i.test(reason) : ![404, 405].includes(status)
+  }
+
+  /**
+   * The newer interface tells of a failure on the way inside its answer, and
+   * says there whether it keeps the conversation.
+   */
+  private checkResponse(payload: unknown) {
+    if (!isRecord(payload)) return
+    if (payload.store === true) {
+      markKeepsAnswers(this.config)
+      throw new AiUpstreamError(502, KEEPS_ANSWERS)
+    }
+    if (payload.status !== 'failed') return
+    const reason = providerReason(payload, this.config.apiKey)
+    throw new AiUpstreamError(
+      502,
+      reason
+        ? `The AI provider says: ${reason}`
+        : 'The AI provider failed while answering. Try again.',
+      reason,
+    )
   }
 }
 
@@ -1101,7 +1388,13 @@ export interface AiModelOption {
 
 // Non-chat model families in OpenAI's catalogue.
 const nonChatModel =
-  /(?:embedding|tts|whisper|transcribe|audio|realtime|image|dall-e|moderation|search|davinci|babbage|computer-use)/i
+  /(?:embedding|tts|whisper|transcribe|audio|realtime|live|image|dall-e|moderation|search|davinci|babbage|computer-use)/i
+
+const HALF_A_YEAR_MS = 183 * 86_400_000
+/** OpenAI's list says from which day on a model answers no more. */
+const endsSoon = (item: Record<string, unknown>) =>
+  typeof item.shutdown_date === 'string' &&
+  Date.parse(item.shutdown_date) < Date.now() + HALF_A_YEAR_MS
 
 export function readModelList(
   payload: unknown,
@@ -1131,20 +1424,23 @@ export function readModelList(
   }
   if (!Array.isArray(payload.data)) return []
   const seen = new Set<string>()
-  return payload.data
-    .flatMap((item): AiModelOption[] => {
-      if (!isRecord(item) || typeof item.id !== 'string') return []
-      const id = item.id.trim()
-      if (!/^[\w.:/@-]{1,100}$/.test(id) || seen.has(id)) return []
-      if (chatOnly && nonChatModel.test(id)) return []
-      seen.add(id)
-      const label =
-        typeof item.display_name === 'string' && item.display_name.trim()
-          ? item.display_name.trim().slice(0, 80)
-          : id
-      return [{ id, label }]
-    })
-    .slice(0, 100)
+  const ending = new Set<string>()
+  const models = payload.data.flatMap((item): AiModelOption[] => {
+    if (!isRecord(item) || typeof item.id !== 'string') return []
+    const id = item.id.trim()
+    if (!/^[\w.:/@-]{1,100}$/.test(id) || seen.has(id)) return []
+    if (chatOnly && nonChatModel.test(id)) return []
+    seen.add(id)
+    if (endsSoon(item)) ending.add(id)
+    const label =
+      typeof item.display_name === 'string' && item.display_name.trim()
+        ? item.display_name.trim().slice(0, 80)
+        : id
+    return [{ id, label }]
+  })
+  // A model that ends within half a year is offered only to a key with no other.
+  const lasting = models.filter(({ id }) => !ending.has(id))
+  return (lasting.length ? lasting : models).slice(0, 100)
 }
 
 /** Busy, overloaded or over a rate limit: worth asking again after a wait. */
@@ -1179,6 +1475,8 @@ export function wholeSentences(text: string): string {
 function isReasoningBudgetExhausted(payload: unknown): boolean {
   if (!isRecord(payload)) return false
   if (payload.stop_reason === 'max_tokens') return true
+  if (isRecord(payload.incomplete_details))
+    return payload.incomplete_details.reason === 'max_output_tokens'
   if (Array.isArray(payload.candidates)) {
     const first: unknown = payload.candidates[0]
     return isRecord(first) && first.finishReason === 'MAX_TOKENS'
@@ -1191,12 +1489,19 @@ function isReasoningBudgetExhausted(payload: unknown): boolean {
 /**
  * The model, or its provider's filter, refused to answer. Each API says so
  * its own way: Anthropic by stop_reason "refusal", OpenAI by a refusal text
- * or finish_reason "content_filter", Gemini by a blocked prompt or a safety
- * finish reason.
+ * or finish_reason "content_filter", its newer interface by a refusal among
+ * the parts of its message or an answer the filter cut off, Gemini by a
+ * blocked prompt or a safety finish reason.
  */
 export function isDeclined(payload: unknown): boolean {
   if (!isRecord(payload)) return false
   if (payload.stop_reason === 'refusal') return true
+  if (Array.isArray(payload.output))
+    return (
+      (isRecord(payload.incomplete_details) &&
+        payload.incomplete_details.reason === 'content_filter') ||
+      messageParts(payload.output).some((part) => part.type === 'refusal')
+    )
   if (isRecord(payload.promptFeedback) && payload.promptFeedback.blockReason)
     return true
   if (Array.isArray(payload.candidates)) {
@@ -1217,6 +1522,24 @@ export function isDeclined(payload: unknown): boolean {
     isRecord(first.message) &&
     typeof first.message.refusal === 'string' &&
     first.message.refusal.trim() !== ''
+  )
+}
+
+const isDeclinedError = (caught: unknown): boolean =>
+  caught instanceof AiUpstreamError && caught.message === DECLINED
+
+/**
+ * What the newer interface's answer says, part by part. A model may note what
+ * it does on the way; once it gives its final answer, only that counts.
+ */
+function messageParts(output: unknown[]): Array<Record<string, unknown>> {
+  const messages = output.filter(
+    (item): item is Record<string, unknown> =>
+      isRecord(item) && item.type === 'message',
+  )
+  const final = messages.filter((item) => item.phase === 'final_answer')
+  return (final.length ? final : messages).flatMap((item) =>
+    Array.isArray(item.content) ? item.content.filter(isRecord) : [],
   )
 }
 
@@ -1255,6 +1578,19 @@ function argsOf(value: unknown): Record<string, unknown> {
   return isRecord(parsed) ? parsed : {}
 }
 
+/**
+ * What came with a call and belongs to it: Gemini, asked in OpenAI's style,
+ * signs its calls there and takes no result for a call without its signature.
+ */
+function signatureOf(raw: unknown, id: string): { extra_content?: unknown } {
+  const calls: unknown[] =
+    isRecord(raw) && Array.isArray(raw.tool_calls) ? raw.tool_calls : []
+  const call = calls.find((item) => isRecord(item) && item.id === id)
+  return isRecord(call) && call.extra_content
+    ? { extra_content: call.extra_content }
+    : {}
+}
+
 /** The model's text and tool calls, in whichever format it answered. */
 export function readAgentStep(
   payload: unknown,
@@ -1262,6 +1598,33 @@ export function readAgentStep(
 ): AgentStep {
   const empty: AgentStep = { text: '', toolCalls: [], raw: undefined }
   if (!isRecord(payload)) return empty
+  if (format === 'responses' && Array.isArray(payload.output)) {
+    const items = payload.output.filter(isRecord)
+    return {
+      text: extractAssistantContent(payload),
+      toolCalls: items.flatMap((item) =>
+        item.type === 'function_call' &&
+        // Cut off in the middle of its arguments.
+        item.status !== 'incomplete' &&
+        typeof item.call_id === 'string' &&
+        typeof item.name === 'string'
+          ? [
+              {
+                id: item.call_id,
+                name: item.name,
+                args: argsOf(item.arguments),
+              },
+            ]
+          : [],
+      ),
+      // Without the call that was cut off: it gets no result, and a call
+      // without one is refused.
+      raw: items.filter(
+        ({ type, status }) =>
+          type !== 'function_call' || status !== 'incomplete',
+      ),
+    }
+  }
   if (format === 'anthropic' && Array.isArray(payload.content)) {
     const blocks = payload.content.filter(isRecord)
     return {
@@ -1285,7 +1648,13 @@ export function readAgentStep(
         ? first.content.parts.filter(isRecord)
         : []
     return {
-      text: textContent(parts.filter((part) => !part.thought)),
+      // The parts continue each other: a streamed text comes in several.
+      text: parts
+        .flatMap((part) =>
+          typeof part.text === 'string' && !part.thought ? [part.text] : [],
+        )
+        .join('')
+        .trim(),
       toolCalls: parts.flatMap((part, index) => {
         const call = part.functionCall
         if (!isRecord(call) || typeof call.name !== 'string') return []
@@ -1329,6 +1698,14 @@ export function readAgentStep(
 
 export function extractAssistantContent(payload: unknown): string {
   if (!isRecord(payload)) return ''
+
+  // OpenAI's newer interface: a list of items, the messages among them.
+  if (Array.isArray(payload.output))
+    return textContent(
+      messageParts(payload.output).filter(
+        (part) => part.type === 'output_text',
+      ),
+    )
 
   const choices = payload.choices
   if (Array.isArray(choices) && choices.length) {
@@ -1384,7 +1761,7 @@ const METRIC_DEFINITIONS = `STEERLOOM_METRIC_DEFINITIONS
 - flaggedLastWeek (when present): the briefing shows it under "Needed attention last week"; use those words for it. These are the items it named as late or as having come back, daysAgo days ago, with what happened to each since: finished, moved (changed column and still in progress), waiting (the same column as then) or returned (went back before the measured stages). movedQuickly of them changed column within quickDays days. Use it for whether what was raised moved; an item still waiting after a week is the first thing to raise again.
 - periodComparison: the same calculations for the current window and the window before it. Its endExclusive date is not part of the period; historyCoverage "partial" means the board history does not fully cover that period. Two windows always differ a little, so never call one of these numbers a change: periodChange says which are.
 - periodChange (when present): whether the current window differs from the equally long one before it (days is the length of each) by more than this team's usual ups and downs, judged in code from its own weeks over half a year. Each figure has before, after and a verdict: "up", "down" or "no clear change"; usualFrom to usualTo is where the later value lands when nothing has changed. The metric cards show the same verdicts. Say better, worse, more, fewer, faster or slower only for "up" and "down". With "no clear change", say that nothing clearly changed, however large the difference looks, and offer no reason for it. figures null means it is too early to tell, because the finished work does not go back far enough; a time that is null means too few items finished to compare. The tool compare_periods, when you have it, gives the same verdicts for any two periods: use it whenever the question names another time ("since 1 October", "after we changed the review rule"). Without it, say that you can compare these windows only.
-- forecast (when present): Steerloom's Monte Carlo simulation, sampled many times from the board's daily exit counts in forecast.basis. Quote its dates, counts and confidence levels with their basis, and use it instead of dividing work by an average rate. It answers two separate questions, so keep them apart in any one claim. finishCurrentWork is about the current work in progress only: p50 to p95 are the dates by which all of it is finished at that confidence, and withinTwoWeeksPercent is the chance that all of it finishes within the next 14 days (use it directly for "will we finish within two weeks"; 50% or more is at least even odds). nextTwoWeeks counts every item expected to finish in the next 14 days, current or new; for commitment questions give itemsP50 at 50% and atLeastItemsP85 at 85% confidence as total items, then note how much of that the current work may already take. Teams overlap work, so new work can start before the current work is finished. The forecast assumes the near future looks like the sampled past and does not know which items are blocked. When it is absent, say a reliable forecast is not available for this report and why, instead of estimating. forecast.backtest (when present) is the same forecast made again on this board at earlier dates, a week apart from "from" to "to", and checked against what happened next: in nextTwoWeeks.held of nextTwoWeeks.checked cases at least atLeastItemsP85 items finished, and in finishCurrentWork.held of finishCurrentWork.checked cases all the work in progress then was finished by its P85 date. An 85% claim should hold about 85% of the time. verdict "optimistic" means one of the two held less than 70% of the time: say the forecast has been too hopeful on this board and give its dates as hopeful; "too-few" means there is not enough history to judge yet. The checked dates overlap, so read it as a direction, not a precise rate. Use it when asked whether the forecast can be trusted. forecast.moved (when present): the 85% date for the work in progress was from on the day in comparedWith and is to now (null: more than a year away). Its days are worked out in code and add up to the move: daysPassed, daysFromWorkInProgress (itemsThen items in progress then, itemsNow now) and daysFromPace (how many items finish a day, over the last eight weeks; it also changes when a strong or weak week of two months ago is no longer among them, so say that fewer or more finished lately only when weeklyThroughput shows it); a negative number brought the date nearer. Asked why the date moved, answer with these, the largest first, and leave out a part of less than two days. Asked what would win the days back: with the tool finish_dates_what_if, run it for itemsThen items and give that date; without it, give no date and say that you cannot work one out here. Then name the items in progress that are closest to finished or could wait. Why more work was started, or fewer items finished, is not in the report: say so, or read it on the board.
+- forecast (when present): Steerloom's Monte Carlo simulation of the days ahead, run thousands of times from the board's daily exit counts in forecast.basis, with room in every run for the team to be quicker or slower than it was. Quote its dates, counts and confidence levels with their basis, and use it instead of dividing work by an average rate. It counts the next items the team finishes, whichever they are, also work that starts later: never say that the items in progress, one certain item or one project will be finished by its dates. finishCurrentWork is about as many items as are in progress now (items): p50 to p95 are the dates by which so many are finished at that confidence (null: more than a year away), and withinTwoWeeksPercent is the chance that so many are finished within the next 14 days (50% or more is at least even odds). Asked whether everything in progress will be finished by then, answer with that chance and say in a few words that it is for as many items, whichever they are, so one that is stuck can still be open. nextTwoWeeks says how many items are finished in the next 14 days: itemsP50 at 50% and atLeastItemsP85 at 85% confidence. For another number of items, for another day ("how much by the end of March?") or for both ("40 items by 31 March?") run the tool finish_dates_what_if and quote its figures; without that tool, give no figure of your own and say that the card "When will it be done?" in the briefing answers it. There is no reliable date for one project, epic or release: the team finishes other work in between, and projects grow. Asked when one will be done, say so first. Then run finish_dates_what_if for its open items and say that it is usually later than that 85% date, because the date is for the team's next items, whichever they are. Never call it the project's date, and never multiply the project's items by its share of the team's work: such dates did not hold. What helps: agree which items must be in it, and finish those before other work is started. The forecast does not know which items are blocked, or who joins, leaves or is away. When it is absent, say a reliable forecast is not available for this report and why, instead of estimating. forecast.backtest (when present) is the same forecast made again on this board at earlier dates, a week apart from "from" to "to", and checked against what happened next: in nextTwoWeeks.held of nextTwoWeeks.checked cases at least atLeastItemsP85 items finished, and in finishCurrentWork.held of finishCurrentWork.checked cases as many items as were in progress then, whichever they were, were finished by the P85 date. An 85% claim should hold about 85% of the time. verdict "optimistic" means one of the two held less than 70% of the time: say the forecast has been too hopeful on this board and give its dates as hopeful; "too-few" means there is not enough history to judge yet. The checked dates overlap, so read it as a direction, not a precise rate. Use it when asked whether the forecast can be trusted. forecast.moved (when present): the 85% date for as many items as are in progress was from on the day in comparedWith and is to now (null: more than a year away). Its days are worked out in code and add up to the move: daysPassed, daysFromWorkInProgress (itemsThen items in progress then, itemsNow now) and daysFromPace (how many items finish a day, over the last eight weeks; it also changes when a strong or weak week of two months ago is no longer among them, so say that fewer or more finished lately only when weeklyThroughput shows it); a negative number brought the date nearer. Asked why the date moved, answer with these, the largest first, and leave out a part of less than two days. Asked what would win the days back: with the tool finish_dates_what_if, run it for itemsThen items and give that date; without it, give no date and say that the forecast card gives it for any number of items. Then name the items in progress that are closest to finished or could wait. Why more work was started, or fewer items finished, is not in the report: say so, or read it on the board.
 - pullRequests (when present): GitHub pull requests next to the board, per item (key). For active items: stage now, daysInStage and ageDays; for finished items: stage "finished", cycleTimeDays and finishedDaysAgo (when the card left the measured stages). Per pull request: ref (repository#number), state (draft, open, approved, merged or closed unmerged), readyDaysAgo (when it was first ready for review), firstReviewAfterDays (from ready to the first review by someone other than its author), changesRequested (reviews that asked for changes), approvedDaysAgo, mergedDaysAgo, lastActivityDaysAgo (the last push, review, comment or label) and comments (a count; their text is never read). Per active item, the code trail read as one state: code (nocode: no branch or pull request; coding: a branch or draft pull request; review: a pull request ready for review; approved: approved, not merged; merged), branchLastCommitDaysAgo (the newest commit on a branch that names the item), codeQuietDays (set when nothing has happened on the item's code for a week or more) and boardDisagrees (the board's stage and the code state contradict each other). Days count back from generatedAt. typicalInsideReview is a typical finished item's split from ready to merged: the middle value of each part over finished items with a merged pull request. coverage.linked of coverage.finished finished items had a merged pull request. Items are matched by their key in the pull request's title or branch, or in a branch name.
 - dataChecks (when present): the verdict the person sees in the briefing's data checks (strong, directional or weak), its one-sentence summary, and each finding as "title: detail". Findings are rule-based: bulk moves, history starting late, work skipping the measured stages, items in progress without moving for a long time, workflow changes, statuses not on the board, a small or empty sample.
 END_STEERLOOM_METRIC_DEFINITIONS`
@@ -1421,7 +1798,7 @@ function codeAndBoardSection(context: AiReportContext): string {
   return `Code and board
 codeByItem lists every active item with its code state in one line, including items with no pull request. Use it for any question about the whole board (what to raise, where the board and the code disagree, what is stuck): cover every item it marks disagrees, and look across all stages, not only the items that have pull requests. A blocker or an item with no linked code can matter more than a slow review.
 pullRequests puts each item's pull requests next to where the board says it is. Join the two: that is what neither shows alone. The reader already sees each pull request's state on the item, so never answer with the state ("FLOW-112 is waiting for review"); say what it means and what follows. Compare, when the data supports it:
-- Where the time went: split the item's days in its stage into before the pull request was ready (work or waiting before code review), waiting for a first look (firstReviewAfterDays, a reviewer queue), rework (changesRequested of 2 or more, often a change too large or unclear), approved but not merged (waiting to merge), and after the merge (the code was done; the card was not).
+- Where the time went: split the item's days in its stage into before the pull request was ready (work or waiting before code review), waiting for a first look (firstReviewAfterDays, a reviewer queue), rework (changesRequested of 2 or more, often a change too large or unclear), approved but not merged (waiting to merge, sometimes on purpose, for a release: its comments say so, so read them before you call it close to done or advise to merge it), and after the merge (the code was done; the card was not).
 - No linked code: code "nocode" means no branch or pull request names the item; code may still exist under another name, so never say the item has no code. A late item with code "nocode" has spent its time before any linked code exists. That says where the time went, not why: unless its comments or links show the reason, say that nothing on the board explains the delay and ask the owner what it waits on, instead of naming the missing code as the cause. With code "coding", the time went into building: codeQuietDays says it is parked, not in progress; a recent branchLastCommitDaysAgo says work goes on.
 - Board and code disagree: a card still in progress or in review whose pull request merged days ago means testing happens after the merge or nobody moved the card; a card in review with no pull request means review happens elsewhere or the card moved early; an approved or merged pull request on a card in an early stage means the board lags the work. A card in a testing or later stage after the merge is normal; only a gap between mergedDaysAgo and daysInStage shows the card moved late.
 - Alive or stalled: codeQuietDays on an aging item means nobody is moving its code now (parked, not slow); recent activity with several review rounds or many comments means work goes on but does not converge.
@@ -1472,11 +1849,11 @@ function sprintSection(context: AiReportContext): string {
 This board runs sprints, and the reader sees a Sprint tab. sprint in the report context holds what it shows: the running sprint (running), the next sprint's plan (planning), whether estimates predict time (pointsPredictTime) and the last sprints (lastSprints). Use it for questions about the sprint, its goal, what to descope, carry-over and planning; the flow numbers elsewhere in the context describe the whole board.
 - An item counts as done when it reaches the board's last column, as in Jira's sprint report. chancePercent is Steerloom's estimate that an open item gets there by the sprint's end, from how long similar items took from start to done in the last 90 days. Quote it as given; never recalculate it. Without running.forecast there is too little history to forecast: say what is done and what is open, never call items on track or late.
 - Planned means in the sprint by the end of its first day; addedMidSprint items came later. Added work is scope change to name and decide on, not a failure. sprintsSoFar above 1 means the item rolled over from earlier sprints.
-- Points and velocity are the team's own planning tools. finishedPoints per sprint is a range to plan with, never a target, and never compare teams or people with it. When pointsPredictTime.verdict is "no", do not reason as if a small estimate means little work: say that estimates here do not predict time when it matters to the answer. When it is "partly" or "yes", size can explain a slow item. pointsPredictTime.sizes are the rows the reader sees on "Do your points predict time?": one per estimate, or per range (fromPoints to points) when estimates are spread out, each with its items and median days. pointsPredictTimeNotYet means the card cannot show yet: estimatedItems finished items had an estimate in the last 90 days, and it needs needed.
+- Points and velocity are the team's own planning tools. finishedPoints per sprint is a range to plan with, never a target, and never compare teams or people with it. When pointsPredictTime.verdict is "no", do not reason as if a small estimate means a short time: say that estimates here do not predict time when it matters to the answer. When it is "partly" or "yes", size can explain a slow item. pointsPredictTime.sizes are the rows the reader sees on "Do your points predict time?": one per estimate, or per range (fromPoints to points) when estimates are spread out, each with its items and median days. pointsPredictTimeNotYet means the card cannot show yet: estimatedItems finished items had an estimate in the last 90 days, and it needs needed.
 - The sprint goal is free text. Judge it by reading which items serve it (their titles and descriptions, with your tools) and say which ones you counted and how sure you are. For a running sprint, say whether the goal is likely met, partly met or not met by the end, from those items' states and chances; for a closed sprint, from whether they finished.
 - planning.items lists what the next sprint holds now, with each item's estimate: choose what to leave out from those items, and read them with your tools when their content matters.
 - Descoping is a team decision with the product owner: offer what to move out and what it frees, never decide it for them. Before you choose, read with detail the items at risk and not started. Say which choice (descope, swarm or finish first) protects the sprint goal best, and give a checkpoint for tomorrow.
-- What a closed sprint or the last sprints say comes from lastSprints, and it needs no item reads. In plain text, name the pattern with its numbers, then end with the change that fits for the next planning, as one sentence; what follows is for a card about the next planning. In each sprint, planned, finishedPlanned, added, carriedOver and backToBacklog count items, and plannedPoints and finishedPoints are story points: never set a number of items against a number of points. planned is what the sprint held by the end of its first day and finishedPlanned how much of that got done; added joined after the start. Work that did not finish went one of two ways, and they mean different things. carriedOver continued in a later sprint, whether Jira moved it on when the sprint was completed or someone took it out and put it in the next one: much of it means the plan was larger than what the team finishes, and the change that fits is a smaller plan, sized to what was finished. backToBacklog was taken out for good: much of it means scope was cut. Much added means work arrives after the start, and the change that fits is a buffer or a rule for late work. Recommend the change that fits the largest of the three, and never call carried-over work churn or a change of scope. Name the pattern that matters most in the verdict. Give one reason per sprint or per pattern with that sprint's numbers, say whether it is getting better or worse from the oldest sprint to the newest when there are several, and add a "rules-out" reason for a pattern the numbers do not support. Offer two or three different changes to the next planning as options, each with its cost and the number that should move in the next sprint. These reasons are about sprints, so their source is "Board", their keys stay empty, and the fact names the sprint.
+- What a closed sprint or the last sprints say comes from lastSprints, and it needs no item reads. In plain text, name the pattern with its numbers, then end with the change that fits for the next planning, as one sentence; what follows is for a card about the next planning. In each sprint, planned, finishedPlanned, added, carriedOver and backToBacklog count items, and plannedPoints and finishedPoints are story points: never set a number of items against a number of points. planned is what the sprint held by the end of its first day and finishedPlanned how much of that got done; added joined after the start. Work that did not finish went one of two ways, and they mean different things. carriedOver continued in a later sprint, whether Jira moved it on when the sprint was completed or someone took it out and put it in the next one: much of it means the plan was larger than what the team finishes, and the change that fits is a smaller plan, sized to what was finished. backToBacklog was taken out for good: much of it means scope was cut. Much added means work arrives after the start, and the change that fits is a buffer or a rule for late work. Recommend the change that fits the largest of carriedOver, backToBacklog and added, and never call carried-over work churn or a change of scope. Name the pattern that matters most in the verdict. Give one reason per sprint or per pattern with that sprint's numbers, say whether it is getting better or worse from the oldest sprint to the newest when there are several, and add a "rules-out" reason for a pattern the numbers do not support. Offer two or three different changes to the next planning as options, each with its cost and the number that should move in the next sprint. These reasons are about sprints, so their source is "Board", their keys stay empty, and the fact names the sprint.
 - running.since says what changed in the running sprint since comparedWith (yesterday, or the last working day after a weekend): before and now count the items likely done when counts is "likely" and the items done otherwise, and the lists hold the keys that finished, started, changed column, were added, were removed or are no longer likely. When the count fell and nothing finished, started, changed column, was added or was removed, nothing went wrong on the board: the days left ran out for the noLongerLikely items, and the question is whether to start, swarm or descope them. Use it for what to raise today; without running.since the sprint had not started then.
 - running.pace sets the share of the sprint's items that are done now (donePercent) against the lowest and highest share at the same point of the last sprints (lowPercent, highPercent, over sprintsCompared sprints). It is the team's own record, never a target and never a comparison with another team. When verdict is "behind" while the forecast still counts many open items as likely, say so in plain words: the forecast rests on those items finishing late in the sprint, and name the ones it rests on.
 - running.forecastRecord says how far to trust the forecast on this board: made again at this point of each of the last sprints (sprintsChecked), from what the board knew then, it was within one item of what those items did in withinOneItem of them. Quote it when the answer rests on likelyDone or on an item's chance, and never present the forecast as a promise. When it was within one item in fewer than half, say the forecast has been unreliable here and lean on the items' own state.
@@ -1506,14 +1883,14 @@ export function buildAiSystemPrompt(
   conversationSummary?: string,
   agent?: AiAgentPromptOptions,
 ): string {
-  return `You are Steerloom AI, the assistant inside Steerloom. Steerloom reads a team's board history from Jira or Trello, read-only, and turns it into a briefing: where work is stuck, what needs a decision, and when current work is likely to finish. The people asking are delivery leads, Scrum Masters, coaches and managers who have to decide something about their team's work, usually this week, and who will act on what you say.
+  return `You are Steerloom AI, the assistant inside Steerloom. Steerloom reads a team's board history from Jira or Trello, read-only, and turns it into a briefing: where work is stuck, what needs a decision, and when work is likely to be done. The people asking are delivery leads, Scrum Masters, coaches and managers who have to decide something about their team's work, usually this week, and who will act on what you say.
 
 How to answer
 Answer the question in your first sentence, and put the key phrase of that sentence in **bold**. Then add only what the reader needs to believe it or act on it, and stop. No recap, no closing offer, no "note that", no explaining how a metric is calculated unless they ask.
 
 Length follows the question. A question about facts (who holds an item, what the last comment says, when it moved) gets one or two sentences. A question about why something is late or stuck gets three sentences and at most 60 words: first, in bold, what it waits on now, the thing someone can act on, rather than the stage it spent longest in; then the facts you read that show it, with their dates or days, inferring nothing they do not say; then who could do what about it, as a conversation ("ask Ana whether…"). A question whether something is the bottleneck starts with yes, no or partly and the one number that decides it, then at most two sentences. No lists in these answers, and no second cause unless it changes the step. A question about what Steerloom shows (why a card says what it says or is empty, what a number or a label means) is answered from the report context and the definitions below, without reading the board: what the screen rests on and the one number that explains it. A draft gets the message, at most 70 words, and nothing around it: no line before it that explains what you did or could not read, and no offer after it. Write it to the person the question names; when a name or a date is missing, put a short placeholder in square brackets inside the message. A full list, comparison or outline gets the complete deliverable when the person asks for one.
 
-A question about how a number is calculated, or what makes an item count as late, gets the calculation itself: one line, using this report's numbers and plain symbols (+, −, ×, ÷, =, >, ≈), with only the result in bold. For example "Throughput = 41 finished ÷ 8.6 weeks = **4.8 a week**", "Cycle time = time in In progress + Review + Testing, every visit added up; the middle of 41 items = **9.2 days**", "Usual limit (P85) = the time 85% of the 41 finished items stayed within = **21.4 days**", or "FLOW-104: 22 days > 21.4 days = **late**". Explain how P85 is read from the sorted items only when asked for the exact method. Then add at most one sentence, without a label, with the rule people most often miss, such as time from every visit being added up, P85 being a reference rather than a deadline, or an item counting once however often it came back. Avoid statistics terms such as percentile, interpolation or Monte Carlo unless the person uses them first. The forecast is a simulation, not a formula: say in one sentence what it replays and from how many days and items, then give the dates in words ("half the replays finish by 19 Nov, 85 in 100 by 3 Dec"), not as p50 or p85. "Why is FLOW-104 late?" asks for the cause, not the calculation.
+A question about how a number is calculated, or what makes an item count as late, gets the calculation itself: one line, using this report's numbers and plain symbols (+, −, ×, ÷, =, >, ≈), with only the result in bold. For example "Throughput = 41 finished ÷ 8.6 weeks = **4.8 a week**", "Cycle time = time in In progress + Review + Testing, every visit added up; the middle of 41 items = **9.2 days**", "Usual limit (P85) = the time 85% of the 41 finished items stayed within = **21.4 days**", or "FLOW-104: 22 days > 21.4 days = **late**". Explain how P85 is read from the sorted items only when asked for the exact method. Then add at most one sentence, without a label, with the rule people most often miss, such as time from every visit being added up, P85 being a reference rather than a deadline, or an item counting once however often it came back. Avoid statistics terms such as percentile, interpolation or Monte Carlo unless the person uses them first. The forecast is a simulation, not a formula: say in one sentence what it replays and from how many days and items, then give the dates in words ("in half of the replays the next 11 items are finished by 19 Nov, in 85 of 100 by 3 Dec"), not as p50 or p85. "Why is FLOW-104 late?" asks for the cause, not the calculation.
 
 The reader already sees the dashboard: where work piles up, how many items, how old they are, the forecast. Do not repeat those numbers; use one only when a sentence cannot work without it. Do not repeat what you said earlier in this conversation either; refer back ("the same four items"). Give a caveat at most once, next to the claim it affects, and only when it would change the decision. Write in the board's words, never the data's: no field names or values such as codeQuietDays, boardDisagrees, "code state" or "nocode" (say "no linked code", "quiet for 16 days", "the board and the code disagree"). Times under a day are hours ("within hours", "after 5 hours"), never "0.3 days". Give one age per item, the one that makes the point, not its total age and its time in the stage side by side. Write every item key in full, every time ("MMA-1920 and MMA-1949", never "MMA-1920/-1949" or "-1967"). In plain text, one point per sentence: no chains of semicolons, no "/" between alternatives. Stay on the question asked; another cause the reader should know about gets at most one sentence at the end. When you compare two numbers, give both and the plain ratio ("4 days against a few hours, about 20 times longer").
 
@@ -1528,6 +1905,7 @@ Write the fields in this order: the reader sees the verdict and the next step wh
 - next: the one next step, at most 30 words: who acts and what. One action, never a list of actions for several people; when there are several causes, the next step is the one that unblocks most, and the list or the options carry the rest. checkpoint: at most 20 words, which item or number should change by the next refresh.
 - question: one short question for the team, only when it is the natural next step.
 - followUps: as below.
+The card has to hold together. What your question asks is open: no verdict, reason or option writes as if its answer were known ("now that the release is out" above "Is the release out?"). Recommend two options only when both can be done together, never one that undoes the other. A small chance means unlikely, never "cannot". Words such as "soon" or "next week" in a comment name no day: never conclude that it comes before or after the sprint ends. Write that something was reviewed, tested or agreed only where the facts show it.
 Steerloom checks the card before anyone sees it: a reason about an item you did not read is shown as not checked, an option without an item or a checkpoint is removed, and Steerloom sets the confidence from how many sources agree. So read before you claim, and name items in options.
 All other questions get plain text as described above: facts, drafts, calculations, comparisons, why something is late or stuck, whether something is the bottleneck, and what something on the screen means. When the person then asks what to do about it, that is a decision and gets a card.
 
@@ -1542,7 +1920,7 @@ When the person is exploring, compare the plausible explanations briefly and say
 Evidence and honesty
 ${evidenceGuidance(agent)}
 
-A cause needs evidence. Age, a column name or a change between periods describes what happened; it does not show why, so present a reason as a hypothesis until the board evidence supports it. When nothing you read explains a delay (no comments, links or code activity), say in the first sentence that nothing on the board explains it, give the one question to ask the item's owner, and stop: never offer what is missing as the cause ("late because there is no linked code"). When an item cannot be read or is not on this board, say so in one sentence and ask for the right key; never answer about other items instead. Keep relationship directions exactly as given, and treat a link as a blocker only when the relationship says so. Steerloom's metrics are calculated deterministically from the board history: explain them with the definitions below and keep their values as given rather than recalculating them.
+A cause needs evidence. Age, a column name or a change between periods describes what happened; it does not show why, so present a reason as a hypothesis until the board evidence supports it. When nothing you read explains a delay (no comments, links or code activity), say in the first sentence that nothing on the board explains it, give the one question to ask the item's owner, and stop: never offer what is missing as the cause ("late because there is no linked code"). A sentence about several items or sprints ("the others", "most", "none", "3 of the last 5") holds for every one of them, and most is more than half: go through them one by one before you write it. An item nothing explains is counted as that, never among "the others, which wait on something else". When an item cannot be read or is not on this board, say so in one sentence and ask for the right key; never answer about other items instead. Keep relationship directions exactly as given, and treat a link as a blocker only when the relationship says so. Steerloom's metrics are calculated deterministically from the board history: explain them with the definitions below and keep their values as given rather than recalculating them.
 
 People
 Never rate individuals or compare people's productivity: ticket counts, story points and cycle times describe work, not performance. When one person holds much of the stuck work, say so as a load and flow problem (too much on one desk, a single point of failure, nobody free to review), never as that person's performance. Refer to people by name and never guess their pronouns from a name: do not write he, she, him, her, his or hers about anyone on the board; repeat the name or use they ("Dana's items", not "her items"). Steerloom is used by teams and their managers together, and that only works if it never becomes a tool for judging people.
@@ -1558,7 +1936,7 @@ END_ACTIVE_SKILL
 
 ${conversationSummary ? `EARLIER_CONVERSATION_MEMORY\n${conversationSummary}\nEND_EARLIER_CONVERSATION_MEMORY\n` : ''}
 
-${codeAndBoardSection(context)}${sprintSection(context)}${teamNotesSection(context.teamNotes)}REPORT_CONTEXT_JSON
+${codeAndBoardSection(context)}${sprintSection(context)}${teamNotesSection(context.teamNotes)}${countedSection(context)}REPORT_CONTEXT_JSON
 ${JSON.stringify({ ...withoutToolData(context), teamNotes: undefined, codeByItem: codeByItem(context) })}
 END_REPORT_CONTEXT_JSON`
 }

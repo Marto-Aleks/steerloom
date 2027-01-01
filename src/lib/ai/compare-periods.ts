@@ -194,12 +194,14 @@ export function quarterToCompare(
 
 const isoDay = (time: number) => new Date(time).toISOString().slice(0, 10)
 
-/** The number of the day; undefined unless it is one, as yyyy-mm-dd. */
-function dayOf(value: unknown): number | undefined {
+/** A day of the calendar, written yyyy-mm-dd. */
+export function isDay(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))
-    return undefined
-  const time = Date.parse(`${value}T00:00:00Z`)
+    return false
+  const time = Date.parse(value)
   return Number.isFinite(time) && isoDay(time) === value
-    ? time / DAY
-    : undefined
 }
+
+/** The number of the day; undefined unless it is one. */
+const dayOf = (value: unknown): number | undefined =>
+  isDay(value) ? Date.parse(value) / DAY : undefined

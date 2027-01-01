@@ -13,8 +13,20 @@ export function packageManifest(version: string) {
   return {
     name: NPM_PACKAGE,
     version: npmVersion(version),
+    // The two lines npm's search goes by. The page itself is LOCAL-SETUP.md.
     description:
-      'Steerloom on your own computer: delivery-flow briefings from your boards, read-only.',
+      'Reads your team’s Jira, Trello or Azure DevOps (Preview) board and tells you what to raise today, what is stuck and when work will likely be done. Free, open source, on your own computer.',
+    keywords: [
+      'jira',
+      'trello',
+      'azure-devops',
+      'kanban',
+      'scrum',
+      'flow-metrics',
+      'cycle-time',
+      'forecast',
+      'monte-carlo',
+    ],
     license: 'MIT',
     homepage: 'https://steerloom.app',
     repository: {

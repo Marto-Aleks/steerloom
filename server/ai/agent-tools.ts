@@ -8,11 +8,12 @@ import {
   comparePeriods,
   type AiFinishedWork,
 } from '../../src/lib/ai/compare-periods'
+import { finishWhatIf, sprintWhatIf } from '../../src/lib/ai/what-if'
 import {
-  finishDatesWhatIf,
-  sprintWhatIf,
-  WHAT_IF_MAX_ITEMS,
-} from '../../src/lib/ai/what-if'
+  FORECAST_MAX_ITEMS,
+  forecastDays,
+  type ThroughputForecast,
+} from '../../src/lib/statistics/forecast'
 import {
   DETAIL_LIMIT,
   OVERVIEW_LIMIT,
@@ -62,6 +63,9 @@ const CODE_PER_CALL = 10
 export const AGENT_STEP_LIMIT = 8
 const RESULT_CHAR_LIMIT = 30_000
 
+/** Trello has no cards under a card. */
+const hasParents = (reader: BoardReader) => reader.label !== 'Trello'
+
 export function boardTools(reader: BoardReader): AgentTool[] {
   return [
     {
@@ -86,7 +90,7 @@ export function boardTools(reader: BoardReader): AgentTool[] {
     },
     {
       name: 'search_items',
-      description: `Find items on the team's ${reader.label} board, read-only, newest change first. Use it for work that is not in the report: an epic's or parent's children, what someone holds, items that have gone quiet, items about a topic. Returns overview fields; read promising ones with get_items and detail.`,
+      description: `Find items on the team's ${reader.label} board, read-only, newest change first. Use it for work that is not in the report: ${hasParents(reader) ? "an epic's or parent's children, " : ''}what someone holds, items that have gone quiet, items about a topic. Returns overview fields; read promising ones with get_items and detail.`,
       parameters: {
         type: 'object',
         properties: {
@@ -106,10 +110,14 @@ export function boardTools(reader: BoardReader): AgentTool[] {
                 ? 'A label name.'
                 : 'Item type, like Bug or Story.',
           },
-          parent: {
-            type: 'string',
-            description: `Key of a parent or epic whose children to list, like ${reader.keyExample}.`,
-          },
+          ...(hasParents(reader)
+            ? {
+                parent: {
+                  type: 'string',
+                  description: `Key of a parent or epic whose children to list, like ${reader.keyExample}.`,
+                },
+              }
+            : {}),
           state: {
             type: 'string',
             enum: ['open', 'done', 'any'],
@@ -169,26 +177,33 @@ export function describeToolCall(
     return `Forecast the sprint again${without.length ? ` without ${part(without)}` : ''}${without.length && finished.length ? ',' : ''}${finished.length ? ` with ${part(finished)} finished` : ''}`
   }
   if (call.name === 'finish_dates_what_if') {
-    const items = wholeNumber(call.args.items)
-    return `Forecast when ${items ?? 'these'} ${items === 1 ? 'item' : 'items'} would be finished`
+    const count = Number(call.args.items)
+    const items = count >= 1 ? `${count} ${count === 1 ? 'item' : 'items'}` : ''
+    const day = dayInWords(call.args.by_day)
+    if (items && day) return `Forecast whether ${items} are finished by ${day}`
+    return day
+      ? `Forecast how many items are finished by ${day}`
+      : `Forecast when ${items || 'these items'} would be finished`
   }
   if (call.name === 'compare_periods') {
-    const day = (value: unknown) => {
-      const time = Date.parse(typeof value === 'string' ? value : '')
-      return Number.isFinite(time)
-        ? new Date(time).toLocaleDateString('en-GB', {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric',
-            timeZone: 'UTC',
-          })
-        : undefined
-    }
-    const from = day(call.args.after_start)
-    const to = day(call.args.after_end)
+    const from = dayInWords(call.args.after_start)
+    const to = dayInWords(call.args.after_end)
     return `Compare the time ${from ? `since ${from}` : 'since then'}${to ? ` until ${to}` : ''} with the time before`
   }
   return `Use ${call.name}`
+}
+
+/** "31 Mar 2027"; undefined for what is no day. */
+function dayInWords(value: unknown): string | undefined {
+  const time = Date.parse(typeof value === 'string' ? value : '')
+  return Number.isFinite(time)
+    ? new Date(time).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      })
+    : undefined
 }
 
 /** The keys in a tool argument, upper case, once each. */
@@ -204,11 +219,6 @@ function stringList(value: unknown): string[] {
       ]
     : []
 }
-
-const wholeNumber = (value: unknown): number | undefined =>
-  typeof value === 'number' && Number.isFinite(value) && value >= 1
-    ? Math.floor(value)
-    : undefined
 
 export function describeSearch(query: BoardSearch): string {
   const parts = [
@@ -429,8 +439,19 @@ export async function runBoardTool(
           error:
             'The search limit for this answer is used up. Answer with what you have.',
         })
-      usage.searches += 1
       const query = readSearch(call.args)
+      if (query.parent) {
+        // Left out, it would pass everything found off as the parent's.
+        const parent = hasParents(reader) && reader.normaliseKey(query.parent)
+        if (!parent)
+          return answer({
+            error: hasParents(reader)
+              ? `"${query.parent}" is no item key. Find the parent by its title first, then list what is under its key, like ${reader.keyExample}.`
+              : 'Trello has no cards under a card. Search by title, list, label or person instead.',
+          })
+        query.parent = parent
+      }
+      usage.searches += 1
       const found = await reader.search(query, signal)
       usage.items += found.items.length
       return answer(
@@ -554,23 +575,31 @@ export function calculationTools(
     })
   const forecast = context.forecast
   if (forecast && !('unavailable' in forecast) && forecast.sampledDaily?.length)
-    tools.push({
-      name: 'finish_dates_what_if',
-      description: `Makes the briefing's finish forecast again for a different number of items, in code: the dates by which that many items would be finished, at 50, 70, 85 and 95% confidence, simulated from the same daily throughput as the briefing's forecast. Use it when the question is when a number of items would be done, or what happens when work is added to or taken off what is in progress; the dates it returns are the ones to quote. "items" is the total that must finish: for "five more", add five to the items in progress today. It assumes the team keeps finishing work at the pace of the sampled days, and it does not say which items finish first.`,
-      parameters: {
-        type: 'object',
-        properties: {
-          items: {
-            type: 'integer',
-            description: `How many items must finish, from 1 to ${WHAT_IF_MAX_ITEMS}.`,
-          },
-        },
-        required: ['items'],
-      },
-    })
+    tools.push(finishTool(forecast))
   if (context.finishedWork?.items.length)
     tools.push(compareTool(context.finishedWork, context.generatedAt))
   return tools
+}
+
+function finishTool({ basis }: ThroughputForecast): AgentTool {
+  const { first, last } = forecastDays(basis)
+  return {
+    name: 'finish_dates_what_if',
+    description: `Asks the briefing's finish forecast again, in code, for a number of items, for a day, or for both. With "items": the dates by which so many items are finished, at 50, 70, 85 and 95% confidence. With "by_day": how many items are finished by the end of that day, at least (85%) and about (50%). With both, also the chance that so many are finished by then. The forecast card on the page answers from the same calculation, so these are the figures to quote. Use it for every question when a number of items is done, how much is done by a day, whether a number is done by a day, or what more or less work does to the dates: for "five more", add five to the items in progress today. It counts the next items the team finishes, whichever they are, also work that starts later. So it says nothing about one item, or about the items in progress by name. One project is usually later than the date for its number of items, because the team finishes other work in between: never give that date as the project's, and do not multiply its items by its share of the work. The board was read on ${basis.sampleEndExclusive}.`,
+    parameters: {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'integer',
+          description: `How many items must be finished, from 1 to ${FORECAST_MAX_ITEMS}.`,
+        },
+        by_day: {
+          type: 'string',
+          description: `The day as yyyy-mm-dd, from ${first} to ${last}.`,
+        },
+      },
+    },
+  }
 }
 
 function compareTool(work: AiFinishedWork, readAt: string): AgentTool {
@@ -666,43 +695,55 @@ export function runCalculation(
     })
   }
   if (call.name === 'finish_dates_what_if') {
-    const items = wholeNumber(call.args.items)
-    if (!items || items > WHAT_IF_MAX_ITEMS)
-      return reply({
-        error: `Give "items" as a whole number from 1 to ${WHAT_IF_MAX_ITEMS}.`,
-      })
-    const result = finishDatesWhatIf(context.forecast, items)
-    if (!result)
-      return reply({
-        error:
-          'This briefing has no finish forecast to make again. Say that the what-if cannot be calculated.',
-      })
+    const result = finishWhatIf(context.forecast, {
+      items: call.args.items,
+      day: call.args.by_day,
+    })
+    if ('problem' in result) return reply({ error: result.problem })
     usage.calculations += 1
+    const { finish, byDay, chancePercent, now, basis } = result
     return reply({
-      items: result.items,
-      finished_by: {
-        '50_percent_confidence': result.p50,
-        '70_percent_confidence': result.p70,
-        '85_percent_confidence': result.p85,
-        '95_percent_confidence': result.p95,
-      },
-      all_within_two_weeks_percent: result.withinTwoWeeksPercent,
-      ...(result.now
+      ...(finish
+        ? {
+            items: finish.items,
+            finished_by: {
+              '50_percent_confidence': finish.p50,
+              '70_percent_confidence': finish.p70,
+              '85_percent_confidence': finish.p85,
+              '95_percent_confidence': finish.p95,
+            },
+          }
+        : {}),
+      ...(byDay
+        ? {
+            by_day: byDay.day,
+            items_finished_by_then: {
+              at_least_with_85_percent_confidence: byDay.atLeastItemsP85,
+              about_with_50_percent_confidence: byDay.itemsP50,
+            },
+          }
+        : {}),
+      ...(chancePercent !== undefined
+        ? { chance_percent_of_so_many_by_then: chancePercent }
+        : {}),
+      ...(now
         ? {
             today: {
-              items_in_progress: result.now.items,
-              '50_percent_confidence': result.now.p50,
-              '85_percent_confidence': result.now.p85,
+              items_in_progress: now.items,
+              as_many_finished_by: {
+                '50_percent_confidence': now.p50,
+                '85_percent_confidence': now.p85,
+              },
             },
           }
         : {}),
       based_on: {
-        from: result.basis.from,
-        to: result.basis.to,
-        days: result.basis.days,
-        items_finished: result.basis.finished,
+        from: basis.sampleStart,
+        to: basis.sampleEndExclusive,
+        days: basis.sampledDays,
+        items_finished: basis.completedItems,
       },
-      note: 'A date of null is more than a year away. The forecast assumes the pace of the sampled days continues.',
+      note: 'Counted are the next items the team finishes, whichever they are, new work too. A date of null is more than a year away.',
     })
   }
   if (call.name === 'compare_periods' && context.finishedWork) {

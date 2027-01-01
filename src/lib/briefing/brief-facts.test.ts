@@ -77,9 +77,7 @@ describe('The forecast line of a copied brief', () => {
     expect(
       briefFacts({ ...none, forecast: forecast({ items: 9, p85: null }) })[0]
         ?.text,
-    ).toBe(
-      'At the current pace, the next 9 items are not likely to be finished within a year.',
-    )
+    ).toBe('Not 85% likely that the next 9 items are finished within a year.')
   })
 
   it('is left out with no forecast or no active work', () => {

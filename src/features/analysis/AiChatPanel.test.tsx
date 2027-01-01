@@ -8,7 +8,9 @@ import {
   within,
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AiLimit } from '../../lib/ai/limited-mode'
 import type { AiReportContext } from '../../lib/ai/report-context'
+import type { ProgressEvent } from '../../lib/progress'
 import { AiChatPanel, AiMessageContent } from './AiChatPanel'
 
 const aiMocks = vi.hoisted(() => ({
@@ -136,6 +138,59 @@ describe('Steerloom AI contextual drafts', () => {
     expect(screen.queryByText('You')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Send' }), { detail: 2 })
     expect(aiMocks.sendAiChat).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes back the words of an answer that broke off', async () => {
+    aiMocks.sendAiChat.mockImplementation(() => new Promise(() => undefined))
+    render(
+      <AiChatPanel
+        context={context}
+        draftRequest={{ id: 1, prompt: 'What waits?', autoSend: true }}
+      />,
+    )
+    await waitFor(() => expect(aiMocks.sendAiChat).toHaveBeenCalled())
+    const call = aiMocks.sendAiChat.mock.calls[0] as unknown[]
+    const step = call[6] as (event: ProgressEvent) => void
+    const write = call[8] as (text: string) => void
+    act(() => {
+      step({ type: 'progress', step: 'plan', label: 'Looking at the board' })
+      write('Half an ans')
+    })
+    expect(screen.getByText('Half an ans')).toBeInTheDocument()
+    // Steerloom asks once more: what comes next is not written after it.
+    act(() => {
+      step({ type: 'progress', step: 'plan', label: 'Looking at the board' })
+    })
+    expect(screen.queryByText('Half an ans')).not.toBeInTheDocument()
+    act(() => {
+      step({ type: 'progress', step: 'answer', label: 'Writing' })
+      write('A whole answer.')
+    })
+    expect(screen.getByText('A whole answer.')).toBeInTheDocument()
+  })
+
+  it('shows a draft alone while it is written, without the line that announces it', async () => {
+    aiMocks.sendAiChat.mockImplementation(() => new Promise(() => undefined))
+    render(
+      <AiChatPanel
+        context={context}
+        draftRequest={{ id: 1, prompt: 'Draft a note to Lea', autoSend: true }}
+      />,
+    )
+    await waitFor(() => expect(aiMocks.sendAiChat).toHaveBeenCalled())
+    const call = aiMocks.sendAiChat.mock.calls[0] as unknown[]
+    const step = call[6] as (event: ProgressEvent) => void
+    const write = call[8] as (text: string) => void
+    act(() => {
+      step({ type: 'progress', step: 'answer', label: 'Writing' })
+      write('Here is a draft to Lea:')
+    })
+    expect(screen.queryByText(/Here is a draft/)).not.toBeInTheDocument()
+    act(() => write('\n\nHi Lea, is the date still open?'))
+    expect(
+      screen.getByText('Hi Lea, is the date still open?'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Here is a draft/)).not.toBeInTheDocument()
   })
 
   it('says under a plain answer which items the AI was never given', async () => {
@@ -782,20 +837,30 @@ describe('Steerloom AI on a person’s own computer', () => {
     localStorage.clear()
   })
 
+  const starters = async (extra: Partial<AiReportContext>) => {
+    cleanup()
+    render(<AiChatPanel context={{ ...context, ...extra }} />)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Open Steerloom AI chat' }),
+    )
+    const heading = await screen.findByRole('heading', {
+      name: 'What would you like to know?',
+    })
+    return within(heading.parentElement!)
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+  }
+  /** An AI service that takes no tools. */
+  const withoutTools = () =>
+    aiMocks.getAiConfiguration.mockResolvedValueOnce({
+      configured: true,
+      missing: [],
+      invalid: [],
+      source: 'custom',
+      limited: 'tools',
+    })
+
   it('offers a question about the quarter once there is something to compare', async () => {
-    const starters = async (extra: Partial<AiReportContext>) => {
-      cleanup()
-      render(<AiChatPanel context={{ ...context, ...extra }} />)
-      fireEvent.click(
-        await screen.findByRole('button', { name: 'Open Steerloom AI chat' }),
-      )
-      const heading = await screen.findByRole('heading', {
-        name: 'What would you like to know?',
-      })
-      return within(heading.parentElement!)
-        .getAllByRole('button')
-        .map((button) => button.textContent)
-    }
     const finishedWork = {
       from: '2026-01-05',
       items: Array.from({ length: 260 }, (_, day): [number, number] => [
@@ -817,13 +882,7 @@ describe('Steerloom AI on a person’s own computer', () => {
     ).toHaveValue(`Did we get better since ${quarter}?`)
 
     // Without tools the AI could only guess, so it is not offered there.
-    aiMocks.getAiConfiguration.mockResolvedValueOnce({
-      configured: true,
-      missing: [],
-      invalid: [],
-      source: 'custom',
-      limited: true,
-    })
+    withoutTools()
     expect(await starters({ finishedWork })).toContain(
       'How has our flow changed compared with the previous period?',
     )
@@ -833,11 +892,42 @@ describe('Steerloom AI on a person’s own computer', () => {
     const young = { from: '2026-09-01', items: finishedWork.items.slice(0, 28) }
     for (const extra of [{}, { finishedWork: young }]) {
       const questions = await starters(extra)
-      expect(questions).toHaveLength(4)
+      expect(questions).toHaveLength(3)
       expect(questions).toContain(
         'How has our flow changed compared with the previous period?',
       )
     }
+  })
+
+  it('asks how much is done by a day where the briefing has a forecast', async () => {
+    const forecast: AiReportContext['forecast'] = {
+      basis: {
+        sampleStart: '2026-08-04',
+        sampleEndExclusive: '2026-09-29',
+        sampledDays: 56,
+        completedItems: 28,
+      },
+      finishCurrentWork: null,
+      nextTwoWeeks: { atLeastItemsP85: 4, itemsP50: 7 },
+      sampledDaily: Array.from({ length: 56 }, (_, day) => day % 2),
+    }
+    // Two days before the quarter ends: the next one is what people ask about.
+    const byThen = 'How many items will we finish by 31 December?'
+    expect(await starters({ forecast })).toEqual([
+      'What should the team focus on today?',
+      'How has our flow changed compared with the previous period?',
+      byThen,
+    ])
+    // Without a forecast, its days or the tools, nobody could calculate it.
+    const risky = 'Which items are most at risk, and why?'
+    for (const nothing of [
+      {},
+      { forecast: { unavailable: 'Only 4 items were completed.' } },
+      { forecast: { ...forecast, sampledDaily: undefined } },
+    ])
+      expect((await starters(nothing)).at(-1)).toBe(risky)
+    withoutTools()
+    expect((await starters({ forecast })).at(-1)).toBe(risky)
   })
 
   it('shows the chat Steerloom kept, after a reload', async () => {
@@ -1055,10 +1145,7 @@ describe('Steerloom AI on a person’s own computer', () => {
   })
 })
 
-describe('Steerloom AI with a service that takes no tools', () => {
-  const LIMITED =
-    /Limited mode\..*takes no\s+tools: no board search, pull-request lookups, what-if forecasts or comparing\s+of periods\./
-
+describe('Steerloom AI in Limited mode', () => {
   beforeEach(() => {
     for (const mock of Object.values(aiMocks)) mock.mockReset()
     aiMocks.getAiConfiguration.mockResolvedValue({
@@ -1067,12 +1154,7 @@ describe('Steerloom AI with a service that takes no tools', () => {
       invalid: [],
       source: 'custom',
     })
-    aiMocks.sendAiChat.mockResolvedValue({
-      message: 'Fictional review ready.',
-      checkedJiraKeys: [],
-      unavailableJiraKeys: [],
-      omittedJiraKeys: 0,
-    })
+    aiMocks.sendAiChat.mockResolvedValue(answered())
   })
 
   afterEach(() => {
@@ -1080,11 +1162,21 @@ describe('Steerloom AI with a service that takes no tools', () => {
     localStorage.clear()
   })
 
+  const LIMITED =
+    'Limited mode: no board search, pull-request lookups, what-if forecasts or comparing of periods. '
   const note = () =>
     screen.queryByText(
       (_, element) =>
-        element?.tagName === 'P' && LIMITED.test(element.textContent ?? ''),
+        element?.tagName === 'P' &&
+        element.textContent?.startsWith(LIMITED) === true,
     )
+  const answered = (limited?: AiLimit) => ({
+    message: 'Fictional review ready.',
+    checkedJiraKeys: [],
+    unavailableJiraKeys: [],
+    omittedJiraKeys: 0,
+    ...(limited ? { limited } : {}),
+  })
 
   it('says nothing of it for a service that takes them', async () => {
     render(
@@ -1097,22 +1189,48 @@ describe('Steerloom AI with a service that takes no tools', () => {
     expect(note()).not.toBeInTheDocument()
   })
 
-  it('says “Limited mode” once an answer came the narrower way', async () => {
-    aiMocks.sendAiChat.mockResolvedValue({
-      message: 'Fictional review ready.',
-      checkedJiraKeys: [],
-      unavailableJiraKeys: [],
-      omittedJiraKeys: 0,
-      limited: true,
-    })
-    render(
+  it.each([
+    ['tools', /refuses them for this model\. Choose another model\.$/],
+    ['address', /Ask your AI team for one that ends in \/v1\/responses, or/],
+    ['access', /your AI key may not use\. Get it allowed, or choose/],
+    ['storage', /may save the chat\. Ask your AI team to allow store: false/],
+    ['busy', /gave no answer with them just now\. Steerloom tries again/],
+  ] as const)(
+    'says why and what helps once an answer came the narrower way: %s',
+    async (limit, words) => {
+      aiMocks.sendAiChat.mockResolvedValue(answered(limit))
+      render(
+        <AiChatPanel
+          context={context}
+          draftRequest={{
+            id: 1,
+            prompt: 'Why is WEB-12 late?',
+            autoSend: true,
+          }}
+        />,
+      )
+      await screen.findByText('Fictional review ready.')
+      expect(note()?.textContent).toMatch(words)
+    },
+  )
+
+  it('takes the line away when the next answer comes in full', async () => {
+    aiMocks.sendAiChat.mockResolvedValueOnce(answered('busy'))
+    const { rerender } = render(
       <AiChatPanel
         context={context}
         draftRequest={{ id: 1, prompt: 'Why is WEB-12 late?', autoSend: true }}
       />,
     )
-    await screen.findByText('Fictional review ready.')
-    expect(note()).toBeInTheDocument()
+    await waitFor(() => expect(note()).toBeInTheDocument())
+    rerender(
+      <AiChatPanel
+        context={context}
+        draftRequest={{ id: 2, prompt: 'And WEB-13?', autoSend: true }}
+      />,
+    )
+    await waitFor(() => expect(note()).not.toBeInTheDocument())
+    expect(aiMocks.sendAiChat).toHaveBeenCalledTimes(2)
   })
 
   it('says it on opening when Steerloom already knows, and not after another key', async () => {
@@ -1121,7 +1239,7 @@ describe('Steerloom AI with a service that takes no tools', () => {
       missing: [],
       invalid: [],
       source: 'custom',
-      limited: true,
+      limited: 'address',
     })
     const { rerender } = render(
       <AiChatPanel context={context} configurationKey="company" />,
@@ -1135,13 +1253,7 @@ describe('Steerloom AI with a service that takes no tools', () => {
   })
 
   it('keeps the line out of the log, where answers would scroll it away', async () => {
-    aiMocks.sendAiChat.mockResolvedValue({
-      message: 'Fictional review ready.',
-      checkedJiraKeys: [],
-      unavailableJiraKeys: [],
-      omittedJiraKeys: 0,
-      limited: true,
-    })
+    aiMocks.sendAiChat.mockResolvedValue(answered('address'))
     render(
       <AiChatPanel
         context={context}
@@ -1201,7 +1313,7 @@ describe('Steerloom AI in the open demo', () => {
         starter: true,
       },
     ],
-    signUpHref: '/?hosted=1&page=signup',
+    getStartedHref: '/?hosted=1&page=local',
     onAsked: vi.fn(),
   }
 
@@ -1243,9 +1355,9 @@ describe('Steerloom AI in the open demo', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     const link = await screen.findByRole('link', {
-      name: 'Create a free account',
+      name: 'Run Steerloom on your computer',
     })
-    expect(link.getAttribute('href')).toBe('/?hosted=1&page=signup')
+    expect(link.getAttribute('href')).toBe('/?hosted=1&page=local')
     expect(aiMocks.sendAiChat).not.toHaveBeenCalled()
   })
 })

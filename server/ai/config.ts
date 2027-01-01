@@ -22,8 +22,12 @@ export type AiFormat = 'openai' | 'anthropic' | 'gemini'
 export interface AiServerConfig {
   /** Where the settings came from: a workspace key or the local environment. */
   source: AiProvider | 'environment'
-  /** Request format: OpenAI chat completions, Anthropic messages or Gemini generateContent. */
-  format: AiFormat
+  /**
+   * Request format: OpenAI chat completions, Anthropic messages, Gemini
+   * generateContent, or OpenAI's newer responses. The last follows from the
+   * address (isResponses), so a key is never saved with it.
+   */
+  format: AiFormat | 'responses'
   endpoint: string
   model: string
   apiKey: string
@@ -83,7 +87,7 @@ export function loadAiServerConfig(
 
   return {
     source: 'environment',
-    format: 'openai',
+    format: isResponses(endpoint) ? 'responses' : 'openai',
     endpoint,
     model,
     apiKey,
@@ -143,9 +147,11 @@ export function normaliseEndpoint(
     // A base address as providers and gateways print it gets the chat path:
     // https://host → /v1/chat/completions; …/v1, …/api/google/v1,
     // …/v1beta/openai or an Azure …/deployments/<name> → + /chat/completions.
-    // A full …/chat/completions or Anthropic-style …/messages address stays.
+    // A full …/chat/completions, …/responses or Anthropic-style …/messages
+    // address stays.
     if (!path) url.pathname = '/v1/chat/completions'
-    else if (/\/(?:chat\/completions|messages)$/.test(path)) url.pathname = path
+    else if (/\/(?:chat\/completions|responses|messages)$/.test(path))
+      url.pathname = path
     // Saved as the plain address; streaming switches to :streamRawPredict.
     else if (VERTEX_CLAUDE.test(path))
       url.pathname = path.replace(/:streamRawPredict$/i, ':rawPredict')
@@ -156,6 +162,13 @@ export function normaliseEndpoint(
   } catch {
     return ''
   }
+}
+
+/** OpenAI's newer interface, by its address: …/v1/responses. */
+export function isResponses(endpoint: string): boolean {
+  return (
+    URL.canParse(endpoint) && /\/responses$/.test(new URL(endpoint).pathname)
+  )
 }
 
 /**
@@ -184,7 +197,7 @@ export function geminiBase(pathname: string): string {
   const path = pathname
     .replace(/\/+$/, '')
     .replace(/\/models\/[^/]+:generateContent$/i, '')
-    .replace(/\/(?:chat\/completions|messages)$/, '')
+    .replace(/\/(?:chat\/completions|responses|messages)$/, '')
     .replace(/\/openai$/, '')
   if (!path) return '/v1beta'
   return /\/v\d+\w*$/i.test(path) ? path : `${path}/v1beta`

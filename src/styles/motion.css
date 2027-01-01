@@ -226,6 +226,8 @@
 .report .forecast__runner {
   animation: briefing-fade var(--duration-standard) var(--ease-glass) both;
   animation-delay: calc(200ms + var(--forecast-delay, 0ms));
+  /* Another number of items: the markers move on to their new days. */
+  transition: transform var(--duration-standard) var(--ease-glass);
 }
 
 .report .forecast__runner[data-level='p85'] {

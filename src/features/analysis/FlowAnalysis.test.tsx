@@ -6,7 +6,7 @@ import {
   within,
 } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { board, DOING, slower, steady } from '../../test/flow-board'
+import { active, board, DOING, slower, steady } from '../../test/flow-board'
 import { DEMO_FILTERS, demoSnapshot } from '../../lib/workspace/demo'
 import {
   SCRUM_DEMO_FILTERS,
@@ -101,11 +101,76 @@ it('says what changed in the cards it is about, not in a line of its own', async
     true,
   ])
   expect(
-    screen.getByText(/chance that the next 9 items are finished/),
-  ).toHaveTextContent(
-    /^Was \w+ \w+ last week: a week passed and \d more items are in progress\. \d+% chance/,
-  )
+    screen.getByText(
+      /^Was \w+ \w+ last week: a week passed and \d more items are in progress\.$/,
+    ),
+  ).toBeVisible()
   expect(screen.queryByRole('group', { name: /^Since/ })).toBeNull()
+})
+
+it('says the forecast at the top too, where its card is far down the page', async () => {
+  const view = render(
+    <FlowAnalysis
+      snapshot={demoSnapshot('demo-product')}
+      filters={DEMO_FILTERS}
+      aiChat={false}
+    />,
+  )
+  const card = await screen.findByRole('region', {
+    name: 'When will it be done?',
+  })
+  const link = screen.getByRole('button', { name: /^85% likely by/ })
+  expect(link.closest('header')).toHaveTextContent(
+    /Show these 4 ?Next 9 items: 85% likely by/,
+  )
+  // The same day as on the card, which adds its weekday.
+  const [day] = /\d+/.exec(link.textContent!.replace('85%', ''))!
+  expect(card).toHaveTextContent(new RegExp(`85% likely by .*\\b${day}\\b`))
+
+  // Nothing is late: the card itself is the first thing on the page.
+  view.rerender(
+    <FlowAnalysis
+      snapshot={board([...steady, active(1), active(2)])}
+      filters={DOING}
+      aiChat={false}
+    />,
+  )
+  expect(
+    await screen.findByText('Back to the 2 in progress'),
+  ).toBeInTheDocument()
+  expect(
+    screen.getByRole('region', { name: 'When will it be done?' }),
+  ).toHaveAttribute('data-variant', 'hero')
+  expect(screen.queryByRole('button', { name: /^85% likely by/ })).toBeNull()
+})
+
+it('copies the forecast for the number and the day that are typed', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  Object.assign(navigator, { clipboard: { writeText } })
+  render(
+    <FlowAnalysis
+      snapshot={demoSnapshot('demo-product', new Date('2026-12-31T09:00:00Z'))}
+      filters={DEMO_FILTERS}
+      name="Webshop"
+      aiChat={false}
+    />,
+  )
+  const type = async (label: string, value: string) =>
+    fireEvent.change(await screen.findByLabelText(label), { target: { value } })
+  await type('How many items', '40')
+  fireEvent.click(screen.getByRole('button', { name: 'Copy forecast' }))
+  await screen.findByRole('button', { name: 'Copied' })
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(
+    [
+      'Webshop · Demo: forecast as of 31 Dec',
+      '',
+      'The next 40 items: 85% likely by Thu 15 Apr.',
+      'By 31 Mar: at least 34 items (85%), about 52 (50%).',
+      '',
+      'From Steerloom',
+    ].join('\n'),
+  )
+  Object.assign(navigator, { clipboard: undefined })
 })
 
 it('calls a number better only when it clearly is, and explains the verdict', async () => {

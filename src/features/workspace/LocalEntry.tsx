@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
+import { CommandWords } from '../../components/CommandWords'
 import { UiIcon } from '../../components/UiIcon'
 import { GlassButton, StatusMessage } from '../../components/ui'
 import { workspaceRequest } from '../../lib/workspace/api'
-import { START_COMMAND } from '../../lib/workspace/install-commands'
+import {
+  COMMAND_WINDOW,
+  visitorPlatform,
+} from '../../lib/workspace/command-window'
 import type { WorkspaceSession } from '../../lib/workspace/model'
 import { EntryPage } from './entry/EntryPage'
 import { SignIn } from './SignIn'
@@ -30,24 +34,25 @@ export function LocalEntry({
   onSession: (session: WorkspaceSession) => void
 }) {
   const [opensWith, setOpensWith] = useState<
-    'command' | 'icon' | 'form' | null
+    { command?: string } | 'form' | null
   >(null)
   const [newAccounts, setNewAccounts] = useState(true)
   useEffect(() => {
     const controller = new AbortController()
-    workspaceRequest<{ opensWith?: unknown; newAccounts?: unknown }>(
-      '/api/auth/providers',
-      'GET',
-      undefined,
-      controller.signal,
-    )
+    workspaceRequest<{
+      opensWith?: 'command' | 'icon'
+      startCommand?: string
+      newAccounts?: boolean
+    }>('/api/auth/providers', 'GET', undefined, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return
         setNewAccounts(result.newAccounts !== false)
         setOpensWith(
-          result.opensWith === 'command' || result.opensWith === 'icon'
-            ? result.opensWith
-            : 'form',
+          result.opensWith === 'command'
+            ? { command: result.startCommand }
+            : result.opensWith === 'icon'
+              ? {}
+              : 'form',
         )
       })
       .catch(() => {
@@ -63,7 +68,7 @@ export function LocalEntry({
       </main>
     )
   if (opensWith !== 'form')
-    return <OpenAgain opensWith={opensWith} again={ended !== null} />
+    return <OpenAgain command={opensWith.command} again={ended !== null} />
   return (
     <>
       {ended === 'expired' && (
@@ -102,23 +107,25 @@ export function AddAccount({
  * Steerloom on this computer gets one.
  */
 export function OpenAgain({
-  opensWith,
+  command = '',
   again,
 }: {
-  opensWith: 'command' | 'icon'
+  /**
+   * What starts Steerloom, as it is typed on this computer. Without it: a
+   * copy set up before the npm package, opened from its icon.
+   */
+  command?: string
   /** A session was open on this page before: say "again". */
   again: boolean
 }) {
   const [copied, setCopied] = useState<boolean | 'failed'>(false)
-  const windows = /Windows/i.test(navigator.userAgent)
-  const byCommand = opensWith === 'command'
-  const title = byCommand
-    ? `Run ${START_COMMAND} to open Steerloom${again ? ' again' : ''}`
+  const title = command
+    ? `Open Steerloom${again ? ' again' : ''} from ${COMMAND_WINDOW[visitorPlatform()].name}`
     : `Start Steerloom${again ? ' again' : ''} to open it`
   const copy = () => {
     if (!navigator.clipboard?.writeText) return setCopied('failed')
     navigator.clipboard
-      .writeText(START_COMMAND)
+      .writeText(command)
       .then(() => setCopied(true))
       .catch(() => setCopied('failed'))
   }
@@ -128,17 +135,19 @@ export function OpenAgain({
         {title}
       </h2>
       <p className="body-copy entry-card__intro">
-        {byCommand
-          ? `In ${windows ? 'PowerShell' : 'Terminal'}. `
+        {command
+          ? 'Paste this command and press Enter. '
           : 'From its icon, or the way you started it before. '}
         {again
           ? 'Your boards and settings are kept.'
           : 'It opens your workspace here, with no sign-in.'}
       </p>
-      {byCommand && (
+      {command && (
         <>
           <div className="update-sheet__command">
-            <code>{START_COMMAND}</code>
+            <code>
+              <CommandWords command={command} />
+            </code>
           </div>
           <GlassButton variant="primary" onClick={copy}>
             <UiIcon icon={copied === true ? Check : Copy} size={16} />

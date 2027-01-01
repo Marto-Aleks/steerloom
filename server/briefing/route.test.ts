@@ -126,7 +126,9 @@ it('lists the dashboards and prints one, with the key', async () => {
   const briefing = (await answer.json()) as { flow: string; week: string }
   expect(Object.keys(briefing).sort()).toEqual([
     'flow',
+    'forecast',
     'notes',
+    'readAt',
     'sprints',
     'week',
   ])

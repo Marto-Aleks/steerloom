@@ -20,6 +20,7 @@ import {
 import {
   briefingSignals,
   flowMessage,
+  forecastMessage,
   sprintMessage,
   weekMessage,
 } from '../../lib/briefing/message'
@@ -64,9 +65,10 @@ import { TerminalBrief } from './TerminalBrief'
 import { HeroSignal, TodayPanel } from './TodayPanel'
 import { WorkStagesPanel } from './WorkStagesPanel'
 import { FlaggedPanel } from './FlaggedPanel'
-import { ForecastPanel } from './ForecastPanel'
+import { ForecastLink, ForecastPanel } from './ForecastPanel'
 import { CodeReviewPanel } from './CodeReviewPanel'
 import { CrashGuard } from '../../components/CrashGuard'
+import { GET_STARTED } from '../../lib/workspace/site-links'
 import type {
   BranchRecord,
   PullRequestRecord,
@@ -436,6 +438,22 @@ export function FlowAnalysis({
       : []
   const forecastStep = heroSignal ? 2 + Math.min(otherSignals.length, 3) : 0
   const metricsBase = forecastStep + 1
+  const forecastPanel = (
+    <ForecastPanel
+      result={forecast}
+      since={changes.since}
+      onAsk={requestAiDraft}
+      message={(said) =>
+        forecastMessage(said, {
+          name,
+          madeUp: snapshot.source.kind === 'demo',
+          readAt: loadedAt,
+        })
+      }
+      hero={!heroSignal}
+      style={stagger(forecastStep)}
+    />
+  )
   const finishedCount = metrics.workItemCount
   const finishedLabel = `${finishedCount.toLocaleString()} finished ${finishedCount === 1 ? 'item' : 'items'}`
   const p85 = metrics.percentile85CycleTime
@@ -649,7 +667,8 @@ export function FlowAnalysis({
                           {beyondLimit === 1 ? 'it' : `these ${beyondLimit}`}
                         </button>
                       </>
-                    )}
+                    )}{' '}
+                    {heroSignal && <ForecastLink result={forecast} />}
                   </p>
                   <MeasureScope
                     snapshot={snapshot}
@@ -818,12 +837,7 @@ export function FlowAnalysis({
                 onShowAll={() => setAgingOpen(true)}
               />
             ) : (
-              <ForecastPanel
-                result={forecast}
-                since={changes.since}
-                onAsk={requestAiDraft}
-                hero
-              />
+              forecastPanel
             )}
             {loads.length ? (
               <WorkStagesPanel
@@ -883,14 +897,7 @@ export function FlowAnalysis({
             />
           )}
           {flagged && <FlaggedPanel replay={flagged} onAsk={requestAiDraft} />}
-          {heroSignal && (
-            <ForecastPanel
-              result={forecast}
-              since={changes.since}
-              onAsk={requestAiDraft}
-              style={stagger(forecastStep)}
-            />
-          )}
+          {heroSignal && forecastPanel}
           {serviceExpectation && serviceSummary && (
             <GlassPanel
               className="panel-body sl-rise"
@@ -953,7 +960,7 @@ export function FlowAnalysis({
           open={aiInvite}
           onClose={() => setAiInvite(false)}
           title="Ask Steerloom AI about your own board"
-          description="The assistant reads your board's evidence and answers in plain words, read-only. It needs a free account, your board and an AI key of your own: Claude, OpenAI or your company’s."
+          description="The assistant reads your board's evidence and answers in plain words, read-only. It needs your board and an AI key of your own: Claude, OpenAI or your company’s."
         >
           <div className="feedback-form__actions">
             <GlassButton onClick={() => setAiInvite(false)}>
@@ -962,9 +969,9 @@ export function FlowAnalysis({
             <a
               className="glass-button"
               data-variant="primary"
-              href="/?hosted=1&page=signup"
+              href={GET_STARTED}
             >
-              Create a free account
+              Run it on your computer
             </a>
           </div>
         </GlassModal>

@@ -4,6 +4,10 @@ import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+import {
+  commandsFor,
+  OWN_FOLDER,
+} from '../../src/lib/workspace/install-commands'
 import { WorkspaceStore } from './store'
 import { heldAfter, type Held } from './test-session'
 import { createWorkspaceServices } from './vite-plugin'
@@ -41,6 +45,7 @@ async function serve(
             workspaceName: 'My workspace',
           },
           ...(opensWith ? { opensWith } : {}),
+          commands: commandsFor(OWN_FOLDER),
         }
       : undefined,
   )
@@ -82,7 +87,7 @@ const session = (held: Held) =>
         session: {
           workspaceName: string
           user: { username: string }
-          briefCommand?: true
+          briefCommand?: string
         } | null
       }>,
   )
@@ -358,6 +363,7 @@ const providers = (held: Held = {}) =>
     (response) =>
       response.json() as Promise<{
         opensWith?: string
+        startCommand?: string
         newAccounts?: boolean
       }>,
   )
@@ -365,7 +371,11 @@ const providers = (held: Held = {}) =>
 it('tells the app there is no sign-in form to show while nobody here has a password', async () => {
   await start()
   // Before the first start, and with the workspace steerloom created.
-  expect((await providers()).opensWith).toBe('command')
+  expect(await providers()).toMatchObject({
+    opensWith: 'command',
+    // As it is typed on this computer, for the page to show it.
+    startCommand: '~/.local/bin/steerloom',
+  })
   const mine = await heldAfter(await open(SECRET))
   expect((await providers()).opensWith).toBe('command')
   // Someone chose a username and password: they need the form.
@@ -407,7 +417,8 @@ it('says a copy from before the npm package is opened from its icon', async () =
 it('tells the owner of a copy npm installed that the briefing command works, and nobody else', async () => {
   await start(SECRET, true, 'command')
   const owner = await heldAfter(await open(SECRET))
-  expect((await session(owner)).session).toMatchObject({ briefCommand: true })
+  const briefCommand = '~/.local/bin/steerloom brief'
+  expect((await session(owner)).session).toMatchObject({ briefCommand })
   // Every later answer says it too, so saving something does not lose it.
   const saved = await fetch(`${origin}/api/workspace/dashboards`, {
     method: 'PUT',
@@ -426,7 +437,7 @@ it('tells the owner of a copy npm installed that the briefing command works, and
       metrics: ['exit-throughput'],
     }),
   })
-  expect(await saved.json()).toMatchObject({ session: { briefCommand: true } })
+  expect(await saved.json()).toMatchObject({ session: { briefCommand } })
   // The command prints the owner's briefings, not a second person's.
   const second = await heldAfter(await register('second.lead', owner))
   expect((await session(second)).session?.user.username).toBe('second.lead')

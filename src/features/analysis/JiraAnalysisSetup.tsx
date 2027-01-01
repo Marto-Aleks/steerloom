@@ -275,7 +275,7 @@ export function JiraAnalysisSetup({
         <summary>
           <span className="setup-more__label">More options</span>
           <span className="setup-more__hint">
-            Period, target time, dashboard name and metrics
+            Period, target time and dashboard name
           </span>
           <UiIcon icon={ChevronDown} className="setup-more__chevron" />
         </summary>

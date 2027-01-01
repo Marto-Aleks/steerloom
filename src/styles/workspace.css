@@ -212,7 +212,7 @@
   gap: 8px;
   color: var(--text-primary);
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 .workspace-form .glass-input,
 .workspace-dashboard-name .glass-input,
@@ -241,7 +241,7 @@
   gap: 24px;
 }
 .workspace-disclosure {
-  font-size: 13px;
+  font-size: var(--text-small);
   color: var(--text-secondary);
 }
 .workspace-disclosure > summary {
@@ -370,7 +370,7 @@
 .workspace-board-option strong,
 .workspace-metric-option strong {
   display: block;
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--text-primary);
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -378,7 +378,7 @@
 .workspace-board-option small,
 .workspace-metric-option small {
   display: block;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: var(--text-secondary);
   line-height: 1.6;
   margin-top: 4px;
@@ -440,7 +440,7 @@
   border-top: 1px solid var(--separator);
   padding: 22px 0;
   font-size: 12px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
 }
 .workspace-loading {
   max-width: 600px;
@@ -1198,13 +1198,14 @@
   flex-wrap: wrap;
   gap: 10px;
   margin-top: auto;
-  padding: 24px 0 32px;
+  /* At the end of the page the corner buttons stand below the footer. */
+  padding: 24px 0 88px;
   border-top: 1px solid var(--separator);
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-size: var(--text-caption);
 }
 .workspace-entry__footer a {
-  color: var(--text-secondary);
+  color: inherit;
 }
 .workspace-entry__footer-links {
   display: inline-flex;

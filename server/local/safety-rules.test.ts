@@ -298,6 +298,7 @@ describe('2. It runs only what it shipped with', () => {
       'description',
       'engines',
       'homepage',
+      'keywords',
       'license',
       'name',
       'repository',

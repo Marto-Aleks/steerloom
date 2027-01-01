@@ -20,3 +20,21 @@ export function withoutFollowUpLine(text: string): string {
     .toLowerCase()
   return last && MARKER.startsWith(last) ? text.slice(0, lastBreak) : text
 }
+
+/*
+ * A draft is copied and sent as it is. A model may still announce it first,
+ * on a line of its own ("Here is a draft to Ben:"): that line comes off, on
+ * the server for the finished answer and in the chat while it is written.
+ */
+const ANNOUNCED =
+  /^\s*(?:\*\*)?(?:(?:sure|of course|certainly)[,.!]?\s+)?here(?:['’]s| is) (?:a|the|your) (?:[\w-]+ ){0,2}(?:draft|message|note|reply)\b[^\n]{0,80}/i
+const ANNOUNCEMENT = new RegExp(
+  `${ANNOUNCED.source}:(?:\\*\\*)?[ \\t]*\\n\\s*(?=\\S)`,
+  'i',
+)
+const ANNOUNCING = new RegExp(`${ANNOUNCED.source}$`, 'i')
+
+/** The draft without the line that announces it; "writing": even half written. */
+export function withoutAnnouncement(text: string, writing = false): string {
+  return writing && ANNOUNCING.test(text) ? '' : text.replace(ANNOUNCEMENT, '')
+}

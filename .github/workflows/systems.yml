@@ -4,7 +4,8 @@ name: Windows, macOS and Linux
 # and the packed file started for real on every system. That last one installs
 # the package the way a person does (one file, install scripts off), asks it
 # for its version, starts it, asks its pages and the requests it must refuse,
-# and stops it (scripts/smoke-package.mjs).
+# and stops it (scripts/smoke-package.mjs). Then once more with the commands
+# the website shows for that system.
 #
 # Called by CI on every push and pull request, and by the release, which
 # publishes nothing unless all of this passes.
@@ -61,3 +62,23 @@ jobs:
       - run: npm install --global --ignore-scripts ./package/steerloom.tgz
       - run: steerloom version
       - run: node scripts/smoke-package.mjs "$(npm root --global)/steerloom"
+      # The commands the website shows, with the file in place of the name.
+      - name: As the website says it for macOS and Linux
+        if: runner.os != 'Windows'
+        run: |
+          npm install -g --prefix ~/.local ./package/steerloom.tgz
+          ~/.local/bin/steerloom start --no-open
+          sleep 5
+          ~/.local/bin/steerloom stop | grep 'Steerloom stopped'
+      # "Restricted" is how PowerShell comes on a PC: it runs no script files.
+      - name: As the website says it for Windows
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: >-
+          powershell -NoProfile -ExecutionPolicy Restricted -Command
+          "npm.cmd install -g ./package/steerloom.tgz;
+          if ($LASTEXITCODE) { exit 1 };
+          steerloom.cmd start --no-open;
+          Start-Sleep 5;
+          if (-not ((steerloom.cmd stop) -match 'Steerloom stopped')) { exit 1 };
+          exit 0"

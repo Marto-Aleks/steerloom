@@ -53,7 +53,7 @@ describe('the card of a team without sprints', () => {
         rows: [
           { label: 'Finished', value: '3' },
           { label: 'Newly late', value: '2', worse: true },
-          { label: '85% likely by', value: '18 Jan', was: '5', worse: true },
+          { label: '85% likely by', value: '23 Jan', was: '9', worse: true },
         ],
       },
     })
@@ -296,7 +296,7 @@ describe('a team’s line in the message about all teams', () => {
     expect(teamCard(demoSnapshot('demo-product', NOW), DEMO_FILTERS)).toEqual(
       expect.objectContaining({
         summary:
-          '4 of 9 items in progress have taken longer than usual. 85% likely that the next 9 items are finished by Mon 18 Jan. A week ago, for 6 items, it was Tue 5 Jan.',
+          '4 of 9 items in progress have taken longer than usual. 85% likely that the next 9 items are finished by Sat 23 Jan. A week ago, for 6 items, it was Sat 9 Jan.',
       }),
     )
     expect(

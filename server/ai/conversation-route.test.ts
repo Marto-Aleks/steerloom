@@ -2,8 +2,14 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, expect, it } from 'vitest'
-import { endpointKey, toollessEndpoints } from './agent'
+import { AiUpstreamError } from './client'
 import { keptChats } from './kept-chat'
+import {
+  markNewerFailed,
+  markToolless,
+  newerAddresses,
+  toollessEndpoints,
+} from './limited'
 import { createAiHandler, type ChatKeeping } from './vite-plugin'
 import { aiConfigFromKey } from './workspace-key'
 
@@ -26,6 +32,7 @@ let server: Server | undefined
 afterEach(() => {
   server?.close()
   toollessEndpoints.clear()
+  newerAddresses.clear()
 })
 
 /** The session comes from a header here; the workspace reads its cookie. */
@@ -172,9 +179,13 @@ it('refuses what is not a chat of a dashboard', async () => {
   expect(chats.get('one', 'board-1')).toEqual([])
 })
 
-it('says when the AI service has refused Steerloom’s tools', async () => {
+it('says why the AI service answers in Limited mode', async () => {
   const ask = await serve()
-  expect((await ask('GET', '/api/ai/config')).body.limited).toBeUndefined()
-  toollessEndpoints.add(endpointKey(config))
-  expect((await ask('GET', '/api/ai/config')).body.limited).toBe(true)
+  const limited = async () => (await ask('GET', '/api/ai/config')).body.limited
+  expect(await limited()).toBeUndefined()
+  // Its saved address takes no tools; its newer one has not been asked yet.
+  markToolless(config)
+  expect(await limited()).toBeUndefined()
+  markNewerFailed(config, new AiUpstreamError(403, 'Not with this key'))
+  expect(await limited()).toBe('access')
 })

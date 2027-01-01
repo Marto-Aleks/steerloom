@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { HostedAccountSetup } from './HostedAccountSetup'
 import { entryNavigation } from './entry/navigation'
+import { commandsFor, OWN_FOLDER } from '../../lib/workspace/install-commands'
+import { typedCommand } from '../../test/typed-command'
 
 const request = vi.hoisted(() => vi.fn())
 vi.mock('../../lib/workspace/api', () => ({ workspaceRequest: request }))
@@ -197,20 +199,16 @@ it('opens local setup from ?page=local and returns to the workspaces', async () 
   )
   window.history.replaceState(null, '', '/?hosted=1&page=local')
   render(<HostedAccountSetup />)
+  expect(await screen.findByText('No account, no syncing')).toBeInTheDocument()
   expect(
-    await screen.findByText(
-      /Your hosted sign-in does not unlock the local app/,
-    ),
-  ).toBeInTheDocument()
-  // The same npm commands on every system, in one guide.
-  expect(
-    screen.getAllByText('npm install -g steerloom').length,
+    screen.getAllByText(typedCommand(commandsFor(OWN_FOLDER).install)).length,
   ).toBeGreaterThan(0)
-  expect(screen.queryByRole('button', { name: 'Windows' })).toBeNull()
   expect(screen.queryByLabelText('Workspace name')).not.toBeInTheDocument()
-  fireEvent.click(
-    screen.getAllByRole('button', { name: /Back to your workspaces/ })[0]!,
-  )
+  // The guide is there before the answer that says who is signed in.
+  const [back] = await screen.findAllByRole('button', {
+    name: /Back to your workspaces/,
+  })
+  fireEvent.click(back!)
   expect(screen.getByLabelText('Workspace name')).toBeInTheDocument()
 })
 
@@ -342,4 +340,71 @@ it('reports a board connection that failed on its way back, instead of saying no
       'The board connection didn’t finish. Open your workspace and connect again.',
     ),
   ).toBeInTheDocument()
+})
+
+const LOCAL = '/?hosted=1&page=local'
+const asked = () => request.mock.calls.map(([path]) => String(path))
+
+it.each(['signin', 'signup'])(
+  'says before anyone types that accounts are paused, on ?page=%s',
+  async (page) => {
+    let answer: (config: object) => void = () => {}
+    request.mockImplementation((path: string) =>
+      path.endsWith('/config')
+        ? new Promise((resolve) => (answer = resolve))
+        : Promise.resolve({ session: null }),
+    )
+    window.history.replaceState(null, '', `/?hosted=1&page=${page}`)
+    render(<HostedAccountSetup />)
+    // While the account service is still being asked, there is no field.
+    await screen.findByText('Checking your account…')
+    expect(screen.queryByLabelText('Email')).toBeNull()
+
+    await act(async () => answer({ configured: true, paused: true }))
+    expect(
+      screen.getByRole('heading', { name: 'Accounts are paused' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Run it on your computer' }),
+    ).toHaveAttribute('href', LOCAL)
+    expect(
+      screen.getByRole('link', { name: 'See the live demo' }),
+    ).toHaveAttribute('href', '/?hosted=1&demo=1')
+    // Nothing that would end in an error, or claim that an email was sent.
+    expect(screen.queryByLabelText('Email')).toBeNull()
+    expect(screen.queryAllByRole('button')).toEqual([])
+  },
+)
+
+it('keeps the sign-in form when only the question about accounts failed', async () => {
+  request.mockImplementation((path: string) =>
+    path.endsWith('/config')
+      ? Promise.reject(new Error('Could not complete this request.'))
+      : Promise.resolve({ session: null }),
+  )
+  window.history.replaceState(null, '', '/?hosted=1&page=signin')
+  render(<HostedAccountSetup />)
+  expect(await screen.findByRole('button', { name: 'Sign in' })).toBeEnabled()
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not complete')
+  expect(screen.queryByText('Accounts are paused')).toBeNull()
+})
+
+it('shows the product page and the install page whatever happens to accounts', async () => {
+  request.mockRejectedValue(new Error('Could not reach the account service.'))
+  window.history.replaceState(null, '', '/?hosted=1')
+  render(<HostedAccountSetup />)
+  await screen.findByRole('heading', { name: /where delivery really stands/ })
+  cleanup()
+  window.history.replaceState(null, '', LOCAL)
+  render(<HostedAccountSetup />)
+  // At once, not after the answer about the session.
+  expect(
+    screen.getByRole('heading', {
+      level: 1,
+      name: /Your board data stays inside/,
+    }),
+  ).toBeInTheDocument()
+  await act(async () => {})
+  expect(screen.queryByText(/account service/)).toBeNull()
+  expect(asked().filter((path) => path.endsWith('/config'))).toEqual([])
 })

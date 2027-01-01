@@ -58,13 +58,6 @@
   }
 }
 
-@keyframes su-chip {
-  from {
-    opacity: 0;
-    transform: translateY(calc(var(--space-3) * -1)) scale(0.9);
-  }
-}
-
 @keyframes su-fade {
   from {
     opacity: 0;
@@ -96,6 +89,12 @@
   cursor: pointer;
 }
 
+/* Beside the thing to do: there when it is looked for. */
+.home-link--quiet {
+  font-size: var(--text-small);
+  font-weight: var(--font-weight-medium);
+}
+
 .home-link > span {
   transition: transform var(--duration-fast) var(--ease-glass);
 }
@@ -105,8 +104,6 @@
 }
 
 .home-link:focus-visible,
-.home-choice__option:focus-visible,
-.home-steps__toggle:focus-visible,
 .home-card--add:focus-visible {
   outline: none;
   box-shadow: var(--su-ring-focus);
@@ -150,9 +147,38 @@
   box-shadow: var(--shadow-inner), var(--shadow-level-2);
 }
 
+/* Before a first team there is nothing to navigate: the bar stands open on the
+   page, as on the product page, and scrolls away with it. */
+.floating-navigation[data-plain] {
+  position: static;
+  max-width: none;
+}
+
+.floating-navigation[data-plain] .floating-navigation__surface {
+  border: 0;
+  padding-inline: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.floating-navigation[data-plain] .floating-navigation__surface::before {
+  display: none;
+}
+
+/* Straight on the coloured ground the quiet grey is too faint. */
+.floating-navigation[data-plain]
+  :is(
+    .floating-navigation__theme-toggle,
+    .floating-navigation__signout,
+    .floating-navigation__team
+  ) {
+  color: color-mix(in srgb, var(--text-secondary) 60%, var(--text-primary));
+}
+
 .floating-navigation__brand {
   display: flex;
-  min-height: 0;
+  min-height: var(--touch-target);
   align-items: center;
   border: 0;
   border-radius: var(--radius-small);
@@ -380,7 +406,6 @@
   gap: clamp(var(--space-5), 2.6vw, var(--space-8));
 }
 
-.home-eyebrow,
 .setup-eyebrow {
   margin: 0;
   color: var(--accent);
@@ -390,472 +415,547 @@
   text-transform: uppercase;
 }
 
-/* Focused hero for an empty workspace: outcome headline, one sentence, the
-   connect choice. */
-.home-welcome {
-  display: grid;
-  max-width: 46rem;
-  justify-items: start;
+/* ---------- Before a first team ---------- */
+
+/*
+ * The product page's language at the app's volume: its title in two
+ * sentences, its glow on the one card that matters, its team card. Left what
+ * there is to add, right what it leads to; a form or the list of boards opens
+ * in the sample's place. Heights follow the window, so the page stays in view.
+ */
+.home--first {
+  --first-row: clamp(3.75rem, 7.6vh, 4.75rem);
+  --first-pad: var(--space-6);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
-  padding-top: var(--space-4);
+  padding-top: var(--space-2);
 }
 
-.home-welcome__title {
+@media (min-width: 56rem) {
+  .home--first {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+
+  .home--first > * {
+    grid-column: 1 / -1;
+  }
+
+  .home--first > .first-add,
+  .home--first > .first-head + .team-card.first-sample {
+    grid-column: 1;
+  }
+
+  /* With the sample beside them, both columns end on one line. */
+  .home--first:not([data-open]) > .first-add {
+    grid-template-rows: auto 1fr;
+    align-content: stretch;
+  }
+
+  /* A lead card takes two columns among other teams; here it has its own. */
+  .home--first > .team-card.first-sample,
+  .home--first > :is(.first-sample, .home-connect, .home-boards) {
+    grid-column: 2;
+  }
+}
+
+/* One column: what is open has the page to itself until it is closed. */
+@media (max-width: 55.99rem) {
+  .home--first[data-open] > :is(.first-head, .first-add) {
+    display: none;
+  }
+}
+
+.first-head {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: clamp(var(--space-1), 0.9vh, var(--space-3));
+}
+
+.first-head h1 {
   margin: 0;
-  color: var(--text-primary);
   font-family: var(--font-display);
-  font-size: calc(var(--text-display) * 0.78);
+  font-size: clamp(1.9rem, 2.6vw, 2.3rem);
   font-weight: var(--font-weight-bold);
-  line-height: var(--leading-tight);
+  line-height: 1.12;
   letter-spacing: var(--tracking-display);
   text-wrap: balance;
 }
 
-.home-welcome__lead {
-  max-width: 38rem;
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: calc(var(--text-body) * 1.15);
-  line-height: 1.55;
+.first-head h1 span {
+  color: transparent;
+  background: var(--gradient-title);
+  background-clip: text;
 }
 
-.home-welcome__action {
-  min-height: calc(var(--touch-target) + var(--space-1));
-  padding: 0 var(--space-6);
-}
-
-.home-trust {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
+.first-head p {
   margin: 0;
-  color: var(--text-tertiary);
+  /* A step darker than other small text: it stands on the glow itself. */
+  color: color-mix(in srgb, var(--text-primary) 25%, var(--text-secondary));
   font-size: var(--text-small);
-  font-weight: var(--font-weight-medium);
 }
 
-.home-choice {
+.first-add {
   display: grid;
-  width: 100%;
-  gap: var(--space-3);
-  margin-top: var(--space-2);
+  align-content: start;
+  gap: var(--space-4);
 }
 
-.home-choice__label {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: var(--text-small);
-  font-weight: var(--font-weight-semibold);
-}
-
-.home-choice__options {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: var(--space-3);
-}
-
-.home-choice__option {
-  display: flex;
-  min-height: calc(var(--touch-target) + var(--space-6));
-  align-items: center;
-  gap: var(--space-3);
-  border: 1px solid var(--separator-soft);
-  border-radius: var(--su-radius-tile);
-  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-3);
-  color: var(--text-primary);
+.first-card {
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-card);
   background: var(--surface-raised);
   box-shadow: var(--shadow-level-1);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    transform var(--duration-standard) var(--ease-glass),
-    box-shadow var(--duration-standard) var(--ease-glass),
-    border-color var(--duration-fast) var(--ease-glass);
 }
 
-.home-choice__copy {
-  display: grid;
-  min-width: 0;
-  flex: 1;
-  gap: 2px;
+/* The one thing to do stands a little higher. */
+.first-boards {
+  box-shadow: var(--shadow-level-2);
 }
 
-.home-choice__copy strong {
-  font-family: var(--font-display);
-  font-size: calc(var(--text-body) * 1.1);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--tracking-title);
-}
+/* ---------- A choice: mark, name, note, arrow ---------- */
 
-.home-choice__copy small {
-  color: var(--text-tertiary);
-  font-size: var(--text-caption);
-}
-
-.home-choice__arrow {
-  flex: none;
-  color: var(--accent);
-  transition: transform var(--duration-fast) var(--ease-glass);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .home-choice__option:not(:disabled):hover {
-    transform: translateY(var(--su-lift));
-    border-color: color-mix(in srgb, var(--accent) 30%, var(--separator-soft));
-    box-shadow: var(--shadow-level-2);
-  }
-
-  .home-choice__option:not(:disabled):hover .home-choice__arrow {
-    transform: translateX(3px);
-  }
-}
-
-.home-choice__option:not(:disabled):active {
-  transform: scale(0.98);
-}
-
-.home-choice__option:disabled {
-  cursor: not-allowed;
-  opacity: 0.46;
-}
-
-.home-choice__more {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--space-3);
-  margin: 0;
-}
-
-.home-choice__more .metadata-copy {
-  margin: 0;
-}
-
-.home-choice__local {
-  margin: 0;
-}
-
-/* The three-step guide: story tabs on the left, a sample board on the right. */
-.home-journey {
-  display: grid;
-  align-items: center;
-  gap: var(--space-6) clamp(var(--space-6), 4vw, var(--space-12));
-}
-
-@media (min-width: 56rem) {
-  .home-journey {
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
-  }
-}
-
-.home-steps {
+.first-choice {
   position: relative;
-  display: grid;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0 0 0 var(--space-5);
-  list-style: none;
-}
-
-.home-steps::before {
-  content: '';
-  position: absolute;
-  top: var(--space-5);
-  bottom: var(--space-5);
-  left: 0;
-  width: 2px;
-  border-radius: var(--radius-pill);
-  background: var(--separator);
-}
-
-.home-steps li {
-  position: relative;
-  border: 1px solid transparent;
-  border-radius: var(--su-radius-tile);
-  transition:
-    background-color var(--duration-standard) var(--ease-glass),
-    box-shadow var(--duration-standard) var(--ease-glass);
-}
-
-/* Rail dot for each step; the open step's dot turns blue with a halo. */
-.home-steps li::before {
-  content: '';
-  position: absolute;
-  top: calc(var(--space-5) + 1px);
-  left: calc(var(--space-5) * -1 - 4px);
-  width: 10px;
-  height: 10px;
-  border: 2px solid var(--surface-raised);
-  border-radius: var(--radius-pill);
-  background: var(--separator);
-  transition:
-    background-color var(--duration-standard) var(--ease-glass),
-    box-shadow var(--duration-standard) var(--ease-glass);
-}
-
-.home-steps li[data-open='true'] {
-  border-color: var(--separator-soft);
-  background: var(--surface-raised);
-  box-shadow: var(--su-ring-active);
-}
-
-.home-steps li[data-open='true']::before {
-  background: var(--accent);
-  box-shadow: var(--su-halo);
-}
-
-.home-steps li[data-state='done']::before {
-  background: var(--status-success-text);
-}
-
-.home-steps__toggle {
   display: flex;
   width: 100%;
-  min-height: var(--touch-target);
+  min-width: 0;
+  min-height: var(--first-row);
   align-items: center;
   gap: var(--space-3);
   border: 0;
-  border-radius: inherit;
-  padding: var(--space-3) var(--space-4);
-  color: var(--text-tertiary);
+  padding: var(--space-2) var(--first-pad);
+  color: var(--text-primary);
   background: transparent;
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-glass);
 }
 
-.home-steps__number {
-  display: inline-grid;
-  width: var(--space-6);
-  height: var(--space-6);
-  flex: none;
-  place-items: center;
-  border-radius: var(--radius-pill);
-  color: var(--text-secondary);
-  background: var(--surface-muted);
-  font-size: var(--text-caption);
-  font-weight: var(--font-weight-bold);
-  font-variant-numeric: tabular-nums;
+.first-boards > * + * {
+  border-top: 1px solid var(--separator-soft);
 }
 
-.home-steps li[data-state='current'] .home-steps__number {
-  color: var(--accent-on-fill);
-  background: var(--accent-fill);
+.first-choice__name {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
 }
 
-.home-steps li[data-state='done'] .home-steps__number {
-  color: var(--status-success-text);
-  background: var(--status-success-surface);
-}
-
-.home-steps__title {
+.first-choice strong {
+  min-width: 0;
+  max-width: 100%;
   font-family: var(--font-display);
-  font-size: calc(var(--text-body) * 1.12);
+  font-size: calc(var(--text-body) * 1.2);
   font-weight: var(--font-weight-semibold);
+  line-height: 1.25;
   letter-spacing: var(--tracking-title);
-  transition: color var(--duration-fast) var(--ease-glass);
+  overflow-wrap: break-word;
 }
 
-.home-steps__toggle:hover .home-steps__title,
-.home-steps li[data-open='true'] .home-steps__title,
-.home-steps li[data-state='current'] .home-steps__title {
-  color: var(--text-primary);
-}
-
-.home-steps__body {
-  margin: calc(var(--space-2) * -1) 0 0;
-  padding: 0 var(--space-4) var(--space-4)
-    calc(var(--space-4) + var(--space-6) + var(--space-3));
+.first-choice small {
+  min-width: 0;
   color: var(--text-secondary);
   font-size: var(--text-small);
-  line-height: 1.5;
-  animation: su-fade var(--duration-standard) var(--ease-glass);
+  overflow-wrap: anywhere;
 }
 
-/* Sample board, landing-style: soft glow, glossy task chips. */
-.home-visual {
-  position: relative;
-  display: grid;
-  gap: var(--space-4);
-  overflow: hidden;
-  border: 1px solid var(--separator-soft);
-  border-radius: var(--radius-card);
-  padding: clamp(var(--space-5), 3vw, var(--space-8));
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-level-2);
+.first-choice > svg {
+  flex: none;
+  margin-left: auto;
+  color: var(--accent);
+  transition: transform var(--duration-fast) var(--ease-glass);
 }
 
-.home-visual__blob {
+/* With very large text on a phone the mark stands above the name. */
+.first-boards .first-choice,
+.first-ai__services .first-choice:last-child {
+  flex-wrap: wrap;
+}
+
+.first-boards .first-choice__name,
+.first-ai__services .first-choice:last-child .first-choice__name {
+  min-width: min-content;
+  flex: 1 1 4rem;
+}
+
+/* The open one: the line that stands beside the product page's tabs. */
+.first-choice::before {
   position: absolute;
-  width: 60%;
-  aspect-ratio: 1;
-  border-radius: var(--radius-pill);
-  filter: blur(var(--space-12));
-  pointer-events: none;
+  inset: calc((100% - var(--space-6)) / 2) auto auto 0;
+  width: 3px;
+  height: var(--space-6);
+  border-radius: 3px;
+  background: var(--gradient-brand);
+  content: '';
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-glass);
 }
 
-.home-visual__blob--one {
-  top: -30%;
-  left: -15%;
-  background: color-mix(in srgb, var(--brand-cyan) 22%, transparent);
-}
-
-.home-visual__blob--two {
-  right: -20%;
-  bottom: -35%;
-  background: color-mix(in srgb, var(--brand-violet) 18%, transparent);
-}
-
-.home-visual__caption {
-  position: relative;
-  justify-self: start;
-  margin: 0;
-  border-radius: var(--radius-pill);
-  padding: var(--space-1) var(--space-3);
-  color: var(--text-secondary);
-  background: var(--surface-muted);
-  font-size: var(--text-caption);
-  font-weight: var(--font-weight-semibold);
-}
-
-.home-visual__board {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-
-.home-visual__lane {
-  display: grid;
-  justify-items: center;
-  border: 1px solid transparent;
-  border-radius: var(--su-radius-tile);
-  padding: var(--space-4) var(--space-2) var(--space-3);
-  background: color-mix(in srgb, var(--surface-raised) 60%, transparent);
-  transition:
-    border-color var(--duration-standard) var(--ease-glass),
-    background-color var(--duration-standard) var(--ease-glass);
-}
-
-.home-visual[data-step='2'] .home-visual__lane[data-measured='true'] {
-  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+.first-choice[aria-expanded='true'] {
   background: var(--accent-soft);
 }
 
-.home-visual__stack {
-  display: flex;
-  width: 100%;
-  min-height: 9.5rem;
-  flex-direction: column-reverse;
-  align-items: center;
-  gap: var(--space-1);
-  border-bottom: 2px solid var(--separator);
-  padding-bottom: var(--space-2);
-}
-
-.home-chip {
-  position: relative;
-  display: block;
-  width: min(100%, 3.6rem);
-  height: 1.3rem;
-  flex: none;
-  border-radius: var(--radius-small);
-  background: var(--gradient-data);
-  box-shadow: inset 0 1px 0 var(--glass-highlight);
-  animation: su-chip var(--duration-panel) var(--ease-glass) both;
-  animation-delay: calc(var(--su-enter) + var(--su-i, 0) * var(--su-stagger));
-}
-
-/* Past the usual limit: aging chips shift to the warm risk gradient. */
-.home-chip[data-late]::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--gradient-risk);
-  opacity: 0;
-  transition: opacity var(--duration-panel) var(--ease-glass);
-}
-
-.home-visual:not([data-step='1']) .home-chip[data-late]::after {
+.first-choice[aria-expanded='true']::before {
   opacity: 1;
 }
 
-.home-visual__name {
-  margin-top: var(--space-2);
-  color: var(--text-secondary);
-  font-size: var(--text-caption);
-  font-weight: var(--font-weight-semibold);
-  text-align: center;
+.first-choice:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+  border-radius: var(--radius-control);
 }
 
-/* A sample signal card: faded until the "Read your briefing" step. */
-.home-visual__signal {
-  position: relative;
+.first-choice:disabled {
+  cursor: not-allowed;
+  opacity: 0.46;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .first-choice:not(:disabled):hover {
+    background: var(--accent-soft);
+  }
+
+  .first-choice:not(:disabled):hover > svg {
+    transform: translateX(3px);
+  }
+}
+
+/* What is connected: the row opens its boards, the link takes it away. */
+.first-source {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
-  overflow: hidden;
-  border: 1px solid var(--separator-soft);
-  border-radius: var(--su-radius-tile);
-  padding: var(--space-4);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-level-1);
-  opacity: 0.5;
-  transition:
-    opacity var(--duration-panel) var(--ease-glass),
-    transform var(--duration-panel) var(--ease-glass);
 }
 
-.home-visual__signal::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: 3px;
-  background: var(--chart-orange);
+.first-source .first-choice {
+  flex: 1 1 10rem;
 }
 
-.home-visual[data-step='3'] .home-visual__signal {
-  opacity: 1;
-  transform: translateY(var(--su-lift));
-}
-
-.home-visual__icon {
-  width: 2.75rem;
-  height: 2.75rem;
-  flex: none;
-}
-
-.home-visual__signal-copy {
-  display: grid;
+/* A name people gave may be one long word. */
+.first-source .first-choice__name {
   min-width: 0;
-  flex: 1;
-  gap: 2px;
 }
 
-.home-visual__signal-copy strong {
-  color: var(--status-warning-text);
-  font-family: var(--font-display);
-  font-size: var(--text-body);
+.first-source > .home-link {
+  flex: none;
+  margin-left: auto;
+  padding: 0 var(--first-pad) 0 var(--space-3);
 }
 
-.home-visual__signal-copy span {
+.first-boards__more {
+  width: 100%;
+  min-height: var(--first-row);
+  padding: 0 var(--first-pad);
+}
+
+.first-boards__note {
+  margin: 0;
+  padding: var(--space-3) var(--first-pad);
   color: var(--text-secondary);
   font-size: var(--text-small);
-  line-height: 1.4;
+  line-height: 1.5;
 }
 
-.home-visual__sample {
-  align-self: flex-start;
-  border-radius: var(--radius-pill);
-  padding: 2px var(--space-2);
-  color: var(--status-neutral-text);
-  background: var(--status-neutral-surface);
-  font-size: var(--text-caption);
+/* ---------- The person's own AI: the same choice, smaller ---------- */
+
+.first-ai {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px var(--space-3);
+  padding: var(--space-5) var(--first-pad) var(--first-pad);
+}
+
+.first-ai h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: calc(var(--text-body) * 1.2);
   font-weight: var(--font-weight-semibold);
+  line-height: 1.3;
+  letter-spacing: var(--tracking-title);
+}
+
+.first-ai > small {
+  color: var(--text-secondary);
+  font-size: var(--text-small);
+}
+
+.first-ai > p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-body);
+  overflow-wrap: anywhere;
+}
+
+.first-ai > .home-link {
+  justify-self: start;
+  margin: var(--space-1) 0 calc(var(--space-4) * -1);
+}
+
+/* Four in a row, two on a phone; fewer where large text needs the room. */
+.first-ai__services {
+  --in-a-row: 4;
+  --narrowest: 5.75rem;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(
+      max(
+        min(100%, var(--narrowest)),
+        (100% - (var(--in-a-row) - 1) * var(--space-2)) / var(--in-a-row)
+      ),
+      1fr
+    )
+  );
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.first-ai__services .first-choice {
+  min-height: var(--touch-target);
+  justify-content: center;
+  gap: var(--space-2);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-card);
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface-solid);
+}
+
+.first-ai__services .first-choice__name {
+  flex: none;
+}
+
+.first-ai__services strong {
+  font-family: inherit;
+  font-size: calc(var(--text-small) * 1.08);
+  letter-spacing: 0;
+}
+
+.first-ai__services .first-choice::before {
+  display: none;
+}
+
+/* A company's own address has a line to itself. */
+.first-ai__services .first-choice:last-child {
+  grid-column: 1 / -1;
+  padding-inline: var(--space-4);
+}
+
+.first-ai__services .first-choice:is([aria-expanded='true'], [data-saved]) {
+  border-color: var(--accent);
+}
+
+.first-ai__services .first-choice[aria-expanded='true'] {
+  background: var(--accent-soft);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .first-ai__services .first-choice:not(:disabled):hover {
+    background: var(--accent-soft);
+  }
+}
+
+.ai-mark {
+  display: grid;
+  width: var(--space-5);
+  height: var(--space-5);
+  flex: none;
+  place-items: center;
+  color: var(--accent);
+}
+
+.ai-mark img {
+  width: 100%;
+  height: 100%;
+}
+
+/* Black marks turn white where the ground is dark. */
+:root[data-theme='dark']
+  .ai-mark:is([data-brand='openai'], [data-brand='grok'])
+  img {
+  filter: invert(1);
+}
+
+/* ---------- What a board leads to: the card of a team ---------- */
+
+/* As tall as with its figures, so nothing jumps when they come. */
+.first-sample {
+  min-height: 22rem;
+}
+
+.home--first > .team-card.first-sample,
+.home--first > .team-card.first-sample:hover {
+  min-height: 22rem;
+  box-shadow: var(--shadow-level-1);
+  transform: none;
+}
+
+/* Without the week's changes the card is as tall as what it says. */
+.home--first > .team-card.first-sample:not(:has(.since)) {
+  min-height: 0;
+  align-self: start;
+}
+
+/* With large text the standing goes below the name, which stays whole. */
+.first-sample .team-card__head {
+  flex-wrap: wrap;
+}
+
+.first-sample .team-card__head .home-card__title {
+  min-width: min-content;
+  overflow-wrap: break-word;
+}
+
+/* Room to spare goes between the card's groups, not into one gap. */
+.first-sample > :is(.home-card__metric, .home-link) {
+  margin-top: auto;
+}
+
+.first-sample > .home-link {
+  align-self: start;
+  margin-bottom: calc(var(--space-3) * -1);
+}
+
+.first-sample__label {
+  margin: 0 0 calc(var(--space-3) * -1);
+  color: var(--status-info-text);
+  font-size: var(--text-small);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* ---------- A form, or the boards, in the place of the sample ---------- */
+
+.home--first > .home-panel {
+  /* On the tint, the faintest grey would be hard to read. */
+  --text-tertiary: var(--text-secondary);
+  grid-template-columns: minmax(0, 1fr);
+  align-self: start;
+  border-color: var(--glass-border);
+  padding: 0 var(--first-pad) var(--first-pad);
+  background:
+    radial-gradient(
+      60% 90% at 0% 0%,
+      color-mix(in srgb, var(--brand-cyan) 12%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      60% 90% at 100% 100%,
+      color-mix(in srgb, var(--brand-violet) 10%, transparent),
+      transparent 70%
+    ),
+    var(--surface-raised);
+  box-shadow: var(--shadow-level-2);
+  backdrop-filter: none;
+}
+
+.home--first > .home-panel::before {
+  display: none;
+}
+
+.home--first .home-panel__heading {
+  min-height: var(--first-row);
+  align-items: center;
+  border-bottom: 1px solid var(--separator-soft);
+  margin: 0 calc(var(--first-pad) * -1);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--first-pad);
+}
+
+.home--first .home-panel__heading > :first-child {
+  flex: 1 1 9rem;
+}
+
+.home--first .home-panel__heading > .glass-button {
+  margin-left: auto;
+}
+
+.home--first .home-connect__identity {
+  flex-wrap: wrap;
+}
+
+.home--first .home-connect__identity > h2 {
+  min-width: min-content;
+  flex: 1 1 6rem;
+}
+
+.home--first .home-panel__title {
+  font-size: calc(var(--text-body) * 1.2);
+  line-height: 1.3;
+}
+
+/* Its fields: one frame for the focus, the optional part as a link, and the
+   button as wide as the fields. */
+.home--first .glass-input:focus-visible {
+  outline: none;
+}
+
+.home--first .workspace-disclosure > summary {
+  display: flex;
+  align-items: center;
+  color: var(--accent);
+}
+
+.home--first .home-form__privacy {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.home--first .home-form__submit {
+  width: 100%;
+}
+
+/* In a low window the list is shorter, so its button stays in view. */
+.home--first .home-board-options {
+  max-height: clamp(11rem, 100dvh - 26rem, 22.5rem);
+}
+
+@media (max-width: 40rem) {
+  .home--first {
+    --first-pad: var(--space-5);
+  }
+
+  .first-head h1 {
+    font-size: clamp(1.4rem, 6.6vw, 1.9rem);
+  }
+
+  .first-head h1 span {
+    display: block;
+    width: fit-content;
+  }
+
+  .first-ai__services {
+    --in-a-row: 2;
+    --narrowest: 7.125rem;
+  }
+
+  .first-ai__services .first-choice {
+    justify-content: flex-start;
+    padding-inline: var(--space-4);
+  }
+}
+
+/* No room beside the name: its note stands below it. */
+@media (max-width: 27rem) {
+  .first-choice__name:has(small) {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  /* The link beside it needs the room. */
+  .first-source .first-choice > svg {
+    display: none;
+  }
+
+  .first-ai__services .first-choice:last-child {
+    min-height: 3.5rem;
+  }
 }
 
 /* Home with dashboards: page header, then tiles. */
@@ -1547,6 +1647,16 @@
   max-width: 40rem;
 }
 
+/* A field is as wide as there is room, also with large text. */
+.home :is(.home-form, .home-form label, .home-form__fields) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* An example, not something that is already filled in. */
+.home :is(.home-form, .workspace-search) .glass-input::placeholder {
+  font-weight: var(--font-weight-regular);
+}
+
 .home-form__hint {
   border-left: 3px solid var(--accent);
   padding: var(--space-2) 0 var(--space-2) var(--space-3);
@@ -1570,6 +1680,11 @@
   font-size: var(--text-small);
 }
 
+.home-form__fields {
+  display: grid;
+  gap: var(--space-4);
+}
+
 .home-form__privacy {
   border-top: 1px solid var(--separator-soft);
   padding-top: var(--space-4);
@@ -1585,9 +1700,12 @@
   margin: 0;
 }
 
+/* The last boards fade out, so a longer list shows that it goes on. */
 .home-board-options {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
   margin-bottom: 0;
+  padding-bottom: var(--space-8);
+  mask-image: linear-gradient(#000 calc(100% - var(--space-10)), transparent);
 }
 
 .home-board-option {
@@ -1617,6 +1735,10 @@
 
 .home-boards__footer .metadata-copy {
   margin: 0;
+}
+
+.home-boards__footer .glass-button {
+  margin-left: auto;
 }
 
 /* ---------- Workspace settings: AI key (Quiet) ---------- */
@@ -2501,8 +2623,6 @@
 /* ---------- Reduced motion: fades only, no travel, no lifts ---------- */
 @media (prefers-reduced-motion: reduce) {
   .su-enter,
-  .home-chip,
-  .home-steps__body,
   .home-saved__icon,
   .measure-tile__value,
   .measure-tile__text {
@@ -2510,17 +2630,15 @@
   }
 
   .home-card,
-  .home-choice__option,
-  .home-visual__signal,
+  .first-choice,
+  .first-choice > svg,
   .stage-card,
   .review-presets__options .review-preset {
     transition: none;
   }
 
   .home-card:hover,
-  .home-choice__option:hover,
-  .home-visual[data-step='3'] .home-visual__signal,
-  .home-visual[data-step='4'] .home-visual__signal,
+  .first-choice:hover > svg,
   .stage-card:hover,
   .review-presets__options .review-preset:hover {
     transform: none;
@@ -2584,11 +2702,6 @@
   width: calc(var(--unit) + var(--mark));
   height: calc(var(--unit) * 1.73 + var(--mark));
   flex: none;
-}
-
-.ai-marks[data-size='large'] {
-  --mark: 4rem;
-  --unit: 4.75rem;
 }
 
 .ai-marks__disc {
@@ -2678,36 +2791,6 @@ button.ai-marks__mark:focus-visible {
   box-shadow:
     0 0 0 3px var(--accent),
     var(--shadow-level-1);
-}
-
-/* Guide step 4: the AI services in place of the sample board, and a sample
-   question in blue (Steerloom's own colour), not the bottleneck's orange. */
-.home-visual[data-step='4'] .home-visual__signal {
-  opacity: 1;
-  transform: translateY(var(--su-lift));
-}
-
-.home-visual[data-step='4'] .home-visual__signal::before {
-  background: var(--accent);
-}
-
-.home-visual[data-step='4'] .home-visual__signal-copy strong {
-  color: var(--text-primary);
-}
-
-.home-visual__stage {
-  position: relative;
-}
-
-.home-visual[data-step='4'] .home-visual__board {
-  visibility: hidden;
-}
-
-.home-visual__ai {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
 }
 
 /* Example endpoint addresses are long; let them wrap inside the card. */
@@ -2812,14 +2895,13 @@ button.ai-marks__mark:focus-visible {
 .update-sheet__command code {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
   border-radius: var(--radius-control);
   padding: var(--space-3);
   background: var(--surface-inset);
   color: var(--text-secondary);
   font-size: var(--text-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .update-sheet__command .glass-button {
@@ -2880,6 +2962,25 @@ button.ai-marks__mark:focus-visible {
 .ai-chat__setup[data-form] {
   overflow-y: auto;
   flex: 1 1 auto;
+}
+
+/* On a phone the five providers do not fit side by side: three, then two. */
+@media (max-width: 640px) {
+  .home-ai__form .glass-segmented-control {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    /* Follows the corners of the pills inside it. */
+    border-radius: calc(var(--touch-target) / 2 + var(--space-1));
+  }
+
+  .home-ai__form .glass-segmented-control > button {
+    grid-column: span 2;
+    padding: 0 var(--space-1);
+  }
+
+  .home-ai__form .glass-segmented-control > button:nth-child(n + 4) {
+    grid-column: span 3;
+  }
 }
 
 .home-ai--compact .glass-segmented-control > button,

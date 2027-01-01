@@ -62,6 +62,7 @@ it('saves a company endpoint without a model name and says which model answered'
     '/api/workspace/ai-settings',
     'PUT',
     expect.objectContaining({ provider: 'custom', model: '' }),
+    expect.any(AbortSignal),
   )
   expect(screen.getByRole('status')).toHaveTextContent(
     'Saved. The key works, using company-llm-2.',
@@ -139,6 +140,7 @@ it('starts with the service whose mark was picked, and saves Gemini as its known
         endpoint:
           'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
       },
+      expect.any(AbortSignal),
     ),
   )
 })
@@ -211,11 +213,47 @@ it('sends a typed key nowhere before Check and save, whatever is chosen or typed
         apiKey: 'fictional-company-key-123456',
         endpoint: 'https://ai.example.com/v1',
       }),
+      expect.any(AbortSignal),
     )
     // Refused, the key stays in its box: correcting the address sends nothing.
     fireEvent.change(address, { target: { value: 'https://ai.example.org' } })
     wait()
     expect(mocks.request).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('locks the form while the key is checked, says what takes long, and ends the check on Cancel', async () => {
+  vi.useFakeTimers()
+  try {
+    let refuses!: (reason: Error) => void
+    mocks.request.mockReturnValue(
+      new Promise((_resolve, reject) => (refuses = reject)),
+    )
+    render(<AiKeySettings session={session()} onSession={vi.fn()} />)
+    await fillCompanyEndpoint()
+    fireEvent.click(screen.getByRole('button', { name: 'Check and save' }))
+    // The sentence beside the button names where the key is going now.
+    for (const field of ['Endpoint address', 'Example request', 'API key'])
+      expect(screen.getByLabelText(field)).toHaveAttribute('readonly')
+    expect(screen.getByLabelText('Model')).toHaveAttribute('readonly')
+    expect(screen.getByRole('button', { name: 'OpenAI' })).toBeDisabled()
+    const waits =
+      'Still waiting for an answer from ai.example.com. You can cancel and check the address.'
+    expect(screen.queryByText(waits)).toBeNull()
+    act(() => vi.advanceTimersByTime(10_000))
+    expect(screen.getByText(waits)).toBeVisible()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(mocks.request.mock.lastCall![3].aborted).toBe(true)
+    await act(async () => refuses(new Error('Left.')))
+    expect(screen.queryByRole('alert')).toBeNull()
+    // Ready for another try, empty.
+    fireEvent.click(screen.getByRole('button', { name: 'Connect an AI key' }))
+    expect(screen.getByLabelText('API key')).toHaveValue('')
+    expect(screen.getByLabelText('API key')).not.toHaveAttribute('readonly')
+    expect(screen.getByRole('button', { name: 'Check and save' })).toBeEnabled()
   } finally {
     vi.useRealTimers()
   }
@@ -365,7 +403,7 @@ it('fills the form from a whole mail with the address of its example request', (
   )
   expect(
     screen.getByText(
-      'Recognised: OpenAI style at ai.example.com, key in api-key, model company-model. Paste your key below and save.',
+      'Recognised: OpenAI style at ai.example.com, key in api-key, model company-model. Add your key and save.',
     ),
   ).toBeInTheDocument()
   expect(screen.getByLabelText('Endpoint address')).toHaveValue(
@@ -374,6 +412,26 @@ it('fills the form from a whole mail with the address of its example request', (
   expect(
     screen.getByRole('button', { name: 'Check and save' }),
   ).toHaveAccessibleDescription(/ to ai\.example\.com when /)
+
+  // OpenAI's newer interface: its address is saved as it stands.
+  paste(
+    `curl https://ai.example.com/v1/responses -H "Authorization: Bearer K" -d '{"model":"company-model","input":"Hi","store":false}'`,
+  )
+  expect(
+    screen.getByText(
+      'Recognised: OpenAI style at ai.example.com, key in Authorization, model company-model. Add your key and save.',
+    ),
+  ).toBeInTheDocument()
+  expect(screen.getByLabelText('Endpoint address')).toHaveValue(
+    'https://ai.example.com/v1/responses',
+  )
+
+  paste('curl https://ai.example.com/model/company-model/converse -d "{}"')
+  expect(
+    screen.getByText(
+      'This example uses AWS Bedrock, which Steerloom does not speak yet. Ask your AI team for an example in OpenAI, Anthropic or Gemini style.',
+    ),
+  ).toBeInTheDocument()
 
   paste(
     'Guide: https://wiki.example.org/ai\nService: https://ai.example.com/gateway',

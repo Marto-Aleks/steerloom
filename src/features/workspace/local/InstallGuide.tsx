@@ -1,16 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight, Pause, Play } from 'lucide-react'
+import { CommandWords } from '../../../components/CommandWords'
 import { openFeedback } from '../../../components/feedback-open'
+import { SegmentedControl } from '../../../components/ui'
 import { UiIcon } from '../../../components/UiIcon'
-import { visitorPlatform } from '../../../lib/workspace/command-window'
 import {
-  BRIEF_COMMAND,
-  INSTALL_COMMAND,
+  commandsFor,
   latestAsset,
   NPM_PACKAGE,
-  START_COMMAND,
-  UPDATE_COMMAND,
-  WEEK_COMMAND,
+  SHORT,
 } from '../../../lib/workspace/install-commands'
 import { InstallScene } from './InstallScene'
 import {
@@ -24,13 +22,15 @@ import {
   stepAt,
   stepFirstTick,
   stepLastTick,
+  terminalBlocks,
   type GuidePlatform,
 } from './install-guide'
+import type { TypedCommands } from './use-typed-commands'
 
-const platformLabel: Record<GuidePlatform, string> = {
-  unix: 'macOS / Linux',
-  windows: 'Windows',
-}
+const SYSTEMS: Array<{ value: GuidePlatform; label: string }> = [
+  { value: 'unix', label: 'Mac or Linux' },
+  { value: 'windows', label: 'Windows' },
+]
 
 /** Copying a command: which one was copied, and what to say about it. */
 function useCopy() {
@@ -69,7 +69,9 @@ function CommandLine({
   return (
     <div className="lp-code__line" data-demo-copy={demo || undefined}>
       {label && <span className="lp-code__label">{label}</span>}
-      <code>{command}</code>
+      <code>
+        <CommandWords command={command} />
+      </code>
       <button
         type="button"
         aria-label={copied ? 'Copied' : `Copy the ${name} command`}
@@ -86,43 +88,38 @@ interface GuideStep {
   /** How to do it, where the command alone does not say. */
   body?: ReactNode
   command?: { text: string; name: string }
+  /** Why the command looks as it does, right under it. */
+  note?: ReactNode
   /** What the command window shows when the step went well. */
   expect: string
   /** What to do when it shows something else: one line per case. */
   otherwise: ReactNode[]
 }
 
-/** A company network that keeps the npm registry out: the package as a file. */
-const fromFile = (
-  <>
-    A network error (“ENOTFOUND”):{' '}
-    <a href={latestAsset('steerloom.tgz')} download>
-      download the package file
-    </a>
-    , then run <code>npm install -g ./steerloom.tgz</code> where you saved it.
-  </>
-)
-
-/**
- * The four steps, the same on every system: only opening the command window
- * differs, and it takes a line each.
- */
-const STEPS: GuideStep[] = [
-  {
-    title: 'Open Terminal or PowerShell',
-    body: (
-      <>
-        <strong>Mac:</strong> Command + Space, type Terminal.
-        <br />
-        <strong>Windows:</strong> Start, type PowerShell.
-      </>
-    ),
-    expect: 'A window with a prompt, waiting for a command.',
-    otherwise: [
-      'Terminal not in the list: Finder, Applications, Utilities, Terminal.',
-      'PowerShell not in the list: search for “Windows PowerShell”.',
-    ],
+const WINDOW_OPEN = 'A window with a prompt, waiting for a command.'
+const OPENING: Record<GuidePlatform, GuideStep> = {
+  unix: {
+    title: 'Open Terminal',
+    body: 'On a Mac: Command + Space, type Terminal.',
+    expect: WINDOW_OPEN,
+    otherwise: ['Not in the list: Finder, Applications, Utilities, Terminal.'],
   },
+  windows: {
+    title: 'Open PowerShell',
+    body: 'Start, type PowerShell.',
+    expect: WINDOW_OPEN,
+    otherwise: ['Not in the list: search for “Windows PowerShell”.'],
+  },
+}
+
+/** The four steps, with the commands as this visitor types them. */
+const stepsFor = ({
+  platform,
+  short,
+  setShort,
+  commands,
+}: TypedCommands): GuideStep[] => [
+  OPENING[platform],
   {
     title: 'Check Node.js',
     command: { text: NODE_CHECK_COMMAND, name: 'check' },
@@ -136,29 +133,62 @@ const STEPS: GuideStep[] = [
   },
   {
     title: 'Install Steerloom',
-    command: { text: INSTALL_COMMAND, name: 'install' },
+    command: { text: commands.install, name: 'install' },
+    note:
+      platform === 'windows' ? (
+        <>
+          Keep the <code>.cmd</code>: PowerShell refuses plain <code>npm</code>{' '}
+          where scripts are not allowed.
+        </>
+      ) : short ? (
+        <>
+          For Node.js from Homebrew or nvm. “Permission denied”?{' '}
+          <button type="button" onClick={() => setShort(false)}>
+            Use the longer commands
+          </button>
+        </>
+      ) : (
+        <>
+          Goes into your own folder, so it needs no administrator. Node.js from
+          Homebrew or nvm?{' '}
+          <button type="button" onClick={() => setShort(true)}>
+            Use the short commands
+          </button>
+        </>
+      ),
     expect: '“added 1 package”, after a few seconds.',
     otherwise: [
+      // A company network that keeps the npm registry out.
       <>
-        “EACCES” or “permission denied”: run <code>npx steerloom</code> instead
-        and skip step 4.
+        A network error (“ENOTFOUND”):{' '}
+        <a href={latestAsset('steerloom.tgz')} download>
+          download the package file
+        </a>
+        , then run{' '}
+        <code>
+          <CommandWords command={commands.installFile} />
+        </code>{' '}
+        where you saved it.
       </>,
-      <>
-        “Running scripts is disabled”: type <code>npm.cmd</code> here and{' '}
-        <code>steerloom.cmd</code> in step 4.
-      </>,
-      fromFile,
     ],
   },
   {
     title: 'Start Steerloom',
-    command: { text: START_COMMAND, name: 'start' },
+    command: { text: commands.start, name: 'start' },
     expect:
-      'Your browser opens Steerloom, ready to use. Connect a board or explore the demo.',
+      'Your browser opens Steerloom, ready to use. Connect a board, add your own AI, or explore the demo.',
     otherwise: [
       <>
-        No browser window: run <code>{START_COMMAND}</code> again.
+        No browser window: run <code>{commands.start}</code> again.
       </>,
+      ...(platform === 'windows'
+        ? [
+            <>
+              “Not recognized”: open a new PowerShell window. Still there: run{' '}
+              <code>{'& "$env:APPDATA\\npm\\steerloom.cmd"'}</code>.
+            </>,
+          ]
+        : []),
     ],
   },
 ]
@@ -167,19 +197,21 @@ const STEPS: GuideStep[] = [
  * The install guide: four steps beside a demonstration of what the command
  * window shows at each one. The demonstration plays by itself while it is
  * on screen and starts over at the end; choosing a step plays that step and
- * rests on its result. The same steps on every system; the demonstration's
- * window looks like the visitor's own (Terminal or PowerShell). Nothing in
- * the demonstration runs.
+ * rests on its result. It opens on the visitor's own system: the window looks
+ * like theirs, and the commands work in it. Nothing in the demonstration
+ * runs.
  */
 export function InstallGuide({
+  typed,
   feedback = false,
   footer,
 }: {
+  typed: TypedCommands
   /** The page has a feedback form: offer it to someone who is stuck. */
   feedback?: boolean
   footer?: ReactNode
 }) {
-  const [platform] = useState(visitorPlatform)
+  const { platform, setPlatform, commands } = typed
   const [still] = useState(
     () =>
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
@@ -193,7 +225,8 @@ export function InstallGuide({
   const [inView, setInView] = useState(true)
   const { copied, status, copy } = useCopy()
   const player = useRef<HTMLDivElement>(null)
-  const steps = STEPS
+  const steps = stepsFor(typed)
+  const blocks = terminalBlocks(commands)
   const running = playTo !== null && (looping || progress < playTo)
   const playing = running && inView
   const scene = sceneAt(progress)
@@ -254,6 +287,12 @@ export function InstallGuide({
             Paste each command and press Enter.
           </p>
         </div>
+        <SegmentedControl
+          label="Your computer"
+          options={SYSTEMS}
+          value={platform}
+          onChange={setPlatform}
+        />
       </div>
       <div className="lp-guide">
         <div className="lp-guide__steps">
@@ -295,6 +334,7 @@ export function InstallGuide({
                     />
                   </div>
                 )}
+                {step.note && <p className="lp-step__note">{step.note}</p>}
               </li>
             ))}
           </ol>
@@ -304,12 +344,13 @@ export function InstallGuide({
         </div>
         <div className="lp-player" ref={player}>
           <InstallScene
+            blocks={blocks}
             scene={scene}
             phase={progress % SCENE_TICKS}
             platform={platform}
             still={still}
             playing={playing}
-            label={sceneLabel(scene, platform)}
+            label={sceneLabel(blocks, scene, platform)}
           />
           <div className="lp-player__step">
             <span>
@@ -351,7 +392,7 @@ export function InstallGuide({
                 onClick={() =>
                   openFeedback({
                     kind: 'problem',
-                    message: `Installing Steerloom on ${platformLabel[platform]}, stuck at step ${stepIndex + 1}: ${current.title}.\n\nThe command window shows:\n`,
+                    message: `Installing Steerloom on ${platform === 'windows' ? 'Windows' : 'macOS / Linux'}, stuck at step ${stepIndex + 1}: ${current.title}.\n\nThe command window shows:\n`,
                   })
                 }
               >
@@ -370,19 +411,19 @@ export function InstallGuide({
  * The commands for after the install, and where the package comes from.
  * Closed until someone asks: the page is about installing.
  */
-export function DayToDay() {
+export function DayToDay({
+  typed: { platform, short, setShort, commands },
+}: {
+  typed: TypedCommands
+}) {
   const { copied, status, copy } = useCopy()
-  const commands = [
-    { label: 'Start', name: 'start again', command: START_COMMAND },
-    { label: 'Briefing', name: 'briefing', command: BRIEF_COMMAND },
-    { label: 'Week', name: 'weekly status', command: WEEK_COMMAND },
-    { label: 'Stop', name: 'stop', command: 'steerloom stop' },
-    { label: 'Update', name: 'update', command: UPDATE_COMMAND },
-    {
-      label: 'Remove',
-      name: 'remove',
-      command: 'steerloom uninstall; npm uninstall -g steerloom',
-    },
+  const lines = [
+    { label: 'Start', name: 'start again', command: commands.start },
+    { label: 'Briefing', name: 'briefing', command: commands.brief },
+    { label: 'Week', name: 'weekly status', command: commands.week },
+    { label: 'Stop', name: 'stop', command: commands.stop },
+    { label: 'Update', name: 'update', command: commands.update },
+    { label: 'Remove', name: 'remove', command: commands.remove },
   ]
   return (
     <details className="lp-more" id="local-daily">
@@ -394,7 +435,7 @@ export function DayToDay() {
         </span>
       </summary>
       <div className="lp-code">
-        {commands.map(({ label, name, command }) => (
+        {lines.map(({ label, name, command }) => (
           <CommandLine
             key={label}
             label={label}
@@ -408,6 +449,20 @@ export function DayToDay() {
       <p className="lp-setup__status" role="status">
         {status}
       </p>
+      {/* One Steerloom, not a second copy beside it: whichever `steerloom`
+          comes first would stop the other and start itself. */}
+      {platform === 'unix' && (
+        <p className="lp-install__note">
+          {short ? '“Permission denied”? Run ' : 'Installed with plain '}
+          <code>
+            {short ? `sudo ${commands.uninstall}` : commandsFor(SHORT).install}
+          </code>
+          {short ? ', then ' : '? '}
+          <button type="button" onClick={() => setShort(!short)}>
+            {short ? 'use the longer commands' : 'Use the short commands'}
+          </button>
+        </p>
+      )}
       <p className="lp-install__note">
         Steerloom comes from{' '}
         <a
@@ -421,8 +476,11 @@ export function DayToDay() {
         <a href={latestAsset('steerloom.tgz')} download>
           Download the package file
         </a>{' '}
-        and run <code>npm install -g ./steerloom.tgz</code> in the folder you
-        saved it to.
+        and run{' '}
+        <code>
+          <CommandWords command={commands.installFile} />
+        </code>{' '}
+        in the folder you saved it to.
       </p>
     </details>
   )

@@ -1,18 +1,25 @@
 import { expect, it } from 'vitest'
 import { briefCommand, comparableName } from './brief-command'
 
+const BRIEF = 'steerloom brief'
 /* Fictional dashboards: no real board. */
 const board = (name: string, id = 'jira-1:42') => ({ id, name })
 
 it('names the dashboard as it is called, with a word for another message', () => {
   const checkout = board('Checkout')
-  expect(briefCommand(checkout, [checkout])).toBe('steerloom brief "Checkout"')
-  expect(briefCommand(checkout, [checkout], 'sprint')).toBe(
+  expect(briefCommand(BRIEF, checkout, [checkout])).toBe(
+    'steerloom brief "Checkout"',
+  )
+  expect(briefCommand(BRIEF, checkout, [checkout], 'sprint')).toBe(
     'steerloom brief "Checkout" --sprint',
   )
-  expect(briefCommand(checkout, [checkout], 'week')).toBe(
+  expect(briefCommand(BRIEF, checkout, [checkout], 'week')).toBe(
     'steerloom brief "Checkout" --week',
   )
+  // Typed as this computer takes it.
+  expect(
+    briefCommand('~/.local/bin/steerloom brief', checkout, [checkout]),
+  ).toBe('~/.local/bin/steerloom brief "Checkout"')
 })
 
 it.each([
@@ -22,7 +29,7 @@ it.each([
   'サーバー',
   'Web/iOS + Android #3',
 ])('takes a plain name as it is: %s', (name) => {
-  expect(briefCommand(board(name), [])).toBe(`steerloom brief "${name}"`)
+  expect(briefCommand(BRIEF, board(name), [])).toBe(`steerloom brief "${name}"`)
 })
 
 it.each([
@@ -54,16 +61,18 @@ it.each([
   ['a space nobody sees', 'x  board'],
   ['a line separator', 'x\u2028board'],
 ])('uses the id instead of a name with %s', (_, name) => {
-  expect(briefCommand(board(name), [])).toBe('steerloom brief jira-1:42')
+  expect(briefCommand(BRIEF, board(name), [])).toBe('steerloom brief jira-1:42')
 })
 
 it('uses the id when two dashboards share a name, however it is written', () => {
   const one = board('Checkout', 'jira-1:42')
   const other = board('  CHECKOUT ', 'jira-1:43')
-  expect(briefCommand(one, [one, other])).toBe('steerloom brief jira-1:42')
-  expect(briefCommand(one, [one, board('Checkout web', 'jira-1:44')])).toBe(
-    'steerloom brief "Checkout"',
+  expect(briefCommand(BRIEF, one, [one, other])).toBe(
+    'steerloom brief jira-1:42',
   )
+  expect(
+    briefCommand(BRIEF, one, [one, board('Checkout web', 'jira-1:44')]),
+  ).toBe('steerloom brief "Checkout"')
 })
 
 it('finds a name whatever in it does not show', () => {
@@ -79,6 +88,6 @@ it('finds a name whatever in it does not show', () => {
 })
 
 it('offers nothing when neither the name nor the id is plain', () => {
-  expect(briefCommand(board('$(x)', '$(x)'), [])).toBeUndefined()
-  expect(briefCommand(board('$(x)', '-x'), [])).toBeUndefined()
+  expect(briefCommand(BRIEF, board('$(x)', '$(x)'), [])).toBeUndefined()
+  expect(briefCommand(BRIEF, board('$(x)', '-x'), [])).toBeUndefined()
 })

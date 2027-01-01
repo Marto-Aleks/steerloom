@@ -28,6 +28,7 @@ import {
   type AiConversationMessage,
 } from '../../lib/ai/ai-http'
 import { keptMessages } from '../../lib/ai/kept-chat'
+import { LIMITED_MODE } from '../../lib/ai/limited-mode'
 import { shouldSendAiChatMessage } from '../../lib/ai/chat-input'
 import {
   AI_CONVERSATION_HISTORY_LIMIT,
@@ -41,7 +42,11 @@ import {
 import { quarterToCompare } from '../../lib/ai/compare-periods'
 import type { AiReportContext } from '../../lib/ai/report-context'
 import { formatAiResponse } from '../../lib/ai/response-format'
-import { withoutFollowUpLine } from '../../lib/ai/follow-ups'
+import { quarterEndAhead } from '../../lib/statistics/forecast'
+import {
+  withoutAnnouncement,
+  withoutFollowUpLine,
+} from '../../lib/ai/follow-ups'
 import { RichText } from './AiRichText'
 import { AgentActivity } from './AgentActivity'
 import { AnswerCard } from './AnswerCard'
@@ -108,7 +113,7 @@ export interface AiReplay {
   recording: DemoAiRecording
   questions: DemoAiQuestion[]
   /** Where someone goes to ask their own question. */
-  signUpHref: string
+  getStartedHref: string
   onAsked?: () => void
 }
 
@@ -168,6 +173,7 @@ export function AiChatPanel({
   const [trail, setTrail] = useState<ProgressEvent[]>([])
   /** The answer as the AI writes it; replaced by the finished answer. */
   const [streamed, setStreamed] = useState('')
+  const written = withoutFollowUpLine(withoutAnnouncement(streamed, true))
   const lastProgress = useRef<ProgressEvent | null>(null)
   const onProgress = (event: ProgressEvent) => {
     // The step that just ended joins the trail when it was a read or a note;
@@ -182,13 +188,11 @@ export function AiChatPanel({
     )
       setTrail((items) => [...items, previous])
     lastProgress.current = event
-    // A read means the text so far was a working note, not the answer.
-    if (event.step === 'jira' || event.step === 'note') setStreamed('')
+    // Another step means the text so far was a note, or an answer that broke off.
+    if (event.step !== 'answer') setStreamed('')
     setProgress(event)
   }
   const [copied, setCopied] = useState<number | null>(null)
-  /** The AI service refused Steerloom's tools for an answer in this chat. */
-  const [limitedSeen, setLimitedSeen] = useState(false)
   /** Steerloom on the person's own computer keeps this dashboard's chat. */
   const keeps = !replay && Boolean(chatKey) && configuration?.keepsChat === true
   /** What Steerloom was last handed of this chat, as JSON. */
@@ -237,8 +241,6 @@ export function AiChatPanel({
     getAiConfiguration(controller.signal)
       .then((found) => {
         setConfiguration(found)
-        // Another key may be another AI service.
-        setLimitedSeen(false)
       })
       .catch((caught: unknown) => {
         if (!controller.signal.aborted) setError(errorMessage(caught))
@@ -340,8 +342,7 @@ export function AiChatPanel({
 
   const configured = Boolean(replay) || configuration?.configured === true
   /** The AI service takes no tools, so the older, narrower path answers. */
-  const limited =
-    !replay && configured && (configuration?.limited === true || limitedSeen)
+  const limited = replay || !configured ? undefined : configuration?.limited
   /** The latest answer, when nothing was asked after it: its follow-ups show. */
   const lastAnswer =
     messages.at(-1)?.role === 'assistant' ? messages.at(-1) : undefined
@@ -426,7 +427,10 @@ export function AiChatPanel({
         Boolean(jiraScope) && !reads,
         (text) => setStreamed((current) => current + text),
       )
-      if (answer.limited) setLimitedSeen(true)
+      // The latest answer says best how the AI service answers now.
+      setConfiguration(
+        (current) => current && { ...current, limited: answer.limited },
+      )
       if (!answer.message) {
         throw new Error('The AI endpoint did not return an answer.')
       }
@@ -720,9 +724,9 @@ export function AiChatPanel({
         <div role="status">
           {limited && (
             <p className="ai-chat__board-access ai-chat__limited">
-              <strong>Limited mode.</strong> This AI service takes no tools: no
-              board search, pull-request lookups, what-if forecasts or comparing
-              of periods.
+              <strong>Limited mode:</strong> no board search, pull-request
+              lookups, what-if forecasts or comparing of periods.{' '}
+              {LIMITED_MODE[limited]}
             </p>
           )}
         </div>
@@ -744,9 +748,8 @@ export function AiChatPanel({
                 title="Add an AI key to ask questions"
               >
                 A workspace owner or admin can connect an Anthropic, OpenAI,
-                Gemini, Grok or company AI key under AI assistant on the
-                workspace page. The report, signals and evidence work without
-                it.
+                Gemini, Grok or company AI key on the workspace page. The
+                report, signals and evidence work without it.
               </StatusMessage>
             )}
           </div>
@@ -816,8 +819,7 @@ export function AiChatPanel({
                   </p>
                   <StarterQuestions
                     context={context}
-                    reading={reading}
-                    comparing={!limited}
+                    calculating={!limited}
                     onPick={(question) => {
                       setDraft(question)
                       inputRef.current?.focus()
@@ -940,8 +942,10 @@ export function AiChatPanel({
               {replay && replayInvite && (
                 <StatusMessage variant="info" title="Ask your own question">
                   The demo replays recorded answers.{' '}
-                  <a href={replay.signUpHref}>Create a free account</a> and add
-                  your AI key to ask anything about your own board.
+                  <a href={replay.getStartedHref}>
+                    Run Steerloom on your computer
+                  </a>{' '}
+                  and add your AI key to ask anything about your own board.
                 </StatusMessage>
               )}
 
@@ -955,9 +959,9 @@ export function AiChatPanel({
                     }
                     history={trail}
                   />
-                  {streamed.trim() && (
+                  {written.trim() && (
                     <StreamingAnswer
-                      text={withoutFollowUpLine(streamed)}
+                      text={written}
                       plain={(text) => (
                         <AiMessageContent
                           message={{ role: 'assistant', content: text }}
@@ -1083,30 +1087,36 @@ export function AiChatPanel({
 const AI_CHAT_DOCKED_CLASS = 'ai-chat-docked'
 
 function StarterQuestions({
-  context: { finishedWork, generatedAt },
-  reading,
-  comparing,
+  context: { finishedWork, forecast, generatedAt },
+  calculating,
   onPick,
 }: {
   context: AiReportContext
-  reading: boolean
-  /** The AI service takes tools, so any two periods can be compared. */
-  comparing: boolean
+  /** The AI service takes tools: any two periods, any day of the forecast. */
+  calculating: boolean
   onPick: (question: string) => void
 }) {
   const since = useMemo(
-    () => (comparing ? quarterToCompare(finishedWork, generatedAt) : undefined),
-    [comparing, finishedWork, generatedAt],
+    () =>
+      calculating ? quarterToCompare(finishedWork, generatedAt) : undefined,
+    [calculating, finishedWork, generatedAt],
   )
+  // The day the forecast card opens with.
+  const until =
+    calculating &&
+    forecast &&
+    'basis' in forecast &&
+    forecast.sampledDaily?.length
+      ? quarterEndAhead(forecast.basis)
+      : undefined
   const questions = [
     'What should the team focus on today?',
-    'Which items are most at risk, and why?',
     since
-      ? `Did we get better since ${formatStartDay(since)}?`
+      ? `Did we get better since ${englishDay(since)}?`
       : 'How has our flow changed compared with the previous period?',
-    reading
-      ? 'Who holds the oldest items, and what do their latest comments say?'
-      : 'Explain how the usual limit (P85) is calculated.',
+    until
+      ? `How many items will we finish by ${englishDay(until)}?`
+      : 'Which items are most at risk, and why?',
   ]
   return (
     <ul className="ai-chat__starters">
@@ -1126,7 +1136,7 @@ function StarterQuestions({
 }
 
 /** "1 October": the question around it is English, whatever the browser. */
-const formatStartDay = (day: string) =>
+const englishDay = (day: string) =>
   new Date(day).toLocaleDateString('en-GB', {
     day: 'numeric',
     month: 'long',

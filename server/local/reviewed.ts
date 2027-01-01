@@ -144,8 +144,8 @@ export const OWN_ADDRESS_FILE = 'server/local/own-copy.ts'
  * The access key `steerloom boards` and `steerloom brief` show
  * (server/local/access-key.ts): every file that uses something of it.
  * One file lets a request in with it: route.ts, two routes that read a saved
- * dashboard's briefing and weekly status. No setting, no credential and no AI
- * answers to it, and the app in the browser never has it.
+ * dashboard's briefing, weekly status and forecast. No setting, no credential
+ * and no AI answers to it, and the app in the browser never has it.
  */
 export const ACCESS_KEY_USES: Record<string, string[]> = {
   // Lets a request in.
@@ -414,7 +414,7 @@ export const TIMERS: Record<
 > = {
   'server/ai/client.ts': {
     setTimeout: 1,
-    what: 'Waits before asking a busy AI service again, inside one answer the person asked for.',
+    what: 'Waits before asking a busy AI service again, and gives up on a silent one, inside one answer the person asked for.',
   },
   'server/ai/vite-plugin.ts': {
     setTimeout: 1,
@@ -472,6 +472,10 @@ export const TIMERS: Record<
     setTimeout: 1,
     what: 'A pause inside one answer the person asked for.',
   },
+  'src/features/workspace/AiKeyForm.tsx': {
+    setTimeout: 1,
+    what: 'Says, after ten seconds, which address the check of a key still waits for. Sends nothing.',
+  },
   'src/features/workspace/UpdateNotice.tsx': {
     setInterval: 1,
     what: 'Re-reads, hourly, what this computer’s Steerloom knows about a newer version.',
@@ -481,8 +485,8 @@ export const TIMERS: Record<
     what: 'How long the opening screen waits for what it has already asked: for a slow board, before the others are put in order, and for GitHub, before a card is shown without the pull requests.',
   },
   'src/features/workspace/WorkspaceHome.tsx': {
-    setTimeout: 3,
-    what: 'Moves the keyboard focus and scrolls to a form.',
+    setTimeout: 2,
+    what: 'Scrolls to the sources or to the list of boards, with the keyboard.',
   },
   'src/features/workspace/landing/AssistantSection.tsx': {
     setTimeout: 1,
@@ -500,6 +504,10 @@ export const TIMERS: Record<
     setTimeout: 1,
     what: 'Returns a Copy button to its label.',
   },
+  'src/hooks/useSettled.ts': {
+    setTimeout: 1,
+    what: 'The forecast card: waits for a pause in typing before a screen reader hears the new answer. Sends nothing.',
+  },
 }
 
 /**
@@ -509,7 +517,7 @@ export const TIMERS: Record<
  * something else in the form changes.
  */
 export const SECRET_FORMS: Record<string, string> = {
-  'src/features/workspace/AiKeySettings.tsx':
+  'src/features/workspace/AiKeyForm.tsx':
     'Check and save: the AI key, to the service or the address the form names beside the button.',
   'src/features/workspace/FigmaSettings.tsx':
     'Check and save: the Figma token. Shown only where an earlier version saved one.',
@@ -576,11 +584,11 @@ export const FILE_WRITERS: Record<string, { uses: string[]; what: string }> = {
  */
 export const LOG_WRITERS: Record<string, string> = {
   'server/ai/client.ts':
-    'An AI request that failed, was sent again or was refused streaming: the kind of failure, the seconds it took and the size sent.',
+    'An AI request that failed, was sent again, or was refused streaming or tools: the kind of failure, the seconds it took and the size sent.',
   'server/ai/vite-plugin.ts':
     'One line per AI answer: the outcome, the model’s name, seconds, and counts of model calls, board reads and tokens.',
   'server/briefing/service.ts':
-    'One line per briefing or weekly status printed with `steerloom brief`: the count of items, seconds.',
+    'One line per briefing, weekly status or forecast printed with `steerloom brief`: the count of items, seconds.',
   'server/connections/index.ts':
     'One line per board read: the provider, counts of items and changes, seconds. A read that failed: the kind of error.',
   'server/github/workspace-github.ts':

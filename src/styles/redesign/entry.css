@@ -73,7 +73,7 @@
 
 .entry__links a,
 .entry-card__footnote a {
-  color: var(--text-secondary);
+  color: color-mix(in srgb, var(--text-secondary) 80%, var(--text-primary));
   text-decoration: none;
 }
 

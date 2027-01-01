@@ -181,13 +181,13 @@ describe('AI report context', () => {
       finishCurrentWork: {
         items: 3,
         p50: '2026-09-13',
-        p70: '2026-09-13',
-        p85: '2026-09-13',
-        p95: '2026-09-13',
+        p70: '2026-09-14',
+        p85: '2026-09-15',
+        p95: '2026-09-16',
         beyondYear: false,
-        withinTwoWeeksPercent: 100,
+        withinTwoWeeksPercent: 99,
       },
-      nextTwoWeeks: { atLeastItemsP85: 14, itemsP50: 14 },
+      nextTwoWeeks: { atLeastItemsP85: 9, itemsP50: 14 },
       // One item finished on each of the 28 sampled days.
       sampledDaily: new Array<number>(28).fill(1),
     })

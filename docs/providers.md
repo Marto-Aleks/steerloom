@@ -1,8 +1,8 @@
 # Providers, proxies and AI
 
-How Steerloom connects to Jira Data Center, Jira Cloud, Trello, Azure DevOps,
-GitHub and Figma, how network proxies apply, and how the optional AI endpoint
-is configured. Production
+How Steerloom connects to Jira Data Center, Jira Cloud, Trello, Azure DevOps
+(Preview), GitHub and Figma, how network proxies apply, and how the optional AI
+endpoint is configured. Production
 callback registration and hosting constraints are in [launch setup](launch.md).
 
 Every account or workspace connects its own boards from the workspace UI; Jira
@@ -15,7 +15,7 @@ verifies access before saving any connection, and provider access is read-only.
 
 ## Connecting a board
 
-Select **Connect Jira** and paste a normal Jira site, project, board or ticket
+Select **Connect Jira** and paste a normal Jira site, project, board or item
 link in **Jira link**. Links on `*.atlassian.net` select Jira Cloud (Connect
 with Atlassian where the installation has an Atlassian app, otherwise an
 account email and API token); other hosts select Data Center and require a
@@ -52,8 +52,10 @@ not inherited from another account or returned in session responses. Google
 sign-in authenticates Steerloom; Jira authorization remains a separate explicit
 connection.
 
-Jira access is project-scoped, read-only, field-allowlisted, and
-result-limited. Data Center is read with GET requests only.
+Steerloom's reads are project-scoped, field-allowlisted and result-limited.
+Data Center is read with GET requests only. The token itself is not read-only:
+a Jira token has all the rights of the person it belongs to, and Steerloom only
+reads with it.
 
 On the hosted site, a pasted Data Center (or Azure DevOps Server) link is
 checked before credentials are asked for: the server resolves the address and,
@@ -394,8 +396,9 @@ Steerloom. Use `direct` only when your network permits direct access.
 
 ## AI key
 
-Steerloom AI is optional. Each workspace brings its own key: an owner or admin
-opens **AI assistant** on the workspace page and connects one of:
+Steerloom AI is optional. Each workspace brings its own key. An owner or admin
+adds it under **Add your own AI** on the first page, also before a board is
+connected, or later under **AI assistant** on the workspace page:
 
 | Provider         | What to enter                                                                                       |
 | ---------------- | --------------------------------------------------------------------------------------------------- |
@@ -408,20 +411,23 @@ opens **AI assistant** on the workspace page and connects one of:
 Nothing is sent while the form is filled in. **Check and save** sends the key,
 with one small test request, to the service or address named beside the button,
 and saves it when that answers. Afterwards **Change key or model** lists the
-models the saved key can use. For a company endpoint Steerloom first works out
-how the gateway wants to be called, trying only the address that was typed: three API styles (OpenAI `…/chat/completions`,
-Anthropic `…/messages`, Gemini `…/models/<model>:generateContent` under a
-versioned base such as `…/v1beta` or a gateway's `…/api/google/v1`), the key
-in `Authorization: Bearer`, `api-key`, `x-api-key`,
-`Ocp-Apim-Subscription-Key` or `x-goog-api-key`, and an `api-version` when an
-OpenAI-style gateway answers "not found". The address steers the order:
-Google or Gemini in it tries Gemini first (then Gemini's own
+models the saved key can use. One that OpenAI's list says will end within half a
+year is left out, unless the key has no other; its name can still be typed. For
+a company endpoint Steerloom first works out how the gateway wants to be called,
+trying only the address that was typed: three API styles (OpenAI
+`…/chat/completions`, Anthropic `…/messages`, Gemini
+`…/models/<model>:generateContent` under a versioned base such as `…/v1beta` or
+a gateway's `…/api/google/v1`), the key in `Authorization: Bearer`, `api-key`,
+`x-api-key`, `Ocp-Apim-Subscription-Key` or `x-goog-api-key`, and an
+`api-version` when an OpenAI-style gateway answers "not found". The address
+steers the order: Google or Gemini in it tries Gemini first (then Gemini's own
 OpenAI-compatible `…/openai/chat/completions`), Anthropic or Claude tries
-Anthropic first. It stops at the first combination that answers, at most
-twelve tries, and stores it with the key. When nothing works, the message says
-whether the key or the address was refused, with the gateway's own reason.
-Azure addresses (`…/openai/deployments/<name>` or Azure AI hostnames) start
-with `api-key`.
+Anthropic first. OpenAI's newer address (`…/responses`) is tried last, when
+nothing was found at the others. It stops at the first combination that answers,
+at most twelve tries, and stores it with the key. When nothing works, the
+message says whether the key or the address was refused, with the gateway's own
+reason. Azure addresses (`…/openai/deployments/<name>` or Azure AI hostnames)
+start with `api-key`.
 
 **Company model farms.** Gateways that wrap several clouds behind their own
 route prefixes (for example `…/api/providers/gcp/azure/openai` or
@@ -434,19 +440,20 @@ block the model list: then the chat check, not the list, decides whether the
 key is accepted, and an empty model field asks for the model name instead of
 calling the key wrong, with what the gateway said.
 
-**Paste an example request.** Under the endpoint field, the Company form
-takes the `curl` example a company AI team hands out. Steerloom reads the
+**Paste an example request.** The form for a company endpoint also takes the
+`curl` example a company AI team hands out. Steerloom reads the
 address, the key header, the API style and the model from it (never the key's
 value), fills the fields, and saves with those exact settings, no guessing.
 From a whole mail it takes the command that asks the model, not another link
-in the text; where that is not clear it leaves the address empty.
-Examples in a style Steerloom does not speak (OpenAI Responses API, AWS
-Bedrock, Vertex AI) are named as such so the person can ask for another.
+in the text; where that is not clear it leaves the address empty. An example
+for `…/v1/responses` is saved with that address, and every question goes there.
+Examples in a style Steerloom does not speak (AWS Bedrock, Google's own Vertex
+AI address) are named as such so the person can ask for another.
 
 **Tools.** Steerloom AI does most with a model that accepts tool definitions
-(function calling). One that refuses them still answers, in
-[Limited mode](using-steerloom.md#steerloom-ai): no board search, no
-pull-request lookup, no what-if forecast and no comparing of periods.
+(function calling): it searches the board, looks up pull requests, makes a
+forecast again and compares periods. How it asks for them is
+[below](#openais-two-addresses).
 
 The installed app also trusts the certificates the computer trusts, so company
 networks that inspect HTTPS do not break AI or Jira requests. That needs
@@ -463,6 +470,54 @@ Hosted workspaces only reach public HTTPS endpoints, and there is no shared
 fallback key, so the operator never pays for other workspaces. Apply
 `supabase/migrations/202610210004_workspace_ai.sql` before using it.
 
+### OpenAI's two addresses
+
+OpenAI-style services can have two addresses, and
+[OpenAI's newer models](https://developers.openai.com/api/docs/guides/migrate-to-responses)
+take tools together with reasoning at the newer one only.
+
+Steerloom asks the saved address first. When that refuses the tools, it asks
+the same service at its newer address: the same host, key, key header, proxy
+and certificates. What the service answers decides, not the name of the model,
+and a saved key needs no change.
+
+| Saved address                                                | Newer address                                    |
+| ------------------------------------------------------------ | ------------------------------------------------ |
+| `…/chat/completions`                                         | `…/responses`                                    |
+| `…/openai/deployments/<name>/chat/completions?api-version=…` | `…/openai/v1/responses`, `<name>` as the `model` |
+
+Every request to the newer address says `store: false`, so that the service
+keeps no answer to look up later. The model's reasoning comes back sealed
+(`reasoning.encrypted_content`) and goes out again with the next step. A
+service that refuses `store: false`, or answers that it stored the answer, is
+not used that way.
+
+This follows what OpenAI and Microsoft document. It was tried against
+stand-ins, not yet with an OpenAI key.
+
+### Limited mode
+
+A service that takes the tools at neither address still answers, without them:
+no board search, no pull-request lookup, no what-if forecast and no comparing
+of periods. The top of the chat then says **Limited mode**, why, and what helps:
+
+| Why                                                   | What helps                                                                                                      |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| The saved address refuses the tools; no newer one.    | Ask your AI team for an address that ends in `/v1/responses` and save it with the key, or choose another model. |
+| The key may not use `/v1/responses`.                  | Get it allowed: a restricted OpenAI key needs that permission. Or choose another model.                         |
+| The service refuses `store: false`, or stores anyway. | Ask your AI team to allow it, then save the key again. Or choose another model.                                 |
+| The service refuses the tools wherever it is asked.   | Choose another model.                                                                                           |
+| It was busy, or gave no whole answer.                 | Wait: Steerloom tries again after ten minutes, or after an hour when the service stayed silent.                 |
+
+In one line, for an AI team: an address that ends in `/v1/responses`, for a
+model with function calling, that accepts `store: false`.
+
+After a refusal Steerloom leaves the newer address alone for an hour. A
+restart, or saving the key again, tries it at once; where a service said that it
+stored an answer, nothing else does. Once the newer address has answered with
+tools, a later fault there is handled like that of any AI service: asked again,
+then a message that says what went wrong.
+
 ### Local fallback from the environment
 
 A local install without a workspace key can still use an endpoint configured
@@ -473,6 +528,8 @@ FLOWLENS_AI_ENDPOINT=https://models.example.invalid/v1/chat/completions
 FLOWLENS_AI_MODEL=<approved-model-name>
 FLOWLENS_AI_API_KEY=<local-api-key>
 ```
+
+An address that ends in `/v1/responses` works too.
 
 Bearer authentication is the default. Optional proxy, custom header, prefix,
 and approved CA (`FLOWLENS_AI_CA_FILE`) settings are available in

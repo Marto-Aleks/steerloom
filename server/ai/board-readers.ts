@@ -5,6 +5,7 @@ import type {
   AiJiraIssueLink,
   AiJiraRelatedIssue,
 } from '../../src/lib/ai/jira-evidence'
+import { toSubtasks } from '../../src/lib/ai/jira-evidence'
 import type { JiraClient } from '../jira/jira-client'
 import type {
   TrelloAiBoard,
@@ -453,10 +454,12 @@ async function azureDetails(
       if (Number.isInteger(id)) relatedIds.add(id)
     }),
   )
+  const finished = new Set<number>()
   const related = new Map<number, AiJiraRelatedIssue>(
     (await client.aiWorkItems([...relatedIds].slice(0, 60), false, signal)).map(
       (item) => {
         const overview = azureOverview(item)
+        if (overview.statusCategory === 'Done') finished.add(item.id)
         return [
           item.id,
           {
@@ -478,14 +481,18 @@ async function azureDetails(
         client.aiUpdates(item.id, signal),
       ])
       const links: AiJiraIssueLink[] = []
-      const subtasks: AiJiraRelatedIssue[] = []
+      const children: Parameters<typeof toSubtasks>[0] = []
+      let childrenNotRead = 0
       let parent = base.parent
       ;(item.relations ?? []).forEach((relation) => {
         const id = Number(/workItems\/(\d+)$/i.exec(relation.url ?? '')?.[1])
         const target = related.get(id)
-        if (!target) return
-        if (relation.rel === 'System.LinkTypes.Hierarchy-Forward')
-          subtasks.push(target)
+        const child = relation.rel === 'System.LinkTypes.Hierarchy-Forward'
+        if (!target) {
+          if (child) childrenNotRead++
+          return
+        }
+        if (child) children.push({ subtask: target, done: finished.has(id) })
         else if (relation.rel === 'System.LinkTypes.Hierarchy-Reverse')
           parent = target
         else
@@ -498,6 +505,7 @@ async function azureDetails(
             ...target,
           })
       })
+      const subtasks = toSubtasks(children, childrenNotRead)
       const description = [
         plainText(f['System.Description'], 1_600),
         plainText(f['Microsoft.VSTS.Common.AcceptanceCriteria'], 600),
@@ -535,7 +543,7 @@ async function azureDetails(
         ...base,
         ...(description ? { description } : {}),
         ...(parent ? { parent } : {}),
-        subtasks: subtasks.slice(0, 15),
+        ...(subtasks ? { subtasks } : {}),
         links: links.slice(0, 15),
         comments: comments
           .flatMap((comment) => {

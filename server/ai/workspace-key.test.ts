@@ -1,6 +1,6 @@
 import { MockAgent } from 'undici'
-import { describe, expect, it } from 'vitest'
-import { AiClient, extractAssistantContent } from './client'
+import { describe, expect, it, vi } from 'vitest'
+import { AiClient, extractAssistantContent, readModelList } from './client'
 import { normaliseEndpoint } from './config'
 import {
   aiConfigFromKey,
@@ -205,6 +205,34 @@ describe('Anthropic requests', () => {
     expect(body.messages[0]?.role).toBe('user')
   })
 
+  it('gives up on a service that stays silent, and says what to do about it', async () => {
+    const agent = new MockAgent()
+    agent.disableNetConnect()
+    agent
+      .get('https://ai.example.com')
+      .intercept({ path: '/v1/chat/completions', method: 'POST' })
+      .reply(200, {})
+      .delay(60_000)
+    const patience = new AbortController()
+    const limits = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(patience.signal)
+    const checked = connectAiKey(
+      readAiKeyInput({
+        provider: 'custom',
+        apiKey: 'fictional-key-123',
+        model: 'fictional-model',
+        endpoint: 'https://ai.example.com/v1',
+      }),
+      { dispatcher: agent },
+    )
+    patience.abort(new DOMException('Too long', 'TimeoutError'))
+    await expect(checked).rejects.toThrow(
+      'The AI service did not answer within 3 minutes. Check the address, or try again later.',
+    )
+    limits.mockRestore()
+  })
+
   it('finds the model so people rarely have to name it', () => {
     expect(
       azureDeployment(
@@ -222,7 +250,88 @@ describe('Anthropic requests', () => {
     expect(preferredModel(list(['company-llm-large']))).toBe(
       'company-llm-large',
     )
+    expect(
+      preferredModel(
+        list(['openai/gpt-6.3-astra', 'openai/gpt-6.2-sol', 'openai/gpt-5.5']),
+      ),
+    ).toBe('openai/gpt-6.2-sol')
+    expect(
+      preferredModel(list(['gpt-5.5-pro', 'gpt-5.5', 'gpt-5.4-mini'])),
+    ).toBe('gpt-5.5')
+    // A company gateway can still have the models that OpenAI itself ends.
+    expect(
+      preferredModel(
+        list(['gpt-4o', 'gpt-5-mini', 'gpt-5', 'claude-haiku-4-5']),
+      ),
+    ).toBe('gpt-5')
+    expect(
+      preferredModel(list(['gemini-2.5-flash', 'gpt-4.1-mini', 'gpt-4.1'])),
+    ).toBe('gpt-4.1')
+    // But not where there is something newer, whatever the gateway calls it.
+    for (const newer of [
+      'claude-opus-5-5',
+      'gemini-3.1-pro',
+      'gemini-3.8-flash',
+      'gpt-6-terra',
+      'openai/gpt-5.5',
+      'gpt-5.5-2026-04-24',
+    ])
+      expect(
+        preferredModel(
+          list(['gpt-5', 'gpt-4.1', 'gpt-4o', 'claude-haiku-4-5', newer]),
+        ),
+      ).toBe(newer)
     expect(preferredModel([])).toBe('')
+  })
+
+  it('picks no OpenAI model that ends within half a year', async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 31), toFake: ['Date'] })
+    // As OpenAI lists them: the newest first, with the day the model ends.
+    const catalogue = [
+      ['gpt-6.3-astra', null],
+      ['gpt-live-1.2', null],
+      ['gpt-6.2-sol-healthcare', null],
+      ['gpt-6.2-sol', null],
+      ['gpt-6-luna', null],
+      ['gpt-5.5', null],
+      ['gpt-5.1', '2027-04-01'],
+      ['gpt-4.1', '2027-01-14'],
+      ['gpt-4o', '2027-01-14'],
+    ].map(([id, shutdown_date]) => ({ id, shutdown_date }))
+    const picked = async (data: object[]) => {
+      const agent = new MockAgent()
+      agent.disableNetConnect()
+      const pool = agent.get('https://api.openai.com')
+      pool
+        .intercept({ path: '/v1/models', method: 'GET' })
+        .reply(200, { object: 'list', data })
+      pool
+        .intercept({ path: '/v1/chat/completions', method: 'POST' })
+        .reply(200, { choices: [{ message: { content: 'OK' } }] })
+      const saved = await connectAiKey(
+        { provider: 'openai', apiKey: 'fictional-key-123', model: '' },
+        { dispatcher: agent },
+      )
+      return saved.model
+    }
+    try {
+      expect(await picked(catalogue)).toBe('gpt-6.2-sol')
+      // Whatever the order, and without the newest family.
+      expect(await picked(catalogue.slice(5).reverse())).toBe('gpt-5.5')
+      // The key may use nothing else: better that one than none.
+      expect(await picked(catalogue.slice(8))).toBe('gpt-4o')
+      expect(
+        readModelList({ data: catalogue }, true).map(({ id }) => id),
+      ).toEqual([
+        'gpt-6.3-astra',
+        'gpt-6.2-sol-healthcare',
+        'gpt-6.2-sol',
+        'gpt-6-luna',
+        'gpt-5.5',
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

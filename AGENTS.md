@@ -3,9 +3,9 @@
 ## Product
 
 - Steerloom is a delivery-flow workspace for team leads. Users connect Jira
-  Cloud, Jira Data Center, Trello or Azure DevOps (and, on their own computer,
-  GitHub pull requests), select boards, choose metrics, and use saved
-  dashboards with a read-only analysis agent.
+  Cloud, Jira Data Center, Trello or Azure DevOps (Preview; and, on their own
+  computer, GitHub pull requests), select boards, choose the stages to measure,
+  and use saved dashboards with a read-only analysis agent.
 - Two ways to run it, sharing the same browser app and analytics:
   - **Local**: the npm package `steerloom` (`server/local`: a Node server on
     loopback, built by `vite.local.config.ts`), and the Vite dev server for
@@ -35,11 +35,15 @@
   HttpOnly cookie, and nothing after a restart.
 - All flow calculations run in the browser, with two exceptions, both in memory
   and for one answer. The own-computer server runs the same shared code
-  (`src/lib/briefing`) to answer `steerloom brief` (`server/briefing`). For a
-  question to Steerloom AI, either server makes a forecast again or compares two
-  periods (`calculationTools` in `server/ai/agent-tools.ts`), from numbers the
-  page sent with the question: how many items finished each day, and each
-  item's finish day and days in work, without keys or titles.
+  (`src/lib/briefing`) to answer `steerloom brief` (`server/briefing`), and with
+  `--items` or `--by` the command makes the forecast again from the day counts
+  in that answer (`server/local/brief.ts`). For a question to Steerloom AI,
+  either server makes a forecast again or compares two periods
+  (`calculationTools` in `server/ai/agent-tools.ts`), from numbers the page sent
+  with the question: how many items finished each day, and each item's finish
+  day and days in work, without keys or titles. It also counts the stages and
+  the last sprints of the report it was sent (`server/ai/counted.ts`), because
+  models count them wrong.
 - Never persist or log imported board rows, provider responses or chat
   conversations. In memory only, there are three exceptions: the server's copy
   of a board it read, for ten minutes (`server/connections/index.ts`); on a

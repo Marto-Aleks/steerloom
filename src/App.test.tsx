@@ -402,7 +402,7 @@ it('takes back why a briefing did not open once the boards are asked again', asy
   click('Read again')
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   await refuses()
-  click('Workspace')
+  click('Steerloom workspace home')
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
@@ -1064,13 +1064,31 @@ it('offers the briefing command only where the server says it works', async () =
   unmount()
 
   window.history.pushState(null, '', '/')
-  api.session = { ...session(), briefCommand: true }
+  api.session = { ...session(), briefCommand: '~/.local/bin/steerloom brief' }
   render(<App />)
   await heading('My workspace')
   click('Open One')
   await heading('Briefing of 30 days')
   expect(commands()).toEqual({
-    flow: 'steerloom brief "One"',
-    sprint: 'steerloom brief "One" --sprint',
+    flow: '~/.local/bin/steerloom brief "One"',
+    sprint: '~/.local/bin/steerloom brief "One" --sprint',
   })
+})
+
+it('offers to sign out except on the first page of a Steerloom started on this computer', async () => {
+  const signOut = () => screen.queryByRole('button', { name: 'Sign out' })
+  const started = { briefCommand: '~/.local/bin/steerloom brief' }
+  const none = { ...session([]), connections: [] }
+  for (const [now, offered] of [
+    [{ ...none, ...started }, false],
+    // The hosted site, or a second account on this computer.
+    [none, true],
+    [{ ...session(), ...started }, true],
+  ] as const) {
+    api.session = now
+    const { unmount } = render(<App />)
+    await heading('My workspace')
+    expect(Boolean(signOut())).toBe(offered)
+    unmount()
+  }
 })

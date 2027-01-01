@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, Copy, MonitorSmartphone, Send } from 'lucide-react'
 import { UiIcon } from '../../components/UiIcon'
+import { LOCAL_SETUP } from '../../lib/workspace/site-links'
 
 /*
  * Steerloom installs on a computer, but most people first meet this page on
@@ -8,9 +9,8 @@ import { UiIcon } from '../../components/UiIcon'
  * phone's own share sheet (AirDrop, mail, messages, notes), or an email
  * where the browser has none, and a link to copy.
  */
-const PAGE = '/?hosted=1&page=local'
 const TITLE = 'Steerloom on your computer'
-const TEXT = 'Install Steerloom on your computer with one command:'
+const TEXT = 'How to install Steerloom on your computer:'
 
 function onPhone(): boolean {
   if (typeof window === 'undefined') return false
@@ -24,7 +24,7 @@ export function SendToComputer({ force = false }: { force?: boolean }) {
   const [phone] = useState(() => force || onPhone())
   const [copied, setCopied] = useState(false)
   if (!phone) return null
-  const url = `${window.location.origin}${PAGE}`
+  const url = `${window.location.origin}${LOCAL_SETUP}`
   const canShare = typeof navigator.share === 'function'
   return (
     <section className="lp-send lp-glass" aria-labelledby="local-send-title">

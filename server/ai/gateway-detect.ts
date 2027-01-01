@@ -5,8 +5,10 @@ import {
   VERTEX_CLAUDE,
   type AiFormat,
 } from './config'
+import { newerService } from './responses'
 import {
   AiModelRequiredError,
+  aiConfigFromKey,
   AZURE_API_VERSION,
   azureAddress,
   KEY_HEADERS,
@@ -16,12 +18,12 @@ import {
 
 /*
  * Company AI gateways differ in three ways: the address (OpenAI-style
- * …/chat/completions or Anthropic-style …/messages, sometimes with an
- * api-version), and where the key goes (Authorization, api-key, x-api-key or
- * Ocp-Apim-Subscription-Key). When a company key is saved, Steerloom tries the
- * likely combinations against the address the person typed — never another
- * host — and keeps the first one that answers. Each try is the usual tiny
- * check question, and the tries are capped.
+ * …/chat/completions or, newer, …/responses; Anthropic-style …/messages;
+ * sometimes with an api-version), and where the key goes (Authorization,
+ * api-key, x-api-key or Ocp-Apim-Subscription-Key). When a company key is
+ * saved, Steerloom tries the likely combinations against the address the
+ * person typed — never another host — and keeps the first one that answers.
+ * Each try is the usual tiny check question, and the tries are capped.
  *
  * The gateway's replies steer the search: 401/403 means the key is in the
  * wrong place, so the next header is tried; a "not found" or a mention of
@@ -59,7 +61,7 @@ function addressFor(endpoint: string, format: AiFormat): string {
     .replace(/\/messages(?=\?|$)/, '/chat/completions')
     .replace(/\/models\/[^/]+:generateContent(?=\?|$)/i, '/chat/completions')
   return format === 'anthropic'
-    ? chat.replace(/\/chat\/completions(?=\?|$)/, '/messages')
+    ? chat.replace(/\/(?:chat\/completions|responses)(?=\?|$)/, '/messages')
     : chat
 }
 
@@ -182,11 +184,36 @@ export async function detectGateway(
             { format: 'gemini', endpoint: addressFor(typed, 'gemini') },
           ],
   )
-  const candidates = vertex
-    ? vertexFirst
-      ? [{ format: 'anthropic' as const, endpoint: vertex }, ...styles]
-      : [...styles, { format: 'anthropic' as const, endpoint: vertex }]
-    : styles
+  // The last try of all: a gateway that has only OpenAI's newer address.
+  const newer = newerService(
+    aiConfigFromKey({
+      ...secret,
+      endpoint: deployment ?? addressFor(typed, 'openai'),
+      format: 'openai',
+    }),
+  )
+  const candidates: Array<{
+    format: AiFormat
+    endpoint: string
+    model?: string
+  }> = [
+    ...(vertex && vertexFirst
+      ? [{ format: 'anthropic' as const, endpoint: vertex }]
+      : []),
+    ...styles,
+    ...(vertex && !vertexFirst
+      ? [{ format: 'anthropic' as const, endpoint: vertex }]
+      : []),
+    ...(newer
+      ? [
+          {
+            format: 'openai' as const,
+            endpoint: newer.endpoint,
+            model: newer.model,
+          },
+        ]
+      : []),
+  ]
   const tries: Try[] = []
   const run = async (candidate: AiKeySecret) => {
     try {
@@ -224,11 +251,11 @@ export async function detectGateway(
   let last: unknown
   const seen = new Set<string>()
   for (const [index, candidate] of candidates.entries()) {
-    const { format, endpoint } = candidate
+    const { format, endpoint, model = secret.model } = candidate
     if (seen.has(`${format} ${endpoint}`)) continue
     seen.add(`${format} ${endpoint}`)
-    // Another API style only helps when this one found nothing.
-    if (index > 0 && !tries.every((tried) => tried.status === 404)) break
+    // Another API style only helps when the one before found nothing.
+    if (index > 0 && tries.at(-1)?.status !== 404) break
     const guess: KeyHeader = azureAddress(endpoint)
       ? 'api-key'
       : isVertexClaude(endpoint) && googleish
@@ -244,7 +271,7 @@ export async function detectGateway(
     ]
     for (const keyHeader of headers) {
       if (tries.length >= MAX_TRIES) break
-      const candidateSecret = { ...secret, endpoint, format, keyHeader }
+      const candidateSecret = { ...secret, model, endpoint, format, keyHeader }
       const first = await run(candidateSecret)
       if (first.saved) return first.saved
       last = first.caught

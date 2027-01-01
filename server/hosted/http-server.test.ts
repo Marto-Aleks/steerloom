@@ -4,10 +4,12 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { AccountState } from './account-service'
 import { proxyRequest } from './test-request'
 import { hostedHttpServer } from './http-server'
 import { publicAddress, publicJiraUrl } from './public-network'
 let server: ReturnType<typeof hostedHttpServer>, url: string, dir: string
+let accounts: AccountState | undefined
 const handler = vi.fn(
   async (_req: IncomingMessage, res: ServerResponse, next: () => void) => {
     if (_req.url === '/api/hosted/config') res.end('{"configured":true}')
@@ -33,7 +35,9 @@ beforeEach(async () => {
   mkdirSync(join(dir, 'social'))
   writeFileSync(join(dir, 'social', 'steerloom-share.png'), 'png')
   writeFileSync(join(dir, '.env.local'), 'fictional-secret')
-  server = hostedHttpServer('https://app.example.invalid', dir, handler)
+  server = hostedHttpServer('https://app.example.invalid', dir, handler, {
+    last: () => accounts,
+  })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error()
@@ -44,6 +48,7 @@ afterEach(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()))
   rmSync(dir, { recursive: true, force: true })
   vi.clearAllMocks()
+  accounts = undefined
 })
 const get = (path: string, headers = {}) =>
   proxyRequest(`${url}${path}`, {
@@ -130,6 +135,13 @@ it('rejects forged hosts despite forwarded headers and exposes only a generic he
     ).status,
   ).toBe(403)
   expect(await (await get('/healthz')).json()).toEqual({ ok: true })
+})
+it('stays healthy while accounts are paused, and says the word for a monitor', async () => {
+  accounts = 'paused'
+  const health = await get('/healthz')
+  // The host restarts a site that answers anything else.
+  expect(health.status).toBe(200)
+  expect(await health.json()).toEqual({ ok: true, accounts: 'paused' })
 })
 it('rejects private or non-HTTPS Jira targets in production', () => {
   for (const ip of [

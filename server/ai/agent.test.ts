@@ -12,7 +12,6 @@ import {
   inParallel,
   notOnBoard,
   runAgent,
-  toollessEndpoints,
 } from './agent'
 import {
   AI_RETRY,
@@ -21,6 +20,7 @@ import {
   type AgentStep,
   type AiClient,
 } from './client'
+import { newerAddresses, toollessEndpoints } from './limited'
 import { aiConfigFromKey } from './workspace-key'
 import { EVAL_SPRINT_CONTEXT } from './eval/board'
 import { createAiHandler } from './vite-plugin'
@@ -136,6 +136,7 @@ const retryWaits = [...AI_RETRY.waits]
 afterEach(() => {
   server?.close()
   toollessEndpoints.clear()
+  newerAddresses.clear()
   learnedStyles.clear()
   AI_RETRY.waits = [...retryWaits]
 })
@@ -333,6 +334,11 @@ it('falls back to the planner when the gateway refuses tools', async () => {
       openAiText('A second answer without tools.'),
     ],
   )
+  // Nothing at the newer address either, asked once.
+  agent
+    .get('https://api.openai.com')
+    .intercept({ path: '/v1/responses', method: 'POST' })
+    .reply(404, {})
   const ask = await serve('openai', agent, board.reader)
   const answer = await ask({
     allowJiraForConversation: true,
@@ -341,14 +347,14 @@ it('falls back to the planner when the gateway refuses tools', async () => {
   expect(answer.message).toBe('Answer without tools.')
   expect(bodies.slice(1).every((body) => body.tools === undefined)).toBe(true)
   // The panel is told, with this answer and every later one.
-  expect(answer.limited).toBe(true)
+  expect(answer.limited).toBe('tools')
   bodies.length = 0
   const later = await ask({
     allowJiraForConversation: true,
     messages: [{ role: 'user', content: 'What should the team discuss?' }],
   })
   expect(later.message).toBe('A second answer without tools.')
-  expect(later.limited).toBe(true)
+  expect(later.limited).toBe('tools')
   expect(bodies.every((body) => body.tools === undefined)).toBe(true)
 })
 

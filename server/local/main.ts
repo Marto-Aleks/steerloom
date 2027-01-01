@@ -15,6 +15,7 @@ import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { userInfo } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { UNNAMED_WORKSPACE } from '../../src/lib/workspace/model'
 import { createWorkspaceServices } from '../workspace/vite-plugin'
 import { createAiHandler } from '../ai/vite-plugin'
 import { localEnvironment, nameProxies } from '../http/local-env'
@@ -168,9 +169,11 @@ const workspace = createWorkspaceServices(
     secret: () => currentCode(startFile),
     // A used code stops working, and its page goes.
     used: endStart,
-    owner: { username: ownerName, workspaceName: 'My workspace' },
-    // What the app tells the person to do when no session is open.
+    owner: { username: ownerName, workspaceName: UNNAMED_WORKSPACE },
+    // What the app tells the person to do when no session is open, and how
+    // it names the command for a briefing.
     opensWith: layout.packaged ? 'command' : 'icon',
+    commands: layout.commands,
   },
 )
 const handlers: Handler[] = [
@@ -199,6 +202,7 @@ const files = staticFiles(dist)
 const testRelease = testReleases(env.STEERLOOM_RELEASES_URL)
 const updates = updateChecker({
   current: RELEASE.version,
+  updateCommand: layout.commands.update,
   // STEERLOOM_UPDATE_CHECK=off, or the policy file: no request of
   // Steerloom's own at all.
   enabled: policy.updateCheck && updateCheckEnabled(env.STEERLOOM_UPDATE_CHECK),
@@ -253,7 +257,7 @@ server.on('error', (error: NodeJS.ErrnoException) => {
   void findCopy(layout.home).then(({ own, other }) => {
     if (own) useRunning(own)
     const message = other
-      ? notProven(other, layout.home)
+      ? notProven(other, layout)
       : `Port ${port} is used by another program. Close it, or set STEERLOOM_PORT in .env.local (sign-in with Google or Atlassian expects ${port}).`
     console.error(message)
     // Started from the app icon there is no terminal: say it on screen,
@@ -279,7 +283,7 @@ server.listen(port, '127.0.0.1', () => {
   } catch {
     // The app works without it; only the two commands do not.
     console.warn(
-      'The key for "steerloom brief" could not be written, so that command is off until the next start.',
+      `The key for "${layout.commands.brief}" could not be written, so that command is off until the next start.`,
     )
   }
   console.info(`Steerloom is running at ${url}`)

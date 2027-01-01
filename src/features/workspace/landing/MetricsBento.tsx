@@ -1,4 +1,5 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
+import { FORECAST, inDays, WEEKS } from './from-today'
 import { useCountUp, useRevealOnce } from './reveal'
 
 const vars = (values: Record<string, number | string>) =>
@@ -10,11 +11,11 @@ const vars = (values: Record<string, number | string>) =>
    data-revealed attribute starts their one-off animations. */
 
 function ThroughputVisual() {
-  const weeks = [5, 7, 6, 9, 8, 11, 10, 12]
+  const most = Math.max(...WEEKS)
   return (
     <div className="bento-bars" aria-hidden="true">
-      {weeks.map((count, index) => (
-        <span key={index} style={vars({ h: count / 12, i: index })} />
+      {WEEKS.map((count, index) => (
+        <span key={index} style={vars({ h: count / most, i: index })} />
       ))}
     </div>
   )
@@ -106,72 +107,65 @@ function ReworkVisual() {
   )
 }
 
-/* The forecast: 200 simulated outcomes drop into a histogram, then the
-   confidence markers appear and the 50–95% finish window is shaded. (The
-   showcase above already tells the single "85% by" date.) */
-const COLUMNS = 20
-const DOTS_PER_COLUMN = (() => {
-  const raw = Array.from({ length: COLUMNS }, (_, index) => {
-    const x = (index - 7.5) / 3.6
-    return Math.exp(-(x * x) / 2) * (index > 7 ? 1 : 0.85)
-  })
-  const total = raw.reduce((sum, value) => sum + value, 0)
-  return raw.map((value) => Math.max(1, Math.round((value / total) * 200)))
-})()
-const MARKERS = [50, 70, 85, 95].map((percent) => {
-  const total = DOTS_PER_COLUMN.reduce((sum, count) => sum + count, 0)
-  let running = 0
-  const column = DOTS_PER_COLUMN.findIndex((count) => {
-    running += count
-    return running / total >= percent / 100
-  })
-  return { percent, at: (column + 0.5) / COLUMNS }
-})
-// A stable scatter so dots in the same row do not land in lockstep.
-const jitter = (column: number, row: number) =>
-  ((column * 37 + row * 61) % 17) / 17
+/* The forecast answers what people ask: somebody types 40 where 9 stood, and
+   the date moves along the axis to its new place. It rests on 40. */
 
-function ForecastVisual() {
+/** The axis runs further than the later date, so its label has room on a phone. */
+const AXIS_DAYS = FORECAST.fortyItems * 1.2
+
+/** What stands there first, and what the typed number makes of it. */
+function Changes({ was, now }: { was: string; now: string }) {
   return (
-    <div className="bento-forecast" aria-hidden="true">
-      <span className="bento-forecast__chip">10,000 simulations</span>
-      <div className="bento-forecast__plot">
-        <div className="bento-forecast__columns">
-          {DOTS_PER_COLUMN.map((count, column) => (
-            <div className="bento-forecast__column" key={column}>
-              {Array.from({ length: count }, (_, row) => (
-                <span
-                  key={row}
-                  style={vars({
-                    d: `${row * 70 + jitter(column, row) * 380}ms`,
-                  })}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
-        <span
-          className="bento-forecast__window"
-          style={vars({
-            from: MARKERS[0]?.at ?? 0,
-            to: MARKERS[MARKERS.length - 1]?.at ?? 1,
-          })}
-        />
-        {MARKERS.map((marker, index) => (
-          <span
-            key={marker.percent}
-            className="bento-forecast__marker"
-            data-focus={
-              marker.percent === 50 || marker.percent === 95
-                ? 'true'
-                : undefined
-            }
-            style={vars({ at: marker.at, i: index })}
-          >
-            <b>{marker.percent}%</b>
+    <span className="bento-ask__changes">
+      <span className="bento-ask__was" aria-hidden="true">
+        {was}
+      </span>
+      <span className="bento-ask__now">{now}</span>
+    </span>
+  )
+}
+
+function ForecastFace() {
+  const { nineItems, fortyItems, byDay } = FORECAST
+  const was = inDays(nineItems)
+  const now = inDays(fortyItems)
+  return (
+    <div
+      className="bento-ask"
+      style={vars({ was: nineItems / AXIS_DAYS, at: fortyItems / AXIS_DAYS })}
+    >
+      <p className="bento-ask__line">
+        The next{' '}
+        <span className="bento-ask__field bento-ask__field--typed">
+          <Changes was="9" now="40" />
+        </span>{' '}
+        items: 85% likely by{' '}
+        <strong className="bento-ask__date">
+          <Changes was={`${was}.`} now={`${now}.`} />
+        </strong>
+      </p>
+      <div className="bento-ask__axis" aria-hidden="true">
+        <span className="bento-ask__fill" />
+        <span className="bento-ask__today">Today</span>
+        <span className="bento-ask__place">
+          <b>9 items</b>
+        </span>
+        <span className="bento-ask__runner">
+          <span className="bento-ask__dot">
+            <b>
+              <Changes was="9 items" now="40 items" />
+            </b>
+            <span className="bento-ask__day">{now}</span>
           </span>
-        ))}
+        </span>
       </div>
+      <p className="bento-ask__line">
+        By <span className="bento-ask__field">{inDays(byDay.days)}</span>: at
+        least {byDay.atLeast} items (85%), about {byDay.about} (50%).
+      </p>
+      <p className="bento__definition">
+        Type a number or pick a day. No AI key needed.
+      </p>
     </div>
   )
 }
@@ -181,28 +175,16 @@ const tiles: ReadonlyArray<{
   name: string
   target: number
   decimals?: number
-  /** Shown instead of a counted number, for values that are not counts. */
-  display?: string
   unit: string
   definition: string
   formula: string
   visual: ReactNode
 }> = [
   {
-    id: 'forecast',
-    name: 'Forecast',
-    target: 0,
-    display: 'Nov 9–21',
-    unit: 'finish window, 50–95% likely',
-    definition: 'When the work in progress will be done, with the odds.',
-    formula:
-      '10,000 simulated futures, each replaying daily throughput sampled from your last 8 weeks. The window runs from the date half of them had finished the current work to the date 95% had.',
-    visual: <ForecastVisual />,
-  },
-  {
     id: 'throughput',
     name: 'Throughput',
-    target: 12,
+    target: WEEKS.reduce((all, week) => all + week, 0) / WEEKS.length,
+    decimals: 1,
     unit: 'items/week',
     definition: 'Items finished per week.',
     formula:
@@ -252,8 +234,56 @@ const tiles: ReadonlyArray<{
   },
 ]
 
+/** One tile: its face, and behind it how the number is calculated. */
 function Tile({
-  tile,
+  id,
+  name,
+  formula,
+  index,
+  link,
+  children,
+}: {
+  id: string
+  name: string
+  formula: string
+  index: number
+  link?: ReactNode
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  const formulaId = `bento-formula-${id}`
+  return (
+    <article
+      className="bento__tile"
+      data-tile={id}
+      data-open={open ? 'true' : undefined}
+      style={vars({ i: index })}
+    >
+      <div className="bento__face">
+        <h3 className="bento__name">{name}</h3>
+        {children}
+      </div>
+      <p className="bento__formula" id={formulaId} hidden={!open}>
+        {formula}
+      </p>
+      <div className="bento__foot">
+        <button
+          type="button"
+          className="bento__how"
+          aria-expanded={open}
+          aria-controls={formulaId}
+          onClick={() => setOpen((value) => !value)}
+        >
+          {open ? 'Back to the example' : 'How it’s calculated →'}
+        </button>
+        {link}
+      </div>
+    </article>
+  )
+}
+
+function NumberTile({
+  tile: { target, decimals, unit, definition, visual, ...tile },
   index,
   revealed,
 }: {
@@ -261,50 +291,24 @@ function Tile({
   index: number
   revealed: boolean
 }) {
-  const [open, setOpen] = useState(false)
-  const shown = useCountUp(tile.target, revealed, {
+  const shown = useCountUp(target, revealed, {
     delay: 200 + index * 60,
-    decimals: tile.decimals,
+    decimals,
   })
-  const formulaId = `bento-formula-${tile.id}`
   return (
-    <article
-      className="bento__tile"
-      data-tile={tile.id}
-      data-open={open ? 'true' : undefined}
-      style={vars({ i: index })}
-    >
-      <div className="bento__face">
-        <h3 className="bento__name">{tile.name}</h3>
-        <p className="bento__value">
-          <span className="bento__number">{tile.display ?? shown}</span>
-          {tile.display ? (
-            <span className="bento__unit bento__unit--block">{tile.unit}</span>
-          ) : (
-            <span className="bento__unit"> {tile.unit}</span>
-          )}
-        </p>
-        <p className="bento__definition">{tile.definition}</p>
-        <div className="bento__visual">{tile.visual}</div>
-      </div>
-      <p className="bento__formula" id={formulaId} hidden={!open}>
-        {tile.formula}
+    <Tile {...tile} index={index}>
+      <p className="bento__value">
+        <span className="bento__number">{shown}</span>
+        <span className="bento__unit"> {unit}</span>
       </p>
-      <button
-        type="button"
-        className="bento__how"
-        aria-expanded={open}
-        aria-controls={formulaId}
-        onClick={() => setOpen((value) => !value)}
-      >
-        {open ? 'Back to the example' : 'How it’s calculated →'}
-      </button>
-    </article>
+      <p className="bento__definition">{definition}</p>
+      <div className="bento__visual">{visual}</div>
+    </Tile>
   )
 }
 
 /** Six metrics as an uneven grid; the forecast is the hero tile. */
-export function MetricsBento() {
+export function MetricsBento({ demoHref }: { demoHref: string }) {
   const [ref, revealed] = useRevealOnce<HTMLElement>(0.2)
   return (
     <section
@@ -324,8 +328,26 @@ export function MetricsBento() {
         update a ticket.
       </p>
       <div className="bento">
+        <Tile
+          id="forecast"
+          name="Forecast"
+          formula="Your last 8 weeks, played forward 10,000 times, each time with the team somewhat quicker or slower. The date is the day by which 85% of the runs had finished that many items."
+          index={0}
+          link={
+            <a className="assistant__link" href={demoHref}>
+              Try it in the demo →
+            </a>
+          }
+        >
+          <ForecastFace />
+        </Tile>
         {tiles.map((tile, index) => (
-          <Tile key={tile.id} tile={tile} index={index} revealed={revealed} />
+          <NumberTile
+            key={tile.id}
+            tile={tile}
+            index={index + 1}
+            revealed={revealed}
+          />
         ))}
       </div>
       <p className="bento-section__swipe" aria-hidden="true">

@@ -198,6 +198,11 @@
   white-space: nowrap;
 }
 
+/* A sentence of its own, on a line of its own. */
+.report-hero__forecast {
+  display: block;
+}
+
 .report-hero__link:focus-visible {
   border-radius: var(--radius-small);
   outline: 3px solid var(--focus-ring);
@@ -1040,7 +1045,7 @@
 }
 
 /* ---------------------------------------------------------------------------
- * Forecast: when current work could finish
+ * Forecast: when will it be done
  * ------------------------------------------------------------------------- */
 .forecast {
   display: grid;
@@ -1049,6 +1054,8 @@
   /* Marker runners translate across the axis; keep them inside the card. */
   overflow: hidden;
   padding: var(--briefing-card-pad);
+  /* The link at the top of the briefing lands here, below the app's bar. */
+  scroll-margin-top: calc(var(--touch-target) + var(--space-12));
 }
 
 @media (min-width: 56rem) {
@@ -1076,6 +1083,29 @@
   min-width: 0;
 }
 
+/* The number and the day are typed into the sentence: a field is as wide as
+   what it holds and has the text's own size. */
+.forecast__question {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--text-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.forecast__field {
+  width: auto;
+  /* Room for the focus ring between the words. */
+  margin-inline: var(--space-2);
+  padding-inline: var(--space-2);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.forecast__field[type='number'] {
+  width: 4.5rem;
+  text-align: center;
+}
+
 .forecast__headline {
   margin: 0;
   color: var(--text-primary);
@@ -1093,16 +1123,23 @@
   letter-spacing: var(--tracking-display);
 }
 
-.forecast__chance,
+.forecast__note p,
+.forecast__scope,
 .forecast__unavailable {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--text-small);
 }
 
-.forecast__chance strong {
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
+/* What belongs to the items in progress, and for another number the way back
+   to them: both in one place, so nothing below moves. */
+.forecast__note {
+  display: grid;
+  justify-items: start;
+}
+
+.forecast__note > * {
+  grid-area: 1 / 1;
 }
 
 .forecast__axis {
@@ -1245,7 +1282,7 @@
 }
 
 .forecast__dates li[data-level='p85'] .forecast__dates-level {
-  color: var(--accent);
+  color: var(--status-info-text);
 }
 
 .forecast__dates-day {
@@ -1263,7 +1300,7 @@
   background: var(--status-info-surface);
   padding: var(--space-3) var(--space-4);
   color: var(--status-info-text);
-  font-size: var(--text-small);
+  font-size: var(--text-body);
   line-height: 1.5;
 }
 
@@ -1275,8 +1312,19 @@
   line-height: 1.55;
 }
 
-.forecast__ask {
-  justify-self: start;
+.forecast__scope {
+  max-width: var(--briefing-prose);
+}
+
+.forecast__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+}
+
+.forecast__actions .briefing-link {
+  text-align: start;
 }
 
 /* ---------------------------------------------------------------------------
@@ -1628,12 +1676,34 @@
     font-size: 1.25rem;
   }
 
+  /* The answer on a line of its own: the card keeps its height while someone
+     types. */
+  .forecast__headline > span,
+  .forecast__then {
+    display: block;
+  }
+
+  .forecast__then {
+    margin-top: var(--space-1);
+  }
+
+  .forecast__next {
+    font-size: var(--text-small);
+  }
+
   .forecast__dates {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .signal-card {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 24rem) {
+  /* Too narrow for this label beside the next one; the days are listed below. */
+  .forecast__mark[data-level='p70'] .forecast__mark-label {
+    visibility: hidden;
   }
 }
 

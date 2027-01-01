@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatForecastDay,
   formatRefreshed,
   formatWeekLabel,
   isPartialWeek,
@@ -67,6 +68,28 @@ describe('messageDay', () => {
     expect(messageDay(day)).toBe('8 Dec')
     expect(messageDay(day, true)).toBe('Tue 8 Dec')
     expect(messageDay(new Date('2026-09-30T12:00:00'))).toBe('30 Sep')
+  })
+})
+
+describe('formatForecastDay', () => {
+  it('has a weekday nearby, and its year far away', () => {
+    const local = (day: Date, options: Intl.DateTimeFormatOptions) =>
+      day.toLocaleDateString(undefined, {
+        day: 'numeric',
+        month: 'short',
+        ...options,
+      })
+    const read = '2026-12-31'
+    // In the reader's own order of day and month, and never a day off.
+    const near = new Date(2027, 0, 25)
+    expect(formatForecastDay('2027-01-25', read)).toBe(
+      local(near, { weekday: 'short' }),
+    )
+    expect(formatForecastDay('2027-01-25', read, false)).toBe(local(near, {}))
+    const far = local(new Date(2027, 11, 15), { year: 'numeric' })
+    expect(far).toContain('2027')
+    expect(formatForecastDay('2027-12-15', read)).toBe(far)
+    expect(formatForecastDay('2027-12-15', read, false)).toBe(far)
   })
 })
 

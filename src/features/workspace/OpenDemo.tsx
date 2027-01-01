@@ -10,6 +10,7 @@ import {
   madeUpCode,
   madeUpDashboards,
 } from '../../lib/workspace/made-up-teams'
+import { GET_STARTED, HOME } from '../../lib/workspace/site-links'
 import { DemoCodeHint } from './GithubLocalNote'
 import type { AiReplay } from '../analysis/AiChatPanel'
 import {
@@ -27,8 +28,8 @@ import scrumAnswers from '../analysis/demo-ai-answers-scrum.json'
  * Scrum team, ?team=calm one that is on track, and ?team=all the screen a
  * person's own computer opens on, with all three. Everything is computed in
  * the browser; nothing is saved. Steerloom AI replays answers it gave on two
- * of the boards (see demo-ai.ts); asking anything else invites people to
- * sign up.
+ * of the boards (see demo-ai.ts); asking anything else leads to
+ * Steerloom on a person's own computer.
  */
 
 const FlowAnalysis = lazy(() =>
@@ -39,8 +40,6 @@ const FlowAnalysis = lazy(() =>
 const DemoTeams = lazy(() =>
   import('./DemoTeams').then((module) => ({ default: module.DemoTeams })),
 )
-
-const SIGN_UP = '/?hosted=1&page=signup'
 
 type Team = DemoTeam | 'calm'
 type View = Team | 'all'
@@ -106,7 +105,7 @@ function demoAiReplay(
     ? {
         recording,
         questions: answered,
-        signUpHref: SIGN_UP,
+        getStartedHref: GET_STARTED,
         onAsked: () => track('demo_ai_asked'),
       }
     : undefined
@@ -164,31 +163,33 @@ export function OpenDemo() {
         Skip to content
       </a>
       <div className="workspace-container">
-        <header className="open-demo__bar">
-          <a href="/?hosted=1" aria-label="Steerloom home">
-            <Wordmark />
-          </a>
-          <SegmentedControl
-            label="Demo team"
-            className="open-demo__teams"
-            options={VIEWS}
-            value={view}
-            onChange={choose}
-          />
-          <p className="open-demo__note">
-            <strong>Demo</strong> ·{' '}
-            {shown?.note ?? 'what opens first on your own computer'}. Nothing
-            you do here is saved.
-          </p>
-          {/* Among the teams the first card has the one main button. */}
-          <a
-            className="glass-button"
-            data-variant={shown ? 'primary' : 'secondary'}
-            href={SIGN_UP}
-          >
-            Try it with your board
-          </a>
-        </header>
+        <div className="open-demo__top">
+          <header className="open-demo__bar">
+            <a href={HOME} aria-label="Steerloom home">
+              <Wordmark />
+            </a>
+            <SegmentedControl
+              label="Demo team"
+              className="open-demo__teams"
+              options={VIEWS}
+              value={view}
+              onChange={choose}
+            />
+            <p className="open-demo__note">
+              <strong>Demo</strong> ·{' '}
+              {shown?.note ?? 'what opens first on your own computer'}. Nothing
+              you do here is saved.
+            </p>
+            {/* Among the teams the first card has the one main button. */}
+            <a
+              className="glass-button"
+              data-variant={shown ? 'primary' : 'secondary'}
+              href={GET_STARTED}
+            >
+              Try it with your board
+            </a>
+          </header>
+        </div>
         <main id="main-content" className="workspace-main">
           <Suspense
             fallback={

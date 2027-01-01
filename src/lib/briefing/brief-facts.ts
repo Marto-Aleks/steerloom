@@ -7,12 +7,12 @@ import { forecastDay, sinceText } from './since-text'
 import { dayCount } from './trends'
 
 /*
- * What a copied brief says under its signals: when the current work could
- * finish, how the team is trending and what changed since the last working
- * day. They are the numbers of the briefing's own cards ("When current work
- * could finish", "How the team is trending") and of the team's card on the
- * opening screen ("Since Friday"), one sentence each. A line with nothing to
- * say is left out.
+ * What a copied brief says under its signals: when the next items could be
+ * finished, how the team is trending and what changed since the last working
+ * day. They are the numbers of the briefing's own cards ("When will it be
+ * done?", "How the team is trending") and of the team's card on the opening
+ * screen ("Since Friday"), one sentence each. A line with nothing to say is
+ * left out.
  */
 export function briefFacts({
   forecast,
@@ -49,7 +49,7 @@ export function briefFacts({
 }
 
 /**
- * The forecast card's headline: the 85% date, always with its confidence. The
+ * The 85% date the forecast card opens with, always with its confidence. The
  * forecast counts finished items, whichever they are, so it says "the next 9
  * items" and never promises the nine in progress by name.
  */
@@ -65,7 +65,7 @@ function forecastFact(
     label: 'Forecast',
     text: work.p85
       ? `85% likely that ${next} finished by ${forecastDay(work.p85, readAt, true)}.`
-      : `At the current pace, ${next} not likely to be finished within a year.`,
+      : `Not 85% likely that ${next} finished within a year.`,
   }
 }
 

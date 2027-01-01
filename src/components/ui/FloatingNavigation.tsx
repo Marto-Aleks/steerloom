@@ -12,7 +12,8 @@ export interface FloatingNavigationProps {
   hasDashboard: boolean
   /** Hosted workspaces link back to the account's workspace list. */
   hostedWorkspace: boolean
-  workspaceName: string
+  /** Left out where the workspace has no name of its own. */
+  workspaceName?: string
   theme: NavigationTheme
   /** ISO timestamp of the board data currently loaded, when any. */
   loadedAt?: string | null
@@ -21,8 +22,11 @@ export interface FloatingNavigationProps {
   onOpenWorkspace: () => void
   onOpenDashboard: () => void
   onThemeToggle: () => void
-  onSignOut: () => void
+  /** Left out where there is nothing to sign out of yet. */
+  onSignOut?: () => void
   signOutDisabled?: boolean
+  /** Before a first team: nothing to navigate, so the bar has no surface. */
+  plain?: boolean
   /** Shown first among the utilities, such as the installed app's update pill. */
   notice?: ReactNode
 }
@@ -47,6 +51,7 @@ export function FloatingNavigation({
   onThemeToggle,
   onSignOut,
   signOutDisabled = false,
+  plain = false,
   notice = null,
 }: FloatingNavigationProps) {
   const [scrolled, setScrolled] = useState(false)
@@ -81,7 +86,11 @@ export function FloatingNavigation({
   const loadedTime = loadedAt ? formatLoadedTime(loadedAt) : null
 
   return (
-    <header className="floating-navigation" data-scrolled={scrolled}>
+    <header
+      className="floating-navigation"
+      data-scrolled={scrolled}
+      data-plain={plain || undefined}
+    >
       <div className="floating-navigation__surface">
         <button
           type="button"
@@ -92,47 +101,50 @@ export function FloatingNavigation({
           <Wordmark />
         </button>
 
-        <nav
-          aria-label="Workspace navigation"
-          className="floating-navigation__tabs"
-        >
-          {hostedWorkspace && (
-            <a
-              href="/?hosted=1&view=hosted"
-              className="floating-navigation__tab"
-            >
-              All workspaces
-            </a>
-          )}
-          <button
-            type="button"
-            className="floating-navigation__tab"
-            aria-current={view === 'home' ? 'page' : undefined}
-            onClick={onOpenWorkspace}
+        {/* One tab alone leads nowhere: the page is open already. */}
+        {(hostedWorkspace || hasDashboard) && (
+          <nav
+            aria-label="Workspace navigation"
+            className="floating-navigation__tabs"
           >
-            <UiIcon
-              icon={LayoutGrid}
-              className="floating-navigation__tab-icon"
-            />
-            Workspace
-          </button>
-          {hasDashboard && (
+            {hostedWorkspace && (
+              <a
+                href="/?hosted=1&view=hosted"
+                className="floating-navigation__tab"
+              >
+                All workspaces
+              </a>
+            )}
             <button
               type="button"
               className="floating-navigation__tab"
-              aria-current={
-                view === 'setup' || view === 'report' ? 'page' : undefined
-              }
-              onClick={onOpenDashboard}
+              aria-current={view === 'home' ? 'page' : undefined}
+              onClick={onOpenWorkspace}
             >
               <UiIcon
-                icon={FileText}
+                icon={LayoutGrid}
                 className="floating-navigation__tab-icon"
               />
-              Dashboard
+              Workspace
             </button>
-          )}
-        </nav>
+            {hasDashboard && (
+              <button
+                type="button"
+                className="floating-navigation__tab"
+                aria-current={
+                  view === 'setup' || view === 'report' ? 'page' : undefined
+                }
+                onClick={onOpenDashboard}
+              >
+                <UiIcon
+                  icon={FileText}
+                  className="floating-navigation__tab-icon"
+                />
+                Dashboard
+              </button>
+            )}
+          </nav>
+        )}
 
         <div className="floating-navigation__utilities">
           {notice}
@@ -156,9 +168,11 @@ export function FloatingNavigation({
               Loaded {loadedTime}
             </span>
           )}
-          <span title={workspaceName} className="floating-navigation__team">
-            {workspaceName}
-          </span>
+          {workspaceName && (
+            <span title={workspaceName} className="floating-navigation__team">
+              {workspaceName}
+            </span>
+          )}
           <button
             type="button"
             className="floating-navigation__theme-toggle"
@@ -173,14 +187,16 @@ export function FloatingNavigation({
               {nextTheme === 'dark' ? 'Dark' : 'Light'}
             </span>
           </button>
-          <button
-            type="button"
-            className="floating-navigation__signout"
-            onClick={onSignOut}
-            disabled={signOutDisabled}
-          >
-            Sign out
-          </button>
+          {onSignOut && (
+            <button
+              type="button"
+              className="floating-navigation__signout"
+              onClick={onSignOut}
+              disabled={signOutDisabled}
+            >
+              Sign out
+            </button>
+          )}
         </div>
       </div>
     </header>

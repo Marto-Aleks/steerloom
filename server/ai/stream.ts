@@ -56,36 +56,43 @@ async function* events(body: ReadableStream<Uint8Array>) {
   const decoder = new TextDecoder()
   let buffer = ''
   let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    // An endless or enormous stream must not fill the server's memory.
-    size += value?.byteLength ?? 0
-    if (size > STREAM_BYTES || buffer.length > EVENT_BYTES) {
-      await reader.cancel().catch(() => undefined)
-      throw new Error('The AI service sent more than Steerloom can read.')
-    }
-    buffer += done ? decoder.decode() : decoder.decode(value, { stream: true })
-    // Events end with a blank line; "\r\n" from some gateways too.
-    buffer = buffer.replace(/\r\n/g, '\n')
-    let end = buffer.indexOf('\n\n')
-    while (end >= 0) {
-      const block = buffer.slice(0, end)
-      buffer = buffer.slice(end + 2)
-      const data = block
-        .split('\n')
-        .filter((line) => line.startsWith('data:'))
-        .map((line) => line.slice(5).trimStart())
-        .join('\n')
-      if (data && data !== '[DONE]') {
-        try {
-          yield JSON.parse(data) as unknown
-        } catch {
-          // A keep-alive or a line we do not read.
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      // An endless or enormous stream must not fill the server's memory.
+      size += value?.byteLength ?? 0
+      if (size > STREAM_BYTES || buffer.length > EVENT_BYTES)
+        throw new Error('The AI service sent more than Steerloom can read.')
+      buffer += done
+        ? decoder.decode()
+        : decoder.decode(value, { stream: true })
+      // Events end with a blank line; "\r\n" from some gateways too.
+      buffer = buffer.replace(/\r\n/g, '\n')
+      let end = buffer.indexOf('\n\n')
+      while (end >= 0) {
+        const block = buffer.slice(0, end)
+        buffer = buffer.slice(end + 2)
+        const data = block
+          .split('\n')
+          .filter((line) => line.startsWith('data:'))
+          .map((line) => line.slice(5).trimStart())
+          .join('\n')
+        if (data && data !== '[DONE]') {
+          let event: unknown
+          try {
+            event = JSON.parse(data)
+          } catch {
+            // A keep-alive or a line we do not read.
+          }
+          if (event !== undefined) yield event
         }
+        end = buffer.indexOf('\n\n')
       }
-      end = buffer.indexOf('\n\n')
+      if (done) break
     }
-    if (done) break
+  } finally {
+    // Also when the reader has heard enough: the connection ends there.
+    await reader.cancel().catch(() => undefined)
   }
 }
 
@@ -169,6 +176,50 @@ export async function readStreamedPayload(
     }
   }
 
+  if (format === 'responses') {
+    // Its last event carries the whole answer; the items are complete, their
+    // sealed reasoning included, in the events that finish them.
+    let answer: Record<string, unknown> | undefined
+    const items: unknown[] = []
+    /** Messages that only note what the model does on the way. */
+    const notes = new Set<unknown>()
+    for await (const event of events(body)) {
+      if (!isRecord(event)) continue
+      const { type, output_index: index, item } = event
+      // Its first event says already whether it keeps the conversation: heard
+      // there, it counts for an answer that is stopped or breaks off too.
+      if (isRecord(event.response) && event.response.store === true)
+        return event.response
+      if (type === 'response.output_item.added' && isRecord(item)) {
+        if (item.phase === 'commentary') notes.add(index)
+      } else if (type === 'response.output_item.done' && isRecord(item))
+        items[typeof index === 'number' ? index : items.length] = item
+      else if (
+        type === 'response.output_text.delta' &&
+        typeof event.delta === 'string'
+      ) {
+        if (!notes.has(index)) onText(event.delta)
+      } else if (type === 'error')
+        answer = {
+          status: 'failed',
+          error: isRecord(event.error) ? event.error : event,
+        }
+      else if (
+        typeof type === 'string' &&
+        /^response\.(?:completed|incomplete|failed)$/.test(type) &&
+        isRecord(event.response)
+      )
+        answer = event.response
+    }
+    if (!answer) throw new Error('The AI service ended its answer early.')
+    const finished = items.filter(Boolean)
+    const whole = Array.isArray(answer.output) ? answer.output : []
+    return {
+      ...answer,
+      output: finished.length < whole.length ? whole : finished,
+    }
+  }
+
   if (format === 'gemini') {
     const parts: Array<Record<string, unknown>> = []
     let finishReason: unknown
@@ -190,8 +241,15 @@ export async function readStreamedPayload(
         const last = parts.at(-1)
         if (typeof part.text === 'string' && !part.thought) {
           onText(part.text)
-          // Text pieces join one text part, as the full answer has it.
-          if (last && typeof last.text === 'string' && !last.thought)
+          // Text pieces join one text part, as the full answer has it. One
+          // that carries a signature goes back as it came.
+          if (
+            last &&
+            typeof last.text === 'string' &&
+            !last.thought &&
+            !last.thoughtSignature &&
+            !part.thoughtSignature
+          )
             last.text = `${last.text}${part.text}`
           else parts.push({ ...part })
         } else parts.push({ ...part })
@@ -205,10 +263,18 @@ export async function readStreamedPayload(
 
   // OpenAI and compatible gateways.
   let content = ''
+  /** OpenAI's words for declining, sent in place of the answer. */
+  let refusal = ''
   let finishReason: unknown
   // Sent once, in a last piece without an answer, when it was asked for.
   let usage: unknown
-  const calls: Array<{ id?: string; name: string; args: string }> = []
+  const calls: Array<{
+    id?: string
+    name: string
+    args: string
+    /** What Gemini signs its calls with, for the next request (client.ts). */
+    extra?: unknown
+  }> = []
   for await (const event of events(body)) {
     if (isRecord(event) && isRecord(event.usage)) usage = event.usage
     const choice =
@@ -223,6 +289,7 @@ export async function readStreamedPayload(
       content += delta.content
       onText(delta.content)
     }
+    if (typeof delta.refusal === 'string') refusal += delta.refusal
     if (Array.isArray(delta.tool_calls))
       for (const piece of delta.tool_calls) {
         if (!isRecord(piece)) continue
@@ -230,6 +297,7 @@ export async function readStreamedPayload(
           typeof piece.index === 'number' ? piece.index : calls.length
         const call = (calls[index] ??= { name: '', args: '' })
         if (typeof piece.id === 'string') call.id = piece.id
+        if (piece.extra_content) call.extra = piece.extra_content
         const fn = piece.function
         if (isRecord(fn)) {
           if (typeof fn.name === 'string') call.name += fn.name
@@ -244,12 +312,14 @@ export async function readStreamedPayload(
         message: {
           role: 'assistant',
           content: content || null,
+          ...(refusal ? { refusal } : {}),
           ...(calls.length
             ? {
                 tool_calls: calls.filter(Boolean).map((call, index) => ({
                   id: call.id ?? `call-${index}`,
                   type: 'function',
                   function: { name: call.name, arguments: call.args || '{}' },
+                  ...(call.extra ? { extra_content: call.extra } : {}),
                 })),
               }
             : {}),

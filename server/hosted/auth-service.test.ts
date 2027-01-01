@@ -36,6 +36,7 @@ beforeEach(async () => {
   vi.spyOn(database, 'acceptInvitation').mockResolvedValue(workspace)
   provider = {
     database,
+    answers: vi.fn().mockResolvedValue(true),
     authorize: vi.fn(
       (verifier) =>
         `https://fictional.supabase.co/auth/v1/authorize?verifier=${verifier}`,
@@ -92,6 +93,32 @@ async function login() {
     }),
   )
 }
+
+it('tells the sign-in page when accounts are paused, after asking twice', async () => {
+  const config = () =>
+    fetch(`${origin}/api/hosted/config`).then((response) => response.json())
+  expect(await config()).toEqual({
+    configured: true,
+    callbackUrl: `${origin}/api/hosted/auth/callback`,
+  })
+  expect(service.accounts?.last()).toBe('answering')
+
+  // Another start, with the account service gone.
+  vi.mocked(provider.answers).mockClear().mockResolvedValue(false)
+  service = createHostedAuthServices(
+    {
+      origin,
+      supabaseUrl: 'https://fictional.supabase.co',
+      publishableKey: 'sb_publishable_fictional',
+    },
+    provider,
+  )
+  expect(await config()).toMatchObject({ configured: true, paused: true })
+  expect(provider.answers).toHaveBeenCalledTimes(2)
+  // The next visitor gets the answer that is there.
+  expect(await config()).toMatchObject({ paused: true })
+  expect(provider.answers).toHaveBeenCalledTimes(2)
+})
 
 it('tells anyone, without signing in, which version is current', async () => {
   const response = await fetch(`${origin}/api/hosted/version`)

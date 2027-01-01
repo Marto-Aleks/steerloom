@@ -88,7 +88,12 @@ if (
   console.warn(
     'STEERLOOM_EDGE_SECRET is not set: the client address header is trusted from anyone. Add the secret here and as the x-steerloom-edge header in Cloudflare.',
   )
-const server = hostedHttpServer(config.origin, resolve('dist'), auth.handle)
+const server = hostedHttpServer(
+  config.origin,
+  resolve('dist'),
+  auth.handle,
+  auth.accounts,
+)
 const port = Number(process.env.PORT || 3000)
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error('PORT must be 1–65535.')

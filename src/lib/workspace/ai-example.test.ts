@@ -29,6 +29,43 @@ it('reads a Gemini example: the model comes out of the path, the base stays', ()
   })
 })
 
+it('never takes a key that stands in the address', () => {
+  const gemini = `-d '{"contents":[{"parts":[{"text":"hi"}]}]}'`
+  for (const asks of [
+    ':generateContent?key=made-up-key',
+    ':streamGenerateContent?alt=sse&key=made-up-key',
+  ])
+    expect(
+      parseAiExample(
+        `curl "https://gw.example.com/google/v1beta/models/gemini-2.5-flash${asks}" ${gemini}`,
+      ),
+    ).toEqual({
+      endpoint: 'https://gw.example.com/google/v1beta',
+      model: 'gemini-2.5-flash',
+      format: 'gemini',
+      keyHeader: undefined,
+    })
+  const chat = 'https://gw.example.com/v1/chat/completions'
+  for (const [query, left] of [
+    ['?subscription-key=made-up-key', ''],
+    ['?api_key=made-up-key&team=7', '?team=7'],
+    [
+      '?api-version=2024-10-21&code=made-up-key==&team=7',
+      '?api-version=2024-10-21&team=7',
+    ],
+    ['?access_token=made-up-key', ''],
+    ['?api-version=2024-10-21', '?api-version=2024-10-21'],
+  ] as const)
+    expect(
+      parseAiExample(`curl '${chat}${query}' -d '{"messages":[]}'`).endpoint,
+    ).toBe(chat + left)
+  expect(
+    parseAiExample(
+      `curl https://name:made-up-key@gw.example.com/a&b/v1/chat/completions -d '{"messages":[]}'`,
+    ).endpoint,
+  ).toBe('https://gw.example.com/a&b/v1/chat/completions')
+})
+
 it('reads an Anthropic example and a plain Bearer gateway example', () => {
   expect(
     parseAiExample(
@@ -51,12 +88,25 @@ it('reads an Anthropic example and a plain Bearer gateway example', () => {
   })
 })
 
+it('reads an example for OpenAI’s newer interface, with its address as given', () => {
+  expect(
+    parseAiExample(
+      `curl https://gw.example.com/openai/v1/responses?team=7 -H "api-key: $KEY" -d '{"model":"company-model","input":"hi","store":false}'`,
+    ),
+  ).toEqual({
+    endpoint: 'https://gw.example.com/openai/v1/responses?team=7',
+    model: 'company-model',
+    format: 'openai',
+    keyHeader: 'api-key',
+  })
+})
+
 it('names formats Steerloom does not speak, and copes with no example at all', () => {
   expect(
     parseAiExample(
-      `curl https://api.openai.com/v1/responses -H "Authorization: Bearer x" -d '{"model":"gpt-5","input":"hi"}'`,
+      `curl https://bedrock-runtime.example.com/model/company-model/converse -H "Authorization: Bearer x" -d '{"messages":[]}'`,
     ),
-  ).toMatchObject({ unsupported: 'the OpenAI Responses API', model: 'gpt-5' })
+  ).toMatchObject({ unsupported: 'AWS Bedrock' })
   expect(parseAiExample('just some words')).toEqual({ keyHeader: undefined })
 })
 
@@ -124,11 +174,84 @@ describe('a whole mail, not only the example', () => {
     ).toBe('https://ai.example.com/gateway')
   })
 
+  it('takes no link to documentation for the service', () => {
+    for (const guide of [
+      'https://platform.openai.com/docs/api-reference/responses',
+      'https://developers.openai.com/api/reference/resources/responses',
+      'https://learn.microsoft.com/en-us/azure/ai-services/openai/how-to/responses',
+      'https://docs.anthropic.com/en/api/messages',
+      'https://wiki.example.org/ai/responses',
+    ]) {
+      const mail = (service: string) =>
+        parseAiExample(`It is described at ${guide}.\nOur gateway: ${service}`)
+          .endpoint
+      expect(mail('base_url="https://ai.example.com/v1"')).toBe(
+        'https://ai.example.com/v1',
+      )
+      expect(mail('https://ai.example.com/openai/responses')).toBe(
+        'https://ai.example.com/openai/responses',
+      )
+      expect(mail('https://ai.example.com/gateway')).toBeUndefined()
+    }
+    // The only address there is, in a gateway's own way of naming it.
+    expect(
+      parseAiExample('Our address is https://ai.example.com/team/responses')
+        .endpoint,
+    ).toBe('https://ai.example.com/team/responses')
+  })
+
   it('takes no address when it is not clear which link is the request’s', () => {
+    const reference = 'https://platform.openai.com/docs/api-reference/responses'
+    const sent = `-H "api-key: $KEY" -d '{"model":"company-model",\n"input":"see https://pictures.example.net/v1"}'`
+    for (const mail of [
+      'Guide: https://wiki.example.org/ai\nService: https://ai.example.com/gateway',
+      // Only something to read, also below a command without an address.
+      `Use the Responses API, described at ${reference}. The key comes later.`,
+      'See https://docs.anthropic.com/en/api/overview and https://docs.anthropic.com/en/api/messages',
+      'It is described at https://developers.example.com/ai/OpenAI',
+      `curl https://<your-resource>.openai.azure.com/openai/v1/responses ${sent}\n\nMore: ${reference}`,
+      `curl "$BASE_URL/responses" ${sent}\n\nDescribed at ${reference}`,
+      `curl ${reference}`,
+      `curl "$BASE_URL/llm" ${sent}\nQuestions: https://chat.example.net/ai-team`,
+      'Try `curl "$BASE_URL/llm"`\nKeys: https://portal.example.org/ai',
+      // The key is not for the service that gives out tokens.
+      `curl https://login.example.org/token -d 'a=b'\ncurl "$BASE_URL/chat/completions" ${sent}`,
+      // Ends like an address of the service, and like a page about one.
+      'Azure OpenAI (https://azure.microsoft.com/en-us/products/ai-services/openai), our gateway: https://ai.example.com/gateway',
+    ])
+      expect(parseAiExample(mail).endpoint, mail).toBeUndefined()
+    // What else the command says is read all the same.
+    expect(parseAiExample(`curl "$BASE_URL/responses" ${sent}`)).toMatchObject({
+      keyHeader: 'api-key',
+      model: 'company-model',
+    })
+  })
+
+  it('tells the service’s address from the other links', () => {
+    const service = 'https://ai.example.com'
+    for (const [mail, address] of [
+      [`Create your key at ${service}/ui, then use $`, '/responses'],
+      [`Get a key at ${service}/portal. The address is $`, '/team/responses'],
+      [`Guide: ${service}/docs/responses Address: $`, '/team/responses'],
+      ['Guide: https://docs.example.org/ai Address: $', '/openai'],
+      ['Keys: https://portal.example.org/ai Address: $', '/chat/completions'],
+      ['Described at https://pages.example.org/ai/messages. Use $', '/v1'],
+      ['Described at https://pages.example.org/AI/OpenAI. Use $', '/v1'],
+      ['Code: https://github.com/openai. Our gateway: $', '/v1'],
+      ['BASE_URL=$\ncurl "$BASE_URL/responses" -H "api-key: $KEY"', '/v1'],
+      ['curl -X POST ^\r\n  $ ^\r\n  -H "api-key: K"', '/llm'],
+      ['Test it with curl like this:\ncurl $ -H "api-key: K"', '/llm'],
+    ] as const)
+      expect(
+        parseAiExample(mail.replace(/\$(?![A-Z])/, `${service}${address}`))
+          .endpoint,
+        mail,
+      ).toBe(`${service}${address}`)
+    // A gateway for developers, not the page of one.
     expect(
       parseAiExample(
-        'Guide: https://wiki.example.org/ai\nService: https://ai.example.com/gateway',
+        'Our gateway: https://developer.example.com/ai/v1/chat/completions. Guide: https://pages.example.org/AI/OpenAI',
       ).endpoint,
-    ).toBeUndefined()
+    ).toBe('https://developer.example.com/ai/v1/chat/completions')
   })
 })

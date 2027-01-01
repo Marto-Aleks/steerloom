@@ -95,10 +95,9 @@
         </li>
         <li>
           When you connect Jira, Trello or Azure DevOps, the credentials or
-          OAuth tokens needed for read-only access. These are encrypted before
-          storage. Board content is retrieved to calculate reports; imported
-          rows, board history, and conversations are not saved as workspace
-          records.
+          OAuth tokens needed to read it. These are encrypted before storage.
+          Board content is retrieved to calculate reports; imported rows, board
+          history, and conversations are not saved as workspace records.
         </li>
         <li>
           When a workspace connects an AI key (optional), the key is encrypted
@@ -136,12 +135,12 @@
       </ul>
 
       <p>
-        The Steerloom app you install on your own computer asks steerloom.app
-        about once an hour, and when you open a page, whether a newer version
-        exists, and fetches the update command when you ask for it. These
-        requests send no account, board, device or version information; like any
-        web request, they reveal your network's IP address to our hosting
-        providers.
+        The Steerloom app you install on your own computer asks GitHub, where
+        its releases are published, about once an hour and when you open a page
+        whether a newer version exists. The request carries no account, board,
+        device or version information; like any web request, it reveals your
+        network's IP address to GitHub. The setting STEERLOOM_UPDATE_CHECK=off
+        turns it off. The app sends nothing to steerloom.app.
       </p>
 
       <h2>Why we use it</h2>

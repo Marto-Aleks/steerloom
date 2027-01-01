@@ -1,8 +1,10 @@
 import { ArrowLeft, Download, ExternalLink } from 'lucide-react'
 import { SpotIcon } from '../../components/SpotIcon'
 import { UiIcon } from '../../components/UiIcon'
+import { IT_FACTS } from '../../lib/workspace/site-links'
 import { DayToDay, InstallGuide } from './local/InstallGuide'
 import { LocalFlow } from './local/LocalFlow'
+import { useTypedCommands } from './local/use-typed-commands'
 import { SendToComputer } from './SendToComputer'
 
 export function ConnectionIllustration({ mode }: { mode: 'hosted' | 'local' }) {
@@ -78,6 +80,12 @@ function Requirements() {
           On a company computer, request it from your company’s software
           catalogue. Otherwise use the installer from nodejs.org.
         </p>
+        <p>
+          In a company?{' '}
+          <a href={IT_FACTS} target="_blank" rel="noreferrer">
+            Send your IT these facts.
+          </a>
+        </p>
       </div>
       <a
         className="lp-btn"
@@ -103,6 +111,7 @@ export function LocalSetupPage({
   onBack: () => void
   backLabel?: string
 }) {
+  const typed = useTypedCommands()
   return (
     <div className="lp">
       <div className="lp-top">
@@ -126,6 +135,7 @@ export function LocalSetupPage({
       </section>
       <Requirements />
       <InstallGuide
+        typed={typed}
         feedback={feedback}
         footer={
           <p className="lp-install__note">
@@ -139,7 +149,7 @@ export function LocalSetupPage({
           </p>
         }
       />
-      <DayToDay />
+      <DayToDay typed={typed} />
       <LocalFlow />
     </div>
   )

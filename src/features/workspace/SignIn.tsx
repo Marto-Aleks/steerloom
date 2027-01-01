@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { GlassButton, GlassInput, StatusMessage } from '../../components/ui'
 import { authenticate, workspaceRequest } from '../../lib/workspace/api'
 import type { WorkspaceSession } from '../../lib/workspace/model'
+import { SIGN_UP } from '../../lib/workspace/site-links'
 import { EntryPage } from './entry/EntryPage'
 
 export function SignIn({
@@ -70,9 +71,7 @@ export function SignIn({
   return (
     <EntryPage
       title={
-        registering
-          ? 'Your first briefing is five minutes away'
-          : 'Your briefing is waiting'
+        registering ? 'Start with your own board' : 'Your briefing is waiting'
       }
       lead={
         registering
@@ -188,7 +187,7 @@ export function SignIn({
           <>
             {' '}
             Prefer a shared online workspace?{' '}
-            <a href="/?hosted=1">Set up a hosted account</a>
+            <a href={SIGN_UP}>Set up a hosted account</a>
           </>
         )}
       </p>

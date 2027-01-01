@@ -1,7 +1,12 @@
 // @vitest-environment node
 import { MockAgent } from 'undici'
 import { describe, expect, it } from 'vitest'
-import { AiClient, extractAssistantContent, readModelList } from './client'
+import {
+  AiClient,
+  extractAssistantContent,
+  readModelList,
+  type AgentMessage,
+} from './client'
 import { aiConfigFromKey, connectAiKey, readAiKeyInput } from './workspace-key'
 
 /** A gateway whose "google" route speaks Gemini's own API. */
@@ -192,4 +197,193 @@ describe('hints from a pasted example request', () => {
     expect(secret.keyHeader).toBeUndefined()
     expect(secret.endpoint).toBe('https://ai.example.com/v1/chat/completions')
   })
+})
+
+describe('the signature Gemini puts on its calls', () => {
+  type Json = Record<string, unknown>
+  interface Reply {
+    statusCode: number
+    data: object | string
+    responseOptions?: { headers: Record<string, string> }
+  }
+  /** What the model asks for: two things at once, then one more. */
+  const TURNS = [
+    [
+      { name: 'search_items', args: { text: 'zoom' }, signature: 'sign-1' },
+      // Asked for at once: only the first of them is signed.
+      { name: 'get_items', args: { keys: ['DEMO-1'] } },
+    ],
+    [{ name: 'get_items', args: { keys: ['DEMO-2'] }, signature: 'sign-2' }],
+  ]
+  const signedCalls = TURNS.map((calls) =>
+    calls.map(({ signature }) => signature),
+  )
+
+  /** The two addresses Google offers, each in its own shape. */
+  const styles = {
+    gemini: {
+      endpoint: 'https://generativelanguage.googleapis.com/v1beta',
+      answer: (parts: Json[]) => ({
+        candidates: [{ content: { role: 'model', parts } }],
+      }),
+      calls: (turn: number) =>
+        TURNS[turn]!.map(({ name, args, signature }) => ({
+          functionCall: { name, args },
+          ...(signature ? { thoughtSignature: signature } : {}),
+        })),
+      text: (text: string) => ({ text }),
+      sentBack: (body: Json) =>
+        (body.contents as Array<{ role: string; parts: Json[] }>)
+          .filter(({ role }) => role === 'model')
+          .map(({ parts }) => parts.map((part) => part.thoughtSignature)),
+    },
+    openai: {
+      endpoint:
+        'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+      answer: (parts: Json[], key = 'message') => ({
+        choices: [{ [key]: { role: 'assistant', ...parts[0] } }],
+      }),
+      calls: (turn: number) => [
+        {
+          tool_calls: TURNS[turn]!.map(({ name, args, signature }, index) => ({
+            index,
+            id: `call-${turn}-${index}`,
+            type: 'function',
+            function: { name, arguments: JSON.stringify(args) },
+            ...(signature
+              ? { extra_content: { google: { thought_signature: signature } } }
+              : {}),
+          })),
+        },
+      ],
+      text: (content: string) => ({ content }),
+      sentBack: (body: Json) =>
+        (body.messages as Array<{ role: string; tool_calls?: Json[] }>)
+          .filter(({ role }) => role === 'assistant')
+          .map(({ tool_calls }) =>
+            tool_calls!.map(
+              (call) =>
+                (
+                  call.extra_content as
+                    | { google: { thought_signature: string } }
+                    | undefined
+                )?.google.thought_signature,
+            ),
+          ),
+    },
+  }
+
+  it.each([
+    ['gemini', false],
+    ['gemini', true],
+    ['openai', false],
+    ['openai', true],
+  ] as const)(
+    'goes back with the call it came with: %s style, streamed %s',
+    async (format, streamed) => {
+      const style = styles[format]
+      const agent = new MockAgent()
+      agent.disableNetConnect()
+      const sentBack: unknown[] = []
+      agent
+        .get('https://generativelanguage.googleapis.com')
+        .intercept({ path: () => true, method: 'POST' })
+        .reply((options): Reply => {
+          const body = JSON.parse(options.body as string) as Json
+          const signatures = style.sentBack(body)
+          sentBack.push(signatures)
+          // Google's rule for these models, in its words.
+          if (signatures.some(([first]) => !first))
+            return {
+              statusCode: 400,
+              data: {
+                error: {
+                  code: 400,
+                  message:
+                    'Function call is missing a thought_signature in functionCall parts.',
+                  status: 'INVALID_ARGUMENT',
+                },
+              },
+            }
+          const turn = signatures.length
+          const parts: Json[] = TURNS[turn]
+            ? style.calls(turn)
+            : [style.text('Two items '), style.text('wait.')]
+          if (!streamed)
+            return {
+              statusCode: 200,
+              data: style.answer(
+                TURNS[turn] ? parts : [style.text('Two items wait.')],
+              ),
+            }
+          return {
+            statusCode: 200,
+            data: parts
+              .map(
+                (part) =>
+                  `data: ${JSON.stringify(style.answer([part], 'delta'))}\n\n`,
+              )
+              .join(''),
+            responseOptions: {
+              headers: { 'content-type': 'text/event-stream' },
+            },
+          }
+        })
+        .persist()
+      const client = new AiClient(
+        aiConfigFromKey(
+          {
+            provider: 'custom',
+            apiKey: 'fictional-google-key',
+            model: 'fictional-gemini',
+            endpoint: style.endpoint,
+            format,
+          },
+          { dispatcher: agent },
+        ),
+      )
+      const messages: AgentMessage[] = [
+        { role: 'user', content: 'What waits?' },
+      ]
+      let step = await ask()
+      while (step.toolCalls.length) {
+        messages.push(
+          {
+            role: 'assistant',
+            content: step.text,
+            toolCalls: step.toolCalls,
+            raw: step.raw,
+          },
+          {
+            role: 'tool',
+            results: step.toolCalls.map(({ id, name }) => ({
+              id,
+              name,
+              content: '{"items":1}',
+            })),
+          },
+        )
+        step = await ask()
+      }
+      expect(step.text).toBe('Two items wait.')
+      expect(sentBack).toEqual([[], signedCalls.slice(0, 1), signedCalls])
+
+      function ask() {
+        return client.agentStep(
+          'Answer.',
+          messages,
+          [
+            {
+              name: 'search_items',
+              description: 'Searches.',
+              parameters: { type: 'object', properties: {} },
+            },
+          ],
+          undefined,
+          false,
+          streamed ? () => undefined : undefined,
+        )
+      }
+    },
+  )
 })

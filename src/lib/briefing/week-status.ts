@@ -370,7 +370,7 @@ function forecastLine({
   if (!work) return undefined
   if (!work.p85)
     return plain(
-      'No date yet. At the current pace it is more than a year away.',
+      `Not 85% likely that ${nextItems(work.items)} finished within a year.`,
     )
   const date = (day: string) => forecastDay(day, reportNow, true)
   const text = `85% likely that ${nextItems(work.items)} finished by ${date(work.p85)}`

@@ -8,8 +8,9 @@ import type { AgingWorkItem } from './aging-work'
 import { flowHistory } from './flow-history'
 import {
   FORECAST_MAX_DAYS,
-  forecastFrom,
-  type ThroughputForecast,
+  finishDates,
+  type FinishDates,
+  type ForecastBasis,
   type ThroughputForecastResult,
 } from './forecast'
 import { orderedEventsByIssue } from './journey'
@@ -41,13 +42,14 @@ const USUAL_DAYS = [28, 35, 42, 49, 56]
 /**
  * A steady team's date slides later by exactly the days that pass, because
  * new work keeps coming in. It is "later" only when it is further away than
- * in each of the last four weeks, by three days and by a fifth.
+ * in each of the last four weeks, by four days and by a fifth. With three
+ * days, one item more in progress would already do on a small team.
  */
 const WEEKS = [7, 14, 21, 28]
-const LATER_DAYS = 3
+const LATER_DAYS = 4
 const LATER_SHARE = 0.2
 /** A date does not come nearer by itself, so a small move already counts. */
-const EARLIER_DAYS = 2
+const EARLIER_DAYS = 3
 /** A cause is named when it is behind at least this share of the move. */
 const CAUSE_SHARE = 0.25
 
@@ -320,9 +322,14 @@ function causesOf(
   const is = after.forecast
   const itemsThen = was.finishCurrentWork?.items ?? 0
   const itemsNow = is.finishCurrentWork?.items ?? 0
-  const redrawn = ({ daily, forecast }: typeof before, items: number): number =>
-    nearDays(forecastFrom(daily, forecast.basis.sampleStart, items))
-  const away = { then: nearDays(was), now: nearDays(is) }
+  const redrawn = (
+    { daily, forecast: { basis } }: typeof before,
+    items: number,
+  ): number => nearDays(basis, finishDates(daily, basis.sampleStart, items))
+  const away = {
+    then: nearDays(was.basis, was.finishCurrentWork),
+    now: nearDays(is.basis, is.finishCurrentWork),
+  }
   const onlyWork = redrawn(before, itemsNow)
   const onlyPace = redrawn(after, itemsThen)
   const work = Math.round((onlyWork - away.then + (away.now - onlyPace)) / 2)
@@ -358,10 +365,12 @@ function causesOf(
 }
 
 /** How far away the 85% date is, in days; beyond a year counts as a year. */
-function nearDays({ basis, finishCurrentWork }: ThroughputForecast): number {
-  const date = finishCurrentWork?.p85
-  return date
-    ? daysBetween(basis.sampleEndExclusive, date)
+function nearDays(
+  { sampleEndExclusive }: ForecastBasis,
+  dates: FinishDates | null,
+): number {
+  return dates?.p85
+    ? daysBetween(sampleEndExclusive, dates.p85)
     : FORECAST_MAX_DAYS + 1
 }
 

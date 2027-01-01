@@ -8,7 +8,9 @@ the design preview route, and the Steerloom visual identity.
 Signed-out visitors to the hosted site (`/?hosted=1`) see a short product page
 (`src/features/workspace/landing/LandingPage.tsx`) in the same light glass
 style as the signed-in app: the headline revealed word by word, a pain-led
-subhead and audience line, then the film card
+subhead and audience line, two buttons (**Get started**, **See the live demo**)
+and one line under them: free and open source, runs on your own computer, no
+account. Then the film card
 (`HeroFilm.tsx`, see below), then **Three teams. One needs you first.**
 (`TeamsSection.tsx`): the opening screen of a person's own copy, with the app's
 own cards (`TeamFace.tsx`) and three made-up teams, and a link to the same screen
@@ -20,26 +22,44 @@ findings, and a forecast settling on its date. Below it, the page alternates
 light, dark and saturated sections:
 
 - **Metrics bento** (`MetricsBento.tsx`): six tiles with a big example number
-  that counts up, a one-line definition and a mini animation; the forecast tile
-  is twice the size and shows a 50–95% finish window, so the single "85% by"
-  date stays with the showcase. "How it's calculated" flips a tile to its formula.
+  that counts up, a one-line definition and a mini animation. The forecast tile
+  is twice the size and answers the question people ask. In "The next [9]
+  items: 85% likely by …" somebody types 40, and the date moves along an axis
+  to its new place; the line below asks it the other way round ("By [day]: at
+  least 34 items (85%), about 53 (50%)"). It plays once on screen and rests on
+  the later date, which is all that reduced motion shows. "How it's
+  calculated" flips a tile to its formula.
 - **Assistant** (`AssistantSection.tsx`): a short pitch beside a product
   window ("Briefing · Mobile team"): a muted mini board and the docked
   assistant. A question types in, the answer streams, and each evidence chip
   lights up its source on the board (Review column glow, then API-212 with a
-  dashed connector). The model pill then flips from Claude to OpenAI for a
-  forecast question. The model choice is named once in text and once in the
-  pill; "See enterprise setup" explains the company-endpoint option in place.
-- **One command** (`CommandSection.tsx`): a command window beside the four
-  commands of a person's own copy. `steerloom brief "Checkout"` types itself,
-  then its lines land one by one, the forecast last. The window looks like the
-  visitor's own (PowerShell when the browser reports Windows). The board is
-  made up; the words are the program's own, held by a test.
+  dashed connector). Three questions take turns, and none names an AI service:
+  which ones a person can connect is said once, in the text. "See enterprise
+  setup" says where a company's own endpoint goes, in place.
+- **One command** (`CommandSection.tsx`): a command window beside the three
+  things that can be added to the command. The briefing of the board
+  "Checkout" is asked for as this visitor would type it, then its lines land
+  one by one, the forecast last. The window looks like the visitor's own
+  (PowerShell when the browser reports Windows). The board is made up; the
+  words are the program's own, held by a test.
 - **Trust band** (`TrustSection.tsx`): full-width light blue-to-lavender band
   with three glass cards and animated line icons (lock, receipt, cloud/server
   switch).
 - **Closing call to action** (`ClosingCta.tsx`): the most saturated block, a
-  "Connect my board" button and a briefing card peeking up from the bottom.
+  "Run it on your computer" button and a briefing card peeking up from the
+  bottom.
+
+**Where the buttons lead.** Every "Get started", the button of the assistant
+section, the closing button and the open demo's button open the page **Run it
+on your computer**. The addresses stand in one file
+(`src/lib/workspace/site-links.ts`), and `GET_STARTED` there moves them all in
+one line. The top bar has GitHub, a quiet **Sign in** and that one button; a
+hosted account is created from the sign-in page.
+
+**Dates count from today** (`from-today.ts`), so no example shows a day that has
+passed. All forecasts on the page are about one made-up team that finishes
+about four items a week: the figures stand in the same file, and a test holds
+them to each other.
 
 **The film** (`HeroFilm.tsx`, `FilmPlayer.tsx`): the hero carries a small
 tilted film card: a product window showing a poster frame from the film
@@ -72,15 +92,19 @@ On phones the tabs become a row of pills above the card.
 
 Pages are chosen with `?page=`:
 
-| URL                      | Shows                                                                                                                      |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `/?hosted=1`             | Landing page (signed out) or your workspaces (signed in)                                                                   |
-| `/?hosted=1&page=signin` | Sign-in card                                                                                                               |
-| `/?hosted=1&page=signup` | Sign-in card in create-account mode                                                                                        |
-| `/?hosted=1&page=local`  | Local setup page; no account needed. Linked as "Run locally" in the landing nav (hidden on phones) and the closing section |
+| URL                      | Shows                                                                            |
+| ------------------------ | -------------------------------------------------------------------------------- |
+| `/?hosted=1`             | Landing page (signed out) or your workspaces (signed in)                         |
+| `/?hosted=1&page=signin` | Sign-in card, or "Accounts are paused" while the account service does not answer |
+| `/?hosted=1&page=signup` | The same in create-account mode                                                  |
+| `/?hosted=1&page=local`  | The page "Run it on your computer"; no account needed. Where "Get started" leads |
 
-After sign-in people go straight to their workspaces; "Run it on your own
-machine" on the workspaces card opens the local setup page. A local
+How the site notices that accounts are paused is described in
+[launch setup](launch.md#when-the-account-service-is-away). The landing page and
+the page "Run it on your computer" never wait for the account service.
+
+After sign-in people go straight to their workspaces; "Run Steerloom on your
+computer" on the workspaces card opens the local setup page. A local
 installation (`127.0.0.1`) never shows the landing page.
 
 ## Local setup page
@@ -89,19 +113,17 @@ The local setup page uses the same light theme as the rest of the app (it
 follows the theme toggle). It is kept bare: a heading and two sentences, then
 
 1. **First, Node.js 22 or newer**: one strip saying where it comes from (the
-   company software catalogue, or nodejs.org).
+   company software catalogue, or nodejs.org), with a link to the
+   [facts for a software request](software-request.md) for people in a company.
 2. **Install and start**, the main section: four steps (open the command
-   window, `node --version`, `npm install -g steerloom`, `steerloom`), each a
-   title and its command, beside a demonstration of what the command window
-   shows. It plays by itself while it is on screen and starts over at the
-   end, with a small pause control; choosing a step plays that step and rests
-   on its result. Under it one line says what the step should show;
-   "Something else?" opens what to do otherwise. One guide for every system:
-   step 1 says in a line each how to open Terminal and PowerShell, and the
-   fixes in "Something else?" start with the error each system shows; the
-   commands are the same everywhere and fixed
-   (`src/lib/workspace/install-commands.ts`). The demonstration's window looks
-   like the visitor's own (PowerShell when the browser reports Windows). Each
+   window, check Node.js, install, start), each a title and its command, beside
+   a demonstration of what the command window shows. It plays by itself while
+   it is on screen and starts over at the end, with a small pause control;
+   choosing a step plays that step and rests on its result. Under it one line
+   says what the step should show; "Something else?" opens what to do
+   otherwise. The page opens on the visitor's own system and can be switched
+   between **Mac or Linux** and **Windows**: how to open the window, the
+   commands, the look of the demonstration and the help all follow. Each
    command is copied from its step, whose Copy button lights up, pasted whole
    and run with Enter; npm's spinner turns while it installs; at the end the
    browser opens, the pointer picks the demo and its three teams come up, the
@@ -111,7 +133,22 @@ follows the theme toggle). It is kept bare: a heading and two sentences, then
 3. **After the install**, one closed row: the commands to start, print a
    briefing or a weekly status, stop, update and remove, and where the package comes from (the
    npm page, and the package file for installing without the registry).
-4. **How local works**: the data path and what never leaves the computer.
+4. **How local works**: the data path, what stays in memory, and what an AI the
+   person connects gets.
+
+**The commands** come from one file (`src/lib/workspace/install-commands.ts`)
+and have to work on an ordinary computer:
+
+| System       | Install                                      | Start                    | Why                                                                                                           |
+| ------------ | -------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| Mac or Linux | `npm install -g --prefix ~/.local steerloom` | `~/.local/bin/steerloom` | After the installer from nodejs.org, npm's own folder belongs to the administrator. This one is the person's. |
+| Windows      | `npm.cmd install -g steerloom`               | `steerloom.cmd`          | On an ordinary PC PowerShell runs no script files, so it refuses `npm.ps1` and `steerloom.ps1`.               |
+
+One line under the install command says so, and on a Mac or Linux switches to
+the short commands, for a Node.js from Homebrew or nvm. Every later command on
+the page has the form of the first. What the program and the app print has the
+form that works for that copy (`server/local/command-form.ts`): it looks at
+where the program lies and at the PATH.
 
 Each release (`.github/workflows/release-local.yml`, on a raised
 `RELEASE.version`) publishes the package to npm and attaches it to the GitHub
@@ -120,25 +157,10 @@ up before npm. No
 script is offered: commands from before, with a `?t=` link to steerloom.app,
 are answered with "expired". No account is needed. Someone stuck at a
 step can open the feedback form from "Something else?", started with the step
-and the operating system. It:
+and the operating system.
 
-- The interactive fictional report preview now lives on the landing page; it
-  uses the board's chart library, palette, and deterministic sample
-  calculations. The preview shows
-  weekly throughput, cycle-time distribution, completed-ticket cycle times, and
-  a four-week rolling cycle-time trend.
-- Has a compact report preview with four keyboard-operable tabs using
-  deterministic fictional history, the current theme colors, P85 reference
-  lines, and purple marks for tickets above P85. Charts animate on entry and tab
-  changes, with replay controls and no hover highlights or tooltips.
-  Reduced-motion preferences disable chart animation.
-- Keeps the hero to introductory copy; setup links, downloads, and
-  requirements appear in the setup instructions rather than beside it.
-- Describes flow investigation, aging work, and suggested next steps in the
-  agent section, with static layered-glass icons matching the workspace choices.
-  Optional AI uses a configured endpoint and additional read-only checks require
-  approval. Promotional interactions never call an AI endpoint.
-- Explains what runs on the user's machine.
+Nothing on the landing page or on this one reads a board or calls an AI
+service: every example is drawn by the page itself.
 
 ## Local package
 
@@ -158,10 +180,11 @@ credentials are excluded. The build also fails on terms listed in
 
 The package includes [local setup instructions](../LOCAL-SETUP.md) and
 [facts for a software request](software-request.md). People install it with
-`npm install -g steerloom` and start it with `steerloom`, which opens
+npm and start it with one command (see the table above), which opens
 `http://127.0.0.1:5173/`; nothing is built on their machine. Local accounts
-and credentials stay separate from hosted accounts. The optional AI endpoint is configured on the
-local machine only when approved by the user's organization.
+and credentials stay separate from hosted accounts. Steerloom AI stays off
+until the person saves an AI key; their questions then go to the service or the
+address they chose, and to no other.
 
 ## Design preview
 

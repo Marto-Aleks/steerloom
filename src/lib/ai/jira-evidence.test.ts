@@ -3,6 +3,7 @@ import {
   extractProjectTicketKeys,
   extractTicketKeys,
   resolveAiJiraLookup,
+  toSubtasks,
   type AiJiraLookupContext,
 } from './jira-evidence'
 
@@ -209,5 +210,31 @@ describe('AI Jira conversational lookup resolution', () => {
     })
     // A stage word used without pointing at the stage reads nothing.
     expect(ask('Should we review our forecast?')).toBeNull()
+  })
+})
+
+describe('sub-tasks', () => {
+  const subtask = (number: number, done: boolean) => ({
+    subtask: {
+      key: `DEMO-${number}`,
+      summary: 'Fictional part',
+      status: done ? 'Live' : 'Open',
+      issueType: 'Sub-task',
+    },
+    done,
+  })
+  it('are counted in full and listed open ones first, fifteen at most', () => {
+    const all = Array.from({ length: 30 }, (_, index) =>
+      subtask(index + 1, index < 18),
+    )
+    const listed = toSubtasks(all)!
+    expect(listed.count).toBe('18 of 30 done')
+    expect(listed.open).toHaveLength(12)
+    expect(listed.done.map(({ key }) => key)).toEqual([
+      'DEMO-1',
+      'DEMO-2',
+      'DEMO-3',
+    ])
+    expect(toSubtasks([])).toBeUndefined()
   })
 })

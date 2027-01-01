@@ -3,7 +3,7 @@
  * line) so the key form can be filled from it: the address, which header
  * carries the key, the API style and the model. The key's value is never
  * taken from the example, since examples carry placeholders or someone
- * else's key.
+ * else's key. Where the address holds one (…?key=…), that part is left out.
  */
 export type AiExampleFormat = 'openai' | 'anthropic' | 'gemini'
 export type AiExampleKeyHeader =
@@ -36,7 +36,17 @@ const KEY_HEADERS: AiExampleKeyHeader[] = [
 
 /** An address that asks a model, or the base of one: …/chat/completions, …/v1. */
 const ASKS_A_MODEL =
-  /\/(?:chat\/completions|messages|responses|converse|invoke)(?:\?|$)|:(?:stream)?(?:generateContent|rawPredict)(?:\?|$)|\/deployments\/[^/?]+|\/(?:openai|v\d+\w*)\/?$/i
+  /\/(?:v\d+\w*|openai|anthropic)\/(?:messages|responses)(?:\?|$)|\/(?:chat\/completions|converse|invoke)(?:\?|$)|:(?:stream)?(?:generateContent|rawPredict)(?:\?|$)|\/deployments\/[^/?]+|\/v\d+\w*\/?$|\.azure\.com\/openai\/?$/i
+
+/** Ends like one, and so may any other page: …/team/responses, …/AI/OpenAI. */
+const MAY_ASK_A_MODEL = /\/(?:messages|responses|openai)\/?(?:\?|$)/i
+
+/** Something to read. It can end like such an address: …/docs/…/responses. */
+const DOCUMENTATION =
+  /^https?:\/\/(?:(?:[^/]*[.-])?(?:docs?|wiki)|learn|developers?(?!.*\/v\d))\.|\/(?:docs?|wiki|(?:api-)?reference)(?:[/?]|$)/i
+
+/** A command, not a sentence about curl: an option or an address follows. */
+const COMMAND = /^curl\s+(?:-|['"]?(?:https?:|[$<{%[]))/i
 
 /** What a curl command sends along: headers and data can hold links too. */
 const SENT_ALONG =
@@ -47,7 +57,23 @@ const linksIn = (text: string) =>
     match[0].replace(/[),.;]+$/, ''),
   )
 
+/** …?key=…, …&subscription-key=…, …?access_token=…; not api-version. */
+const NAMES_A_KEY = /(?:key|token|code|secret|sig|signature|password|auth)$/i
+
+const withoutKey = (link: string) => {
+  const [address = '', ...query] = link
+    .replace(/^(https?:\/\/)[^/?#@]*@/i, '$1')
+    .split('?')
+  const kept = query
+    .join('?')
+    .split('&')
+    .filter((part) => part && !NAMES_A_KEY.test(part.split('=')[0]!))
+  return kept.length ? `${address}?${kept.join('&')}` : address
+}
+
 const siteOf = (link: string) => /^https?:\/\/([^/?#]+)/i.exec(link)?.[1] ?? ''
+
+const onOneSite = (links: string[]) => new Set(links.map(siteOf)).size === 1
 
 /**
  * The request in the text, and its address. People paste the whole mail,
@@ -58,29 +84,37 @@ const siteOf = (link: string) => /^https?:\/\/([^/?#]+)/i.exec(link)?.[1] ?? ''
 function requestIn(text: string): { source: string; url?: string } {
   const commands = text
     .split(/(?=\bcurl\s)/i)
-    .filter((part) => /^curl\s/i.test(part))
-    .map((source) => ({
-      source,
-      url: linksIn(source.replace(SENT_ALONG, ' '))[0],
-    }))
-    .filter(({ url }) => url)
+    .filter((part) => COMMAND.test(part))
+    .map((source) => {
+      // Up to the end of the command: links below it are not its own.
+      const [line = ''] = source.replace(SENT_ALONG, ' ').split('\n')
+      return { source, url: linksIn(line)[0] ?? '' }
+    })
   const command =
-    commands.find(({ url }) => ASKS_A_MODEL.test(url!)) ?? commands[0]
-  if (command) return command
-  const links = linksIn(text)
-  const sites = new Set(links.map(siteOf))
+    commands.find(({ url }) => ASKS_A_MODEL.test(url)) ??
+    commands.find(({ url }) => MAY_ASK_A_MODEL.test(url)) ??
+    (commands.length === 1 ? commands[0] : undefined)
+  if (command?.url && !DOCUMENTATION.test(command.url)) return command
+  const links = linksIn(text.replace(SENT_ALONG, ' '))
+  const own = links.filter((link) => !DOCUMENTATION.test(link))
   return {
     source: text,
     url:
-      links.find((link) => ASKS_A_MODEL.test(link)) ??
-      (sites.size === 1 ? links[0] : undefined),
+      own.find((link) => ASKS_A_MODEL.test(link)) ??
+      (onOneSite(own)
+        ? own.find((link) => MAY_ASK_A_MODEL.test(link))
+        : undefined) ??
+      // A command with a stand-in for its address: the only link is another's.
+      (!commands.length && onOneSite(links) ? own[0] : undefined),
   }
 }
 
 export function parseAiExample(text: string): AiExample {
-  const { source, url } = requestIn(
-    text.replace(/\\\r?\n/g, ' ').slice(0, 20_000),
+  const { source, url: found } = requestIn(
+    // A command goes on in the next line after \, ^ (Windows) or ` (PowerShell).
+    text.replace(/(?:\\|(?<=[ \t])[\^`])[ \t]*\r?\n/g, ' ').slice(0, 20_000),
   )
+  const url = found && withoutKey(found)
   const result: AiExample = {}
   const headers = new Map<string, string>()
   for (const match of source.matchAll(
@@ -99,9 +133,7 @@ export function parseAiExample(text: string): AiExample {
   result.keyHeader = KEY_HEADERS.find((name) => headers.has(name))
 
   if (url) {
-    if (/\/responses(?:\?|$)/i.test(url))
-      result.unsupported = 'the OpenAI Responses API'
-    else if (/bedrock|\/converse(?:\?|$)|\/invoke(?:\?|$)/i.test(url))
+    if (/bedrock|\/converse(?:\?|$)|\/invoke(?:\?|$)/i.test(url))
       result.unsupported = 'AWS Bedrock'
     // Google's own Vertex address takes hour-long sign-in tokens, not a key.
     // Claude on Vertex behind a company gateway takes a key, and works.
@@ -114,7 +146,7 @@ export function parseAiExample(text: string): AiExample {
   }
   if (!result.unsupported && !result.format) {
     if (
-      /:generateContent/i.test(url ?? '') ||
+      /:(?:stream)?generateContent/i.test(url ?? '') ||
       (body && Array.isArray(body.contents))
     )
       result.format = 'gemini'
@@ -124,7 +156,8 @@ export function parseAiExample(text: string): AiExample {
     )
       result.format = 'anthropic'
     else if (
-      /\/chat\/completions(?:\?|$)/i.test(url ?? '') ||
+      // OpenAI's older and its newer interface: the address tells them apart.
+      /\/(?:chat\/completions|responses)(?:\?|$)/i.test(url ?? '') ||
       (body && Array.isArray(body.messages))
     )
       result.format = 'openai'
@@ -132,7 +165,7 @@ export function parseAiExample(text: string): AiExample {
 
   const bodyModel = body && typeof body.model === 'string' ? body.model : ''
   const pathModel =
-    /\/models\/([^/:?]+):generateContent/i.exec(url ?? '')?.[1] ??
+    /\/models\/([^/:?]+):(?:stream)?generateContent/i.exec(url ?? '')?.[1] ??
     /\/deployments\/([^/?]+)/i.exec(url ?? '')?.[1] ??
     VERTEX_CLAUDE.exec(url ?? '')?.[1] ??
     ''
@@ -142,7 +175,7 @@ export function parseAiExample(text: string): AiExample {
   if (url) {
     result.endpoint =
       result.format === 'gemini'
-        ? url.replace(/\/models\/[^/:?]+:generateContent.*$/i, '')
+        ? url.replace(/\/models\/[^/:?]+:(?:stream)?generateContent.*$/i, '')
         : url.replace(/:streamRawPredict(?=\?|$)/i, ':rawPredict')
   }
   return result

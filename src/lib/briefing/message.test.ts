@@ -10,6 +10,8 @@ import {
 } from '../workspace/made-up-teams'
 import {
   flowMessage,
+  forecastMessage,
+  itemsByThen,
   sprintMessage,
   teamsMessage,
   weekMessage,
@@ -26,8 +28,8 @@ import { weekStatus } from './week-status'
 
 /*
  * What holds for every message Steerloom writes, whatever people typed on the
- * board: "Copy briefing", the Sprint tab's own, the weekly status and the one
- * about all teams, on the page and in the command window.
+ * board: "Copy briefing", the Sprint tab's own, the forecast, the weekly status
+ * and the one about all teams, on the page and in the command window.
  */
 
 const teams = madeUpDashboards()
@@ -44,6 +46,8 @@ function written(
   const code = madeUpCode(snapshot)
   const report = computeReport(snapshot, filters)
   const sprints = runningSprintBriefings(snapshot)
+  if (!('forecast' in report.forecast)) throw new Error('no forecast')
+  const { finishCurrentWork, nextTwoWeeks } = report.forecast.forecast
   const messages: CopyText[] = [
     flowMessage(
       snapshot,
@@ -52,6 +56,14 @@ function written(
     ),
     ...sprints.flatMap(
       (sprint) => sprintMessage(snapshot, report, sprint) ?? [],
+    ),
+    forecastMessage(
+      {
+        finish: finishCurrentWork!,
+        byDay: { day: '2027-03-31', ...nextTwoWeeks },
+      },
+      // The board's own name, until the dashboard has another.
+      { name: snapshot.board.name, madeUp: true, readAt: report.loadedAt },
     ),
     weekMessage(name, weekStatus(snapshot, report, sprints)),
   ]
@@ -108,7 +120,7 @@ const QUOTED = /“[^”]*”/g
 
 /** How a line below the title may begin: all of it Steerloom's own words. */
 const OWN_START =
-  /^(?:\d\. |(?:Finished|In progress|Forecast|Sprint|Sprints|Last sprint|Needed from you|Flow|Pace|Since (?:last week|yesterday|[A-Z][a-z]+day)): |(?:At risk|To watch) · |(?:Too early to say|On track): | {3}(?:[A-Z][A-Z0-9_]*-\d+: )?https:\/\/|From Steerloom$|$)/
+  /^(?:\d\. |(?:Finished|In progress|Forecast|Sprint|Sprints|Last sprint|Needed from you|Flow|Pace|Since (?:last week|yesterday|[A-Z][a-z]+day)): |(?:At risk|To watch) · |(?:Too early to say|On track): |The next (?:item|\d+ items): |By \d+ [A-Z][a-z]{2}(?: \d{4})?: | {3}(?:[A-Z][A-Z0-9_]*-\d+: )?https:\/\/|From Steerloom$|$)/
 
 describe.each(teams.map((team) => [team.name, team] as const))(
   'every message of %s',
@@ -203,6 +215,83 @@ describe.each(teams.map((team) => [team.name, team] as const))(
     })
   },
 )
+
+describe('the message about the forecast', () => {
+  const said = (
+    { items, p85 }: { items: number; p85: string | null },
+    byDay = { day: '2027-03-31', atLeastItemsP85: 34, itemsP50: 52 },
+  ) =>
+    forecastMessage(
+      {
+        finish: {
+          items,
+          p50: '2027-01-16',
+          p70: '2027-01-20',
+          p85,
+          p95: null,
+          beyondYear: true,
+        },
+        byDay,
+      },
+      {
+        name: 'Checkout',
+        madeUp: false,
+        readAt: new Date('2026-12-31T12:00:00'),
+      },
+    )
+
+  it('is the card’s two sentences, under the team and the day', () => {
+    const { plain, html, links } = said({ items: 9, p85: '2027-01-25' })
+    expect(plain).toBe(
+      [
+        'Checkout: forecast as of 31 Dec',
+        '',
+        'The next 9 items: 85% likely by Mon 25 Jan.',
+        'By 31 Mar: at least 34 items (85%), about 52 (50%).',
+        '',
+        'From Steerloom',
+      ].join('\n'),
+    )
+    expect(html).toContain(
+      '<strong>The next 9 items:</strong> 85% likely by Mon 25 Jan.<br>',
+    )
+    expect(links).toBe(0)
+  })
+
+  it('says one item, many of them, a far day and more than a year in plain words', () => {
+    const lines = (...asked: Parameters<typeof said>) =>
+      said(...asked)
+        .plain.split('\n')
+        .slice(2, 4)
+    expect(
+      lines(
+        { items: 1, p85: '2027-01-04' },
+        { day: '2027-12-31', atLeastItemsP85: 1_040, itemsP50: 1_500 },
+      ),
+    ).toEqual([
+      'The next item: 85% likely by Mon 4 Jan.',
+      'By 31 Dec 2027: at least 1,040 items (85%), about 1,500 (50%).',
+    ])
+    expect(
+      lines(
+        { items: 1_200, p85: null },
+        { day: '2027-01-01', atLeastItemsP85: 0, itemsP50: 0 },
+      ),
+    ).toEqual([
+      'The next 1,200 items: not 85% likely within a year.',
+      'By 1 Jan: probably none yet.',
+    ])
+  })
+
+  it('promises no item where 85 of 100 replays have none', () => {
+    const items = (atLeastItemsP85: number, itemsP50: number) =>
+      itemsByThen({ atLeastItemsP85, itemsP50 })
+    expect(items(0, 0)).toBe('probably none yet')
+    expect(items(0, 1)).toBe('maybe none yet, about 1 item (50%)')
+    expect(items(0, 2)).toBe('maybe none yet, about 2 items (50%)')
+    expect(items(1, 2)).toBe('at least 1 item (85%), about 2 (50%)')
+  })
+})
 
 describe('the message about all teams', () => {
   const card = (

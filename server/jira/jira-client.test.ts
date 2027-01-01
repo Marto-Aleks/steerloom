@@ -301,6 +301,18 @@ describe('Jira AI investigation normalisation', () => {
                 issuetype: { name: 'Epic' },
               },
             },
+            subtasks: [
+              ['DEMO-21', 'Retry once', 'Released', 'done'],
+              ['DEMO-22', 'Tell the customer', 'Review', 'indeterminate'],
+              ['DEMO-23', 'Log the retry', 'Open', 'new'],
+            ].map(([key, summary, name, category]) => ({
+              key,
+              fields: {
+                summary,
+                status: { name, statusCategory: { key: category } },
+                issuetype: { name: 'Sub-task' },
+              },
+            })),
             issuelinks: [
               {
                 type: { inward: 'is blocked by' },
@@ -355,6 +367,15 @@ describe('Jira AI investigation normalisation', () => {
       summary: 'Fictional payment retry',
       assignee: 'Example Owner',
       parent: { key: 'DEMO-1' },
+      // By Jira's own category, whatever the team calls its last status.
+      subtasks: {
+        count: '1 of 3 done',
+        open: [
+          { key: 'DEMO-22', summary: 'Tell the customer', status: 'Review' },
+          { key: 'DEMO-23', status: 'Open' },
+        ],
+        done: [{ key: 'DEMO-21', status: 'Released' }],
+      },
       links: [
         {
           direction: 'inward',

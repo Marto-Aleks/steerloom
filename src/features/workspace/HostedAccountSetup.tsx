@@ -7,6 +7,7 @@ import { Wordmark } from '../../components/Wordmark'
 import { SpotIcon } from '../../components/SpotIcon'
 import { GlassButton, GlassInput, StatusMessage } from '../../components/ui'
 import { workspaceRequest } from '../../lib/workspace/api'
+import { DEMO, HOME, LOCAL_SETUP } from '../../lib/workspace/site-links'
 import { EntryDivider, EntryPage } from './entry/EntryPage'
 import { GoogleButton } from './entry/GoogleButton'
 
@@ -14,6 +15,11 @@ interface AccountSession {
   user: { id: string; email: string }
   workspaces: Array<{ id: string; name: string }>
   invitations: Array<{ id: string; workspaceId: string; role: string }>
+}
+interface AccountConfig {
+  configured: boolean
+  /** The account service does not answer: nobody can sign in or register. */
+  paused?: boolean
 }
 /**
  * A Jira or Trello connection that came back without its workspace: the
@@ -49,7 +55,8 @@ export function HostedAccountSetup() {
   const [destination, setDestination] = useState<'hosted' | 'local'>(() =>
     page === 'local' ? 'local' : 'hosted',
   )
-  const [configured, setConfigured] = useState(false)
+  const [configured, setConfigured] = useState(true)
+  const [paused, setPaused] = useState(false)
   const [checking, setChecking] = useState(true)
   // Back from a password reset email: choose a new password first.
   const [resetting, setResetting] = useState(
@@ -80,50 +87,47 @@ export function HostedAccountSetup() {
     const url = new URL(window.location.href)
     url.searchParams.delete('auth')
     window.history.replaceState(null, '', url)
-    Promise.all([
-      workspaceRequest<{ configured: boolean }>(
-        '/api/hosted/config',
-        'GET',
-        undefined,
-        controller.signal,
-      ),
-      workspaceRequest<{ session: AccountSession | null }>(
-        '/api/hosted/session',
-        'GET',
-        undefined,
-        controller.signal,
-      ),
-    ])
-      .then(([config, result]) => {
-        if (!controller.signal.aborted) {
-          setConfigured(config.configured)
-          // One workspace and nothing to decide: go straight in. The
-          // navigation's "All workspaces" link (view=hosted) still shows the list.
-          const only = result.session?.workspaces
-          if (
-            only?.length === 1 &&
-            // Already on a workspace address that did not open: going there
-            // again would loop.
-            !new URLSearchParams(window.location.search).get('workspace') &&
-            // Back from a reset email: the new password comes first.
-            new URLSearchParams(window.location.search).get('reset') !== '1' &&
-            !result.session?.invitations.length &&
-            page !== 'local' &&
-            new URLSearchParams(window.location.search).get('view') !== 'hosted'
-          ) {
-            // A connection that failed on its way back is reported there.
-            openWorkspace(only[0]!.id, true)
-            return
-          }
-          setSession(result.session)
-        }
-      })
-      .catch((caught) => {
-        if (!controller.signal.aborted) setError(message(caught))
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setChecking(false)
-      })
+    const ask = <T,>(path: string) =>
+      workspaceRequest<T>(path, 'GET', undefined, controller.signal)
+    // Only the sign-in card depends on accounts. The product page and the
+    // install page neither wait for them nor report that they fail.
+    const signsIn = page !== null && page !== 'local'
+    void Promise.allSettled([
+      ask<{ session: AccountSession | null }>('/api/hosted/session'),
+      signsIn ? ask<AccountConfig>('/api/hosted/config') : null,
+    ]).then(([found, config]) => {
+      if (controller.signal.aborted) return
+      if (config.status === 'fulfilled' && config.value) {
+        setConfigured(config.value.configured)
+        setPaused(config.value.paused === true)
+      }
+      const failed = [found, config].find(
+        (answer): answer is PromiseRejectedResult =>
+          answer.status === 'rejected',
+      )
+      if (signsIn && failed) setError(message(failed.reason))
+      const session = found.status === 'fulfilled' ? found.value.session : null
+      // One workspace and nothing to decide: go straight in. The
+      // navigation's "All workspaces" link (view=hosted) still shows the list.
+      const only = session?.workspaces
+      if (
+        only?.length === 1 &&
+        // Already on a workspace address that did not open: going there
+        // again would loop.
+        !new URLSearchParams(window.location.search).get('workspace') &&
+        // Back from a reset email: the new password comes first.
+        new URLSearchParams(window.location.search).get('reset') !== '1' &&
+        !session?.invitations.length &&
+        page !== 'local' &&
+        new URLSearchParams(window.location.search).get('view') !== 'hosted'
+      ) {
+        // A connection that failed on its way back is reported there.
+        openWorkspace(only[0]!.id, true)
+        return
+      }
+      setSession(session)
+      setChecking(false)
+    })
     return () => controller.abort()
   }, [page])
   const refresh = async () => {
@@ -210,12 +214,11 @@ export function HostedAccountSetup() {
       setPassword('')
     })
   if (destination === 'local' && (session || page === 'local')) {
-    if (checking) return null
     // Signed in, "Back" returns to the workspace list; otherwise to the
     // product page.
     const back = session
       ? () => setDestination('hosted')
-      : () => entryNavigation.assign('/?hosted=1')
+      : () => entryNavigation.assign(HOME)
     return (
       <main className="workspace-entry" id="main-content">
         <div className="workspace-entry__shell">
@@ -262,7 +265,7 @@ export function HostedAccountSetup() {
   const choosingPassword = !!session && resetting
   const entryLinks = (
     <>
-      <a href="/?hosted=1">What is Steerloom?</a>
+      <a href={HOME}>What is Steerloom?</a>
       {productionHosted && (
         <>
           <a href="/terms.html">Terms</a>
@@ -272,6 +275,24 @@ export function HostedAccountSetup() {
       {!productionHosted && <a href="/">Back to your local workspace</a>}
     </>
   )
+  if (paused && !session)
+    return (
+      <EntryPage title="Steerloom accounts" links={entryLinks}>
+        <h2 className="entry-card__title" id="hosted-title">
+          Accounts are paused
+        </h2>
+        <p className="body-copy entry-card__intro">
+          Nobody can sign in or create an account here right now. On your own
+          computer Steerloom needs no account, and it is free.
+        </p>
+        <a className="glass-button" data-variant="primary" href={LOCAL_SETUP}>
+          Run it on your computer
+        </a>
+        <a className="glass-button" data-variant="secondary" href={DEMO}>
+          See the live demo
+        </a>
+      </EntryPage>
+    )
   return (
     <EntryPage
       title={
@@ -284,7 +305,7 @@ export function HostedAccountSetup() {
               : sentTo
                 ? 'One click left'
                 : registering
-                  ? 'Your first briefing is five minutes away'
+                  ? 'Start with your own board'
                   : 'Your briefing is waiting'
       }
       lead={
@@ -297,7 +318,7 @@ export function HostedAccountSetup() {
               : sentTo
                 ? 'Confirm your email, then create your workspace.'
                 : registering
-                  ? 'Create an account, then connect a board read-only or run Steerloom on your own computer.'
+                  ? 'Create an account, then connect a board read-only.'
                   : 'Sign in to see what’s stuck, what needs a decision and when work will land.'
       }
       links={entryLinks}

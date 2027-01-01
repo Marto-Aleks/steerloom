@@ -12,13 +12,21 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
+const show = () =>
+  render(
+    <AssistantSection
+      startHref="/?hosted=1&page=local"
+      demoHref="/?hosted=1&demo=1"
+    />,
+  )
 
 it('shows a finished answer, and the questions that come next, without motion', () => {
-  const { container } = render(
-    <AssistantSection signUpHref="/?hosted=1&page=signup" />,
-  )
+  // From the 31st, two months back is still October.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T12:00:00') })
+  const { container } = show()
   expect(screen.getByText('Review is the bottleneck.')).toBeInTheDocument()
   expect(
     [...container.querySelectorAll('.aw-next span')].map(
@@ -32,7 +40,7 @@ it('shows a finished answer, and the questions that come next, without motion', 
 })
 
 it('draws as many items on the board as the answer counts', () => {
-  const { container } = render(<AssistantSection signUpHref="/" />)
+  const { container } = show()
   const lanes = [...container.querySelectorAll('.aw-board__lane')].map(
     (lane) => lane.querySelectorAll('.aw-board__chip').length,
   )
@@ -41,4 +49,16 @@ it('draws as many items on the board as the answer counts', () => {
   )
   // Items nobody has started are not active, so no lane shows them.
   expect(container.querySelector('.aw-board')).not.toHaveTextContent('To do')
+})
+
+it('names no AI service on the examples, only which kinds a person can connect', () => {
+  const { container } = show()
+  expect(container.querySelector('.aw')).not.toHaveTextContent(
+    /Claude|OpenAI|Gemini/,
+  )
+  expect(
+    screen.getByText(
+      /Bring your own AI key: Claude, OpenAI or your company’s model/,
+    ),
+  ).toBeInTheDocument()
 })

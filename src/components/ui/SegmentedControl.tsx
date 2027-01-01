@@ -8,6 +8,7 @@ interface SegmentedControlProps<Value extends string> {
   options: ReadonlyArray<SegmentOption<Value>>
   value: Value
   onChange: (value: Value) => void
+  disabled?: boolean
   className?: string
 }
 
@@ -16,6 +17,7 @@ export function SegmentedControl<Value extends string>({
   options,
   value,
   onChange,
+  disabled,
   className = '',
 }: SegmentedControlProps<Value>) {
   return (
@@ -29,6 +31,7 @@ export function SegmentedControl<Value extends string>({
           key={option.value}
           type="button"
           aria-pressed={value === option.value}
+          disabled={disabled}
           onClick={() => onChange(option.value)}
         >
           {option.label}

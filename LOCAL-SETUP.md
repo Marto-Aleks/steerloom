@@ -1,30 +1,56 @@
-# Run Steerloom locally
+# Steerloom
 
-Steerloom runs on your own computer, reads your boards read-only and keeps
-what it reads there. It does not connect your local account to a hosted
-Steerloom account. Only use company data if your organization's policy
-permits this setup.
+Steerloom reads your team's Jira, Trello or Azure DevOps (Preview) board and
+tells you what to raise today, what is stuck, and when work will likely be
+done. It is free and open source, runs on your own computer, needs no account
+and never changes your board. [See the demo](https://steerloom.app/?demo=1).
 
 ## Install
 
-Steerloom is the npm package `steerloom`. It needs
-[Node.js 22 or newer](https://nodejs.org/en/download); on a company computer,
-request Node.js from your company's software catalogue. Then, in Terminal
-(macOS, Linux) or PowerShell (Windows):
+You need [Node.js 22 or newer](https://nodejs.org/en/download). On a company
+computer, request it from your company's software catalogue, and
+[send your IT these facts](https://github.com/Marto-Aleks/steerloom/blob/main/docs/software-request.md).
+
+On a Mac or Linux, in Terminal:
 
 ```sh
-npm install -g steerloom
-steerloom
+npm install -g --prefix ~/.local steerloom
+~/.local/bin/steerloom
+```
+
+On Windows, in PowerShell:
+
+```powershell
+npm.cmd install -g steerloom
+steerloom.cmd
 ```
 
 The first line installs it; the second starts it and opens it in your
 browser, ready to use. npm installs one ready-built package: it has no
 dependencies and runs no install scripts, and nothing is downloaded and run
-as a script.
+as a script. Only use company data if your organization's policy permits this
+setup.
 
-If `npm install -g` says it may not write to its folder (EACCES), your
-Node.js keeps global packages where only an administrator may write. Use
-`npx steerloom` instead, which needs no global install, or ask IT.
+### Why these commands
+
+- **Mac and Linux.** After the installer from nodejs.org, npm's own folder
+  belongs to the administrator, and a plain `npm install -g steerloom` stops
+  with "permission denied" (EACCES). `--prefix ~/.local` puts Steerloom into a
+  folder of your own instead: no password, and no setting changed. With a
+  Node.js from Homebrew or a version manager such as nvm, the plain command
+  works too.
+- **Windows.** On an ordinary PC, PowerShell runs no script files. It stops at
+  `npm` and at `steerloom` with "running scripts is disabled on this system".
+  `npm.cmd` and `steerloom.cmd` start the same programs and are not PowerShell
+  scripts.
+- **Every later command is typed the same way.** Steerloom shows its commands
+  as they work on your computer. In this guide `steerloom` stands for
+  `~/.local/bin/steerloom` on a Mac or Linux, and for `steerloom.cmd` on
+  Windows. `steerloom` alone is enough where the plain command installed it, or
+  where `~/.local/bin` is on your PATH.
+
+Without `-g`, npm adds Steerloom to the folder you are in and leaves no
+`steerloom` command.
 
 ### Install from a file
 
@@ -35,19 +61,20 @@ Without the npm registry, or to install one exact, checked release:
 2. Check its SHA-256 against the table on the release page
    (`shasum -a 256 steerloom.tgz`, or `Get-FileHash .\steerloom.tgz` in
    PowerShell).
-3. Install it: `npm install -g ./steerloom.tgz`
+3. Install it: `npm install -g --prefix ~/.local ./steerloom.tgz`, or on
+   Windows `npm.cmd install -g ./steerloom.tgz`.
 
 ## Use
 
-| Command                | What it does                                                                |
-| ---------------------- | --------------------------------------------------------------------------- |
-| `steerloom`            | Starts Steerloom in the background and opens it                             |
-| `steerloom stop`       | Stops it                                                                    |
-| `steerloom status`     | Says whether it runs, its version and where its data is                     |
-| `steerloom boards`     | Lists your saved dashboards                                                 |
-| `steerloom brief NAME` | Prints a dashboard's briefing, ready to paste; `--week` for a weekly status |
-| `steerloom uninstall`  | Stops it and removes what earlier installs left                             |
-| `steerloom help`       | Lists the commands                                                          |
+| Command                | What it does                                                                                                   |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `steerloom`            | Starts Steerloom in the background and opens it                                                                |
+| `steerloom stop`       | Stops it                                                                                                       |
+| `steerloom status`     | Says whether it runs, its version and where its data is                                                        |
+| `steerloom boards`     | Lists your saved dashboards                                                                                    |
+| `steerloom brief NAME` | Prints a dashboard's briefing, ready to paste; `--week` for a weekly status, `--items 40` for when 40 are done |
+| `steerloom uninstall`  | Stops it and removes what earlier installs left                                                                |
+| `steerloom help`       | Lists the commands                                                                                             |
 
 You can close the command window after `steerloom`; it keeps running until
 `steerloom stop` or until you sign out of the computer. `steerloom start
@@ -77,17 +104,35 @@ sessions last eight hours, or until Steerloom stops.
 `steerloom brief "Checkout"` prints the briefing of the dashboard with that
 name: the same text as **Copy briefing**, with no item titles and no people's
 names. Part of the name is enough, and with one dashboard you can leave it out.
-Add `--sprint` for the running sprint, or `--week` for a weekly status to send
-to stakeholders. It needs no AI key, and asks only your board, and GitHub if you
-connected it. An open briefing has its command ready
-to copy in the ⋯ menu.
+Add `--sprint` for the running sprint, `--week` for a weekly status to send to
+stakeholders, or `--items 40`, `--by 2027-03-31` or both to ask when so many
+items will be done and how many are done by that day. It needs no AI key, and
+asks only your board, and GitHub if you connected it. An open briefing has its
+command ready to copy in the ⋯ menu.
 
 **Updating.** When a new version is out, Steerloom shows **Update available**
-with what is new and this command:
+with what is new and the command for your computer. On a Mac or Linux:
+
+```sh
+~/.local/bin/steerloom stop; npm install -g --prefix ~/.local --ignore-scripts steerloom@latest; ~/.local/bin/steerloom
+```
+
+On Windows:
+
+```powershell
+steerloom.cmd stop; npm.cmd install -g --ignore-scripts steerloom@latest; steerloom.cmd
+```
+
+Installed on a Mac or Linux with plain `npm install -g steerloom`? Update it the
+same way, or you get a second copy beside it:
 
 ```sh
 steerloom stop; npm install -g --ignore-scripts steerloom@latest; steerloom
 ```
+
+If that ends in "permission denied", remove that copy with
+`sudo npm uninstall -g steerloom` and install [as above](#install). Your data
+stays.
 
 Nothing runs while it installs (`--ignore-scripts`), and nothing updates by
 itself. If the earlier version still runs, `steerloom` stops it and starts the
@@ -97,11 +142,15 @@ every hour, sending nothing; to turn that off, add
 
 **Removing.** `steerloom uninstall` stops Steerloom and keeps your data;
 `steerloom uninstall --data` removes your data too. Then
-`npm uninstall -g steerloom` removes the program.
+`npm uninstall -g --prefix ~/.local steerloom` removes the program; on Windows
+it is `npm.cmd uninstall -g steerloom`, and after a plain install on a Mac or
+Linux `npm uninstall -g steerloom`.
 
 ## Where things are
 
-- **The program:** npm's global folder (`npm root -g`), replaced on update.
+- **The program:** `~/.local/lib/node_modules/steerloom`; on Windows, and after a
+  plain install, npm's global folder (`npm.cmd root -g`, `npm root -g`). An
+  update replaces it.
 - **Your data and settings:** `~/.steerloom` (on Windows,
   `%USERPROFILE%\.steerloom`): `.flowlens/` with your accounts, dashboards and
   encrypted connections, `.env.local` with your settings, and `steerloom.log`.
@@ -132,8 +181,8 @@ Choose **Connect Jira** and paste a Jira project link. For Jira Data Center,
 enter your personal access token. For Jira Cloud (`*.atlassian.net`), enter
 your Atlassian account email and an API token created at
 [id.atlassian.com → Security → API tokens](https://id.atlassian.com/manage-profile/security/api-tokens).
-Steerloom only reads from Jira. You can also connect Trello or Azure DevOps,
-or try the fictional demo without connecting anything.
+Steerloom only reads from Jira. You can also connect Trello or Azure DevOps
+(Preview), or try the fictional demo without connecting anything.
 
 Some companies put Jira Data Center behind an API gateway that needs its own
 key, separate from your personal access token: the token says who you are, the
@@ -148,7 +197,7 @@ does. It reads them once at each start; `STEERLOOM_SYSTEM_PROXY=off` in
 `.env.local` stops that. Company Jira only needs the VPN or office network.
 Automatic proxy files (PAC) are not followed: if your company uses only a PAC
 file, set `HTTPS_PROXY` in `.env.local`. npm
-does not follow those settings: when `npm install -g steerloom` stops with
+does not follow those settings: when the install stops with
 “ENOTFOUND” or another network error, [install from a file](#install-from-a-file)
 instead, or ask IT for the company's npm registry or proxy.
 
@@ -176,9 +225,9 @@ another site with a token.
   after that, only when you ask.
 - **Update checks:** a plain request for the latest release on GitHub, with
   nothing about you, your boards or this computer.
-- **Copy briefing** and **Weekly status** put a short message on your clipboard,
-  and `steerloom brief` prints it in the command window. None of them sends it:
-  it goes only where you paste it.
+- **Copy briefing**, **Copy forecast** and **Weekly status** put a short message
+  on your clipboard, and `steerloom brief` prints it in the command window. None
+  of them sends it: it goes only where you paste it.
 - **Steerloom AI, only if you set it up:** each question goes to the AI service
   you configured, with a reduced copy of the report: figures, the project
   key, item keys, and the names of the board, its stages, its item types and
@@ -214,5 +263,5 @@ the package, as `SOFTWARE-REQUEST.md`. It covers:
 To roll Steerloom out on managed computers, approve and distribute one exact
 release rather than the latest: download `steerloom.tgz` from
 <https://github.com/Marto-Aleks/steerloom/releases>, check it as that page
-says, and install it with `npm install -g ./steerloom.tgz` and the Node.js you
-provide.
+says, and install it as an administrator with
+`npm install -g --ignore-scripts ./steerloom.tgz` and the Node.js you provide.

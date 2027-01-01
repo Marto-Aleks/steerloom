@@ -295,6 +295,86 @@ describe('workspace HTTP boundary', () => {
       }
     }
   })
+  it('keeps nothing of a check the person left before it was answered', async () => {
+    const cookie = await register()
+    const send = (path: string, body?: unknown, signal?: AbortSignal) =>
+      fetch(`${origin}/api/${path}`, {
+        method: !body ? 'GET' : path.endsWith('ai-settings') ? 'PUT' : 'POST',
+        headers: {
+          Cookie: cookie,
+          Origin: origin,
+          'Content-Type': 'application/json',
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+        ...(signal ? { signal } : {}),
+      })
+    // An AI service that never answers, and a Jira whose answer comes just as
+    // the person leaves.
+    let asked!: () => void
+    let left!: () => void
+    const service = createServer((request, response) => {
+      request.resume()
+      response.on('close', () => left())
+      asked()
+    })
+    await new Promise<void>((resolve) =>
+      service.listen(0, '127.0.0.1', resolve),
+    )
+    const address = service.address()
+    if (!address || typeof address === 'string') throw new Error('No port.')
+    vi.spyOn(JiraClient.prototype, 'listBoards').mockImplementation(
+      (_project, signal) =>
+        new Promise((resolve) => {
+          signal!.addEventListener('abort', () => {
+            left()
+            resolve([])
+          })
+          asked()
+        }),
+    )
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      for (const [path, body] of [
+        [
+          'workspace/ai-settings',
+          {
+            provider: 'custom',
+            apiKey: 'fictional-key',
+            model: 'model-a',
+            endpoint: `http://127.0.0.1:${address.port}/v1`,
+          },
+        ],
+        [
+          'workspace/connections',
+          {
+            provider: 'jira',
+            name: 'Fictional Jira',
+            baseUrl: 'https://jira.example.invalid/projects/DEMO',
+            projectKey: 'DEMO',
+            token: 'fictional-pat',
+          },
+        ],
+      ] as const) {
+        const reached = new Promise<void>((resolve) => (asked = resolve))
+        const ended = new Promise<void>((resolve) => (left = resolve))
+        const person = new AbortController()
+        const checked = send(path, body, person.signal)
+        await reached
+        person.abort()
+        await expect(checked).rejects.toThrow()
+        // Steerloom takes its own question back as well.
+        await ended
+        const { session } = (await (await send('auth/session')).json()) as {
+          session: { ai?: unknown; connections: unknown[] }
+        }
+        expect(session.ai).toBeUndefined()
+        expect(session.connections).toEqual([])
+      }
+    } finally {
+      service.closeAllConnections()
+      service.close()
+    }
+  })
   it('does not let a user fetch another workspace’s connection', async () => {
     const cookie = await register()
     const response = await fetch(

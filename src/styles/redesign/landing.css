@@ -4,7 +4,8 @@
  */
 .landing .workspace-entry__shell {
   gap: clamp(56px, 8vw, 104px);
-  padding-bottom: 48px;
+  /* At the end of the page the corner buttons stand below the footer. */
+  padding-bottom: 88px;
 }
 
 .landing__nav {
@@ -50,32 +51,12 @@
     0 8px 22px rgb(8 103 206 / 24%);
 }
 
-.landing__nav a.glass-button[data-variant='secondary'] {
-  border-color: var(--separator);
-}
-
 .landing a.glass-button {
   text-decoration: none;
 }
 
-/* "Run locally" in the nav: a quiet text link beside the buttons. Hidden on
-   phones, where the local version cannot be installed anyway. */
-.landing__local-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--touch-target);
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-control);
-  color: var(--text-secondary);
-  font-size: var(--text-small);
-  font-weight: var(--font-weight-semibold);
-  text-decoration: none;
-  transition: color var(--duration-standard) var(--ease-glass);
-}
-
-/* The source on GitHub: mark and name, as quiet as "Run locally", and
-   hidden on phones with it (the footer links it too). */
-.landing__source-link {
+/* GitHub and "Sign in" in the nav: quiet text links beside the one button. */
+.landing__quiet-link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -89,21 +70,40 @@
   transition: color var(--duration-standard) var(--ease-glass);
 }
 
-.landing__local-link:hover,
-.landing__source-link:hover {
+.landing__quiet-link:hover {
   color: var(--accent);
 }
 
-.landing__source-link:focus-visible,
-.landing__local-link:focus-visible {
+.landing__quiet-link:focus-visible {
   outline: none;
   box-shadow: var(--ring-focus);
 }
 
+/* No room for GitHub on a phone; the footer links it too. */
 @media (max-width: 640px) {
-  .landing__local-link,
-  .landing__source-link {
+  .landing__quiet-link--source {
     display: none;
+  }
+}
+
+/* The smallest phones: brand, "Sign in" and the button stay on one line. */
+@media (max-width: 360px) {
+  .landing__nav {
+    gap: var(--space-2);
+  }
+
+  .landing__actions {
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+  }
+
+  .landing__nav a.glass-button {
+    padding-inline: var(--space-3);
+  }
+
+  .landing__quiet-link {
+    padding-inline: var(--space-1);
+    white-space: nowrap;
   }
 }
 
@@ -184,6 +184,14 @@
 
 .landing__hero .landing__cta {
   justify-content: center;
+}
+
+/* What it costs and where it runs, right under the button that starts it. */
+.landing__terms {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-small);
+  text-wrap: balance;
 }
 
 .landing__audience {
@@ -1040,12 +1048,12 @@
   gap: 12px;
   border-top: 1px solid var(--separator);
   padding-top: 20px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-size: var(--text-caption);
 }
 
 .landing__footer a {
-  color: var(--text-secondary);
+  color: inherit;
 }
 
 @media (max-width: 640px) {
@@ -1156,6 +1164,10 @@
   min-width: 0;
 }
 
+.bento__tile[data-tile='forecast'] .bento__face {
+  grid-template-rows: auto 1fr;
+}
+
 .bento__name {
   margin: 0;
   color: var(--text-secondary);
@@ -1183,21 +1195,9 @@
   letter-spacing: -0.01em;
 }
 
-.bento__tile[data-tile='forecast'] .bento__number {
-  color: var(--accent);
-  font-size: clamp(3rem, 5.6vw, 4.6rem);
-  letter-spacing: -0.045em;
-}
-
-.bento__unit--block {
-  display: block;
-  margin-top: 2px;
-  font-size: 1.1rem;
-}
-
 .bento__definition {
   margin: 0;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-size: var(--text-small);
 }
 
@@ -1215,7 +1215,6 @@
   display: grid;
   align-content: center;
   margin: 0;
-  background: var(--surface-raised);
   padding: 22px 26px;
   color: var(--text-primary);
   font-size: 1rem;
@@ -1226,11 +1225,23 @@
   display: none;
 }
 
-.bento__how {
+/* The example makes room for it, and the tile keeps its own colours. */
+.bento__tile[data-open='true'] .bento__face {
+  visibility: hidden;
+}
+
+.bento__foot {
   position: relative;
   z-index: 3;
-  justify-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-4);
   margin-top: 10px;
+}
+
+.bento__how {
   border: 0;
   background: none;
   padding: 4px 0;
@@ -1409,88 +1420,141 @@
   fill: var(--accent);
 }
 
-.bento-forecast {
-  position: relative;
+/* The forecast as a question: the typed number, the date it gives, and the way
+   that date moved. `--was` and `--at` are the two places on the axis. */
+.bento-ask {
   display: grid;
-  gap: 14px;
+  align-content: space-between;
+  gap: var(--space-5);
 }
 
-.bento-forecast__chip {
-  justify-self: start;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  padding: 5px 12px;
+.bento-ask__line {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.7;
+  letter-spacing: -0.01em;
+}
+
+.bento-ask__field {
+  display: inline-block;
+  border: 1px solid var(--separator-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface-raised);
+  padding: 0 var(--space-3);
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--shadow-level-1);
+}
+
+.bento-ask__changes {
+  display: inline-grid;
+}
+
+.bento-ask__changes > span {
+  grid-area: 1 / 1;
+}
+
+.bento-ask__was {
+  opacity: 0;
+}
+
+.bento-ask__date {
+  display: block;
   color: var(--accent);
-  font-size: var(--text-caption);
-  font-weight: var(--font-weight-semibold);
+  font-size: clamp(3rem, 5.6vw, 4.6rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.045em;
 }
 
-.bento-forecast__plot {
+.bento-ask__axis {
   position: relative;
-  padding-top: 30px;
+  height: 96px;
+  background: linear-gradient(var(--separator), var(--separator)) center / 100%
+    4px no-repeat;
 }
 
-.bento-forecast__columns {
-  display: grid;
-  grid-template-columns: repeat(20, 1fr);
-  align-items: end;
-  gap: 4px;
-  min-height: 170px;
-  border-bottom: 2px solid var(--separator);
-  padding-bottom: 4px;
-}
-
-.bento-forecast__column {
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  gap: 2px;
-}
-
-.bento-forecast__column span {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--accent) 70%, var(--brand-cyan));
-}
-
-.bento-forecast__window {
+.bento-ask__fill {
   position: absolute;
-  top: 26px;
-  bottom: 0;
-  left: calc(var(--from) * 100%);
-  width: calc((var(--to) - var(--from)) * 100%);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-
-.bento-forecast__marker {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(var(--at) * 100%);
-  border-left: 1px dashed
-    color-mix(in srgb, var(--text-tertiary) 70%, transparent);
-}
-
-.bento-forecast__marker b {
-  position: absolute;
-  top: 0;
+  top: calc(50% - 2px);
   left: 0;
-  transform: translateX(-50%);
+  width: calc(var(--at) * 100%);
+  height: 4px;
+  background: linear-gradient(90deg, var(--brand-cyan), var(--accent-fill));
+  transform-origin: left;
+}
+
+.bento-ask__runner {
+  position: absolute;
+  inset: 50% auto auto 0;
+  width: 100%;
+  transform: translateX(calc(var(--at) * 100%));
+}
+
+/* Both places have their mark in the middle of a box of no size. */
+.bento-ask__dot,
+.bento-ask__place {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 0;
+  height: 0;
+}
+
+.bento-ask__place {
+  top: 50%;
+  left: calc(var(--was) * 100%);
+}
+
+.bento-ask__dot::before,
+.bento-ask__place::before {
+  content: '';
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border: 4px solid var(--surface-raised);
+  border-radius: var(--radius-pill);
+  background: var(--accent-fill);
+  box-shadow: 0 0 0 2px var(--accent-fill);
+}
+
+.bento-ask__place::before {
+  width: 12px;
+  height: 12px;
+  border-width: 3px;
+  background: var(--surface-raised);
+}
+
+.bento-ask__axis b,
+.bento-ask__today,
+.bento-ask__day {
+  position: absolute;
   color: var(--text-secondary);
-  font-size: var(--text-caption);
+  font-size: var(--text-small);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
 }
 
-.bento-forecast__marker[data-focus='true'] {
-  border-left: 2px solid var(--accent);
+.bento-ask__axis b {
+  bottom: 18px;
 }
 
-.bento-forecast__marker[data-focus='true'] b {
-  border-radius: 999px;
-  background: var(--accent);
-  padding: 2px 8px;
-  color: #fff;
+.bento-ask__dot b {
+  border-radius: var(--radius-pill);
+  background: var(--accent-fill);
+  padding: 2px 10px;
+  color: var(--accent-on-fill);
+}
+
+.bento-ask__today {
+  top: calc(50% + 16px);
+  left: 0;
+}
+
+.bento-ask__day {
+  top: 16px;
 }
 
 /* Bento reveals */
@@ -1543,30 +1607,75 @@
   animation-delay: 1000ms;
 }
 
-.bento-section[data-revealed] .bento-forecast__column span {
-  animation: ld-drop 520ms var(--ld-spring) both;
-  animation-delay: calc(200ms + var(--d));
+/* The number is typed, the date's mark moves, and the date itself lands last.
+   Until the section is on screen, the picture waits on the first number. */
+.bento-ask {
+  --ask-types: 1300ms;
+  --ask-moves: 1700ms;
+  --ask-lands: 2300ms;
 }
 
-.bento-section[data-revealed] .bento-forecast__marker {
-  animation: ld-fade 360ms var(--ld-ease) both;
-  animation-delay: calc(1600ms + var(--i) * 120ms);
+@media (prefers-reduced-motion: no-preference) {
+  .bento-section:not([data-revealed]) .bento-ask__was {
+    opacity: 1;
+  }
+
+  .bento-section:not([data-revealed]) .bento-ask__now,
+  .bento-section:not([data-revealed]) .bento-ask__day {
+    opacity: 0;
+  }
+
+  .bento-section:not([data-revealed]) .bento-ask__runner {
+    transform: translateX(calc(var(--was) * 100%));
+  }
+
+  .bento-section:not([data-revealed]) .bento-ask__fill {
+    transform: scaleX(calc(var(--was) / var(--at)));
+  }
 }
 
-.bento-section[data-revealed] .bento-forecast__marker[data-focus='true'] b {
-  animation: ld-pulse 900ms var(--ld-ease) both;
-  animation-delay: 2050ms;
+.bento-section[data-revealed] .bento-ask__was {
+  animation: ask-was 1ms linear var(--ask-types) backwards;
 }
 
-/* The window is the payoff: it lands after the dots and the shading. */
-.bento-section[data-revealed] .bento__tile[data-tile='forecast'] .bento__value {
-  animation: ld-rise 560ms var(--ld-ease) both;
-  animation-delay: 2300ms;
+.bento-section[data-revealed] .bento-ask__now {
+  animation: ld-fade 1ms linear var(--ask-types) backwards;
 }
 
-.bento-section[data-revealed] .bento-forecast__window {
-  animation: ld-fade 600ms var(--ld-ease) both;
-  animation-delay: 1900ms;
+/* One digit after the other. */
+.bento-section[data-revealed] .bento-ask__field--typed .bento-ask__now {
+  animation: cmd-type 360ms steps(2, jump-start) var(--ask-types) backwards;
+}
+
+.bento-section[data-revealed] .bento-ask__fill {
+  animation: ask-grow 800ms var(--ld-ease) var(--ask-moves) backwards;
+}
+
+.bento-section[data-revealed] .bento-ask__runner {
+  animation: ask-slide 800ms var(--ld-ease) var(--ask-moves) backwards;
+}
+
+.bento-section[data-revealed] .bento-ask__date .bento-ask__now,
+.bento-section[data-revealed] .bento-ask__day {
+  animation: ld-rise 420ms var(--ld-ease) var(--ask-lands) backwards;
+}
+
+@keyframes ask-was {
+  from {
+    opacity: 1;
+  }
+}
+
+@keyframes ask-grow {
+  from {
+    transform: scaleX(calc(var(--was) / var(--at)));
+  }
+}
+
+@keyframes ask-slide {
+  from {
+    transform: translateX(calc(var(--was) * 100%));
+  }
 }
 
 @keyframes ld-rise {
@@ -1600,27 +1709,6 @@
   }
 }
 
-@keyframes ld-drop {
-  from {
-    opacity: 0;
-    transform: translateY(-140px);
-  }
-}
-
-@keyframes ld-pulse {
-  0% {
-    opacity: 0;
-    transform: translateX(-50%) scale(0.7);
-  }
-  45% {
-    opacity: 1;
-    transform: translateX(-50%) scale(1.18);
-  }
-  100% {
-    transform: translateX(-50%) scale(1);
-  }
-}
-
 @media (max-width: 56rem) {
   .bento {
     grid-template-columns: minmax(0, 1fr);
@@ -1631,21 +1719,6 @@
       'p85'
       'aging'
       'rework';
-  }
-
-  .bento-forecast__column span {
-    width: 5px;
-    height: 5px;
-  }
-
-  /* Narrow plots only label the 85% marker; the others stay as lines. */
-  .bento-forecast__marker:not([data-focus='true']) b {
-    display: none;
-  }
-
-  .bento-forecast__columns {
-    min-height: 120px;
-    gap: 2px;
   }
 }
 
@@ -1762,7 +1835,7 @@
 }
 
 .ct__label {
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-size: 12px;
   font-weight: var(--font-weight-semibold);
 }
@@ -2033,6 +2106,22 @@
   }
 }
 
+/* On a phone the command alone fills the line: without the prompt it stays
+   in one piece, and the caret beside it. */
+@media (max-width: 40rem) {
+  .cmd-section .command-window__bar {
+    padding-inline: var(--space-4);
+  }
+
+  .cmd-section .command-window__screen {
+    padding: var(--space-4) var(--space-4) var(--space-5);
+  }
+
+  .cmd-section .command-window__prompt {
+    display: none;
+  }
+}
+
 .cmd-section .command-window__screen p + p {
   margin-top: var(--space-2);
 }
@@ -2051,7 +2140,6 @@
   text-wrap: balance;
 }
 
-/* The section's only link, so it is as tall as a button. */
 .cmd-section__typed {
   position: relative;
   display: inline-block;
@@ -2061,7 +2149,13 @@
   display: inline-block;
 }
 
-/* The three commands, one line each. */
+/* What can be added to the command, one line each. */
+.cmd-section__add {
+  margin-bottom: calc(-1 * var(--space-2));
+  color: var(--text-secondary);
+  font-size: var(--text-small);
+}
+
 .cmd-section__list {
   display: grid;
   margin: 0;
@@ -2146,6 +2240,13 @@
 @keyframes cmd-caret-off {
   to {
     opacity: 0;
+  }
+}
+
+/* Two lines: there is no one place where the last letter stands. */
+@media (max-width: 22rem) {
+  .cmd-section[data-revealed] .cmd-section__typed::after {
+    content: none;
   }
 }
 
@@ -2254,6 +2355,7 @@
   margin: -4px 0 0;
   color: var(--text-secondary);
   font-size: var(--text-small);
+  text-wrap: balance;
 }
 
 /* ---- Product window: a real briefing with the assistant docked beside it. */
@@ -2371,7 +2473,7 @@
   height: 26px;
   border-radius: 7px;
   background: color-mix(in srgb, var(--accent) 22%, var(--surface-raised));
-  color: var(--accent);
+  color: var(--accent-hover);
   font-size: 10.5px;
   font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
@@ -2437,27 +2539,6 @@
   color: var(--text-primary);
   font-family: var(--font-display);
   font-size: 13px;
-}
-
-.aw-model {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: auto;
-  border: 1px solid var(--separator);
-  border-radius: 999px;
-  padding: 2px 6px 2px 9px;
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: var(--font-weight-semibold);
-  animation: aw-flip 360ms var(--ld-ease) both;
-}
-
-@keyframes aw-flip {
-  from {
-    opacity: 0;
-    transform: rotateX(80deg);
-  }
 }
 
 .aw-thread {
@@ -2929,14 +3010,15 @@
   animation: ld-drift 16s ease-in-out infinite alternate;
 }
 
+/* The glows stay at the edges: small white text needs the darker middle. */
 .cta__blob--one {
   top: -20%;
-  left: -10%;
+  left: -28%;
   background: #22d3ee;
 }
 
 .cta__blob--two {
-  right: -12%;
+  right: -28%;
   bottom: 0;
   background: #c084fc;
   animation-duration: 20s;
@@ -2968,12 +3050,13 @@
   font-weight: 700;
   line-height: 1.02;
   letter-spacing: -0.04em;
+  text-wrap: balance;
 }
 
 .cta__lead {
   max-width: 560px;
   margin: 0;
-  color: rgb(255 255 255 / 85%);
+  color: #fff;
   font-size: 1.1rem;
   line-height: 1.55;
 }
@@ -3043,7 +3126,7 @@
 
 .cta__trust {
   margin: 0;
-  color: rgb(255 255 255 / 72%);
+  color: #fff;
   font-size: var(--text-small);
 }
 
@@ -3095,7 +3178,7 @@
 }
 
 .cta__row b {
-  color: var(--tone);
+  color: color-mix(in srgb, var(--tone) 78%, var(--text-primary));
 }
 
 .cta__row[data-tone='danger'] {
@@ -3613,6 +3696,10 @@
     scroll-snap-align: start;
   }
 
+  .bento__tile[data-tile='forecast'] {
+    padding: 22px 20px 12px;
+  }
+
   .bento__tile:hover {
     transform: none;
   }
@@ -3620,7 +3707,7 @@
   .bento-section__swipe {
     display: block;
     margin: 0;
-    color: var(--text-tertiary);
+    color: var(--text-secondary);
     font-size: var(--text-small);
     font-weight: var(--font-weight-semibold);
   }

@@ -9,6 +9,7 @@ import { stagesChanged } from '../../src/lib/briefing/stages'
 import { visibleText } from '../../src/lib/briefing/visible-text'
 import { weekStatus } from '../../src/lib/briefing/week-status'
 import { pullRequestsSince } from '../../src/lib/data-source/github'
+import type { ThroughputForecastResult } from '../../src/lib/statistics/forecast'
 import { runningSprintBriefings } from '../../src/lib/statistics/sprint'
 import { madeUpBoard, madeUpCode } from '../../src/lib/workspace/made-up-teams'
 import type { SavedDashboard } from '../../src/lib/workspace/model'
@@ -50,6 +51,14 @@ export interface Briefing {
   sprints: string[]
   /** The weekly status, as "Weekly status" gives it in plain text. */
   week: string
+  /**
+   * What the forecast is made from: how many items were finished on each day.
+   * The command answers from it for the number and the day someone typed, so
+   * neither is handed to this route.
+   */
+  forecast: ThroughputForecastResult
+  /** When the board was read. */
+  readAt: string
   /** What the person should know about this read, such as missing code data. */
   notes: string[]
 }
@@ -100,6 +109,8 @@ export async function buildDashboardBriefing(
     week: visibleText(
       weekMessage(dashboard.name, weekStatus(snapshot, report, sprints)).plain,
     ),
+    forecast: report.forecast,
+    readAt: report.loadedAt.toISOString(),
     notes,
   }
 }

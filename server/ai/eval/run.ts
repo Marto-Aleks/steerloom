@@ -23,6 +23,7 @@ import {
 import { runAgent } from '../agent'
 import { AiClient, type AiUsage } from '../client'
 import { loadAiServerConfig, type AiServerConfig } from '../config'
+import { limitOf } from '../limited'
 import { aiConfigFromKey } from '../workspace-key'
 import {
   EVAL_CONTEXT,
@@ -35,16 +36,24 @@ import { EVAL_CASES, scoreAnswer, type EvalCase } from './cases'
 /*
  * Runs the test questions against the real AI, on the fictional board, and
  * scores each answer. Read-only and offline from Jira and GitHub: the board
- * is in memory. Only the AI provider is called, and that costs money.
+ * is in memory. Only the AI provider is called, and that costs money: without
+ * --tokens it says what it would ask, and asks nothing. Every question once
+ * took about 1.2 million tokens on Claude Sonnet 5.5 (history.csv).
  *
- *   npm run ai:eval                         AI from the environment / .env.local
- *   npm run ai:eval -- --workspace ~/steerloom/steerloom-local/.flowlens
+ *   npm run ai:eval -- --tokens 2000000     stops before its next call once it
+ *                                           has used that many, in and out; AI
+ *                                           from the environment / .env.local
+ *   npm run ai:eval -- --tokens … --openai <model>
+ *                                           that model, with OPENAI_API_KEY
+ *                                           from the same place
+ *   npm run ai:eval -- --tokens … --workspace ~/steerloom/steerloom-local/.flowlens
  *                                           the AI key saved in that app
- *   npm run ai:eval -- --only rework-quiet,standup
- *   npm run ai:eval -- --runs 3             each question three times: answers
+ *   npm run ai:eval -- --tokens … --only rework-quiet,standup
+ *   npm run ai:eval -- --tokens … --runs 3  each question three times: answers
  *                                           vary, so one pass says little
- *   npm run ai:eval -- --no-judge           word checks only, no model grader
- *   npm run ai:eval -- --rejudge .eval/ai-eval-….json
+ *   npm run ai:eval -- --tokens … --no-judge
+ *                                           word checks only, no model grader
+ *   npm run ai:eval -- --tokens … --rejudge .eval/ai-eval-….json
  *                                           grade a saved run again with
  *                                           today's checks (add --record to
  *                                           keep the line); --rescore does the
@@ -73,6 +82,17 @@ const BOARDS: Record<NonNullable<EvalCase['board']>, AiReportContext> = {
 }
 
 function aiConfig(): AiServerConfig {
+  if (flag('openai')) {
+    const model = option('openai')
+    if (!model || model.startsWith('--'))
+      throw new Error('Name the model: --openai <model>.')
+    const key = localEnvironment().OPENAI_API_KEY?.trim()
+    if (!key)
+      throw new Error(
+        'OPENAI_API_KEY is set neither in the environment nor in .env.local.',
+      )
+    return aiConfigFromKey({ provider: 'openai', apiKey: key, model })
+  }
   const workspace = option('workspace')
   if (!workspace) {
     const fromEnvironment = loadAiServerConfig()
@@ -103,6 +123,50 @@ function aiConfig(): AiServerConfig {
 
 /** ANTHROPIC_API_KEY from the environment or .env.local, read as the app does. */
 const anthropicKey = () => localEnvironment().ANTHROPIC_API_KEY?.trim()
+
+/** Every client of this run: one for each answer, and one for each grade. */
+const clients: AiClient[] = []
+function newClient(config: AiServerConfig): AiClient {
+  const client = new AiClient(config)
+  clients.push(client)
+  return client
+}
+
+/** What they have used so far, from the given one on. */
+function spent(from = 0) {
+  const total = {
+    requests: 0,
+    inputTokens: 0,
+    cachedTokens: 0,
+    outputTokens: 0,
+  }
+  for (const client of clients.slice(from)) {
+    const usage = client.usage()
+    total.requests += usage.requests
+    total.inputTokens += usage.inputTokens
+    total.cachedTokens += usage.cachedTokens
+    total.outputTokens += usage.outputTokens
+  }
+  return total
+}
+
+/** The most tokens this run may use, in and out; cached ones count too. */
+const TOKEN_LIMIT = Number(option('tokens'))
+
+class LimitReached extends Error {}
+
+/** Before every call that costs money. */
+function withinLimit() {
+  const { inputTokens, outputTokens } = spent()
+  if (inputTokens + outputTokens >= TOKEN_LIMIT)
+    throw new LimitReached(
+      `${inputTokens + outputTokens} tokens used, and ${TOKEN_LIMIT} is the limit.`,
+    )
+  if (clients.some((client) => client.usage().unreported))
+    throw new LimitReached(
+      'The AI service does not say how many tokens it uses, so no limit can be kept.',
+    )
+}
 
 /** "38400 in (31000 cached), 2100 out": what the provider counted. */
 function tokens(
@@ -241,7 +305,7 @@ async function ask(
   const board = evalBoard()
   const context = BOARDS[test.board ?? 'kanban']
   // One client per answer, so its counts are that answer's cost.
-  const client = new AiClient(config)
+  const client = newClient(config)
   const started = Date.now()
   let answer = ''
   let card: AnswerCard | undefined
@@ -261,7 +325,8 @@ async function ask(
       ],
       boardAllowed: !test.declined,
       boardDeclined: test.declined === true,
-      report: () => undefined,
+      // Told before every call of the model.
+      report: withinLimit,
       signal: AbortSignal.timeout(240_000),
     })
     const given = result.seen as SeenEvidence | undefined
@@ -293,6 +358,8 @@ async function ask(
       })
     }
   } catch (caught) {
+    // Not about this question: without tools, or tokens, each one ends so.
+    if (caught instanceof LimitReached || limitOf(config)) throw caught
     error = caught instanceof Error ? caught.message : String(caught)
   }
   const seconds = Math.round((Date.now() - started) / 1000)
@@ -306,13 +373,15 @@ async function ask(
         calculations,
       )
   let graded: Verdict | undefined
-  if (grader && !error && answer)
+  if (grader && !error && answer) {
+    withinLimit()
     graded = await judge(grader, test, answer).catch(
       (caught: unknown): Verdict => ({
         pass: false,
         why: `the grader failed: ${caught instanceof Error ? caught.message : String(caught)}`,
       }),
     )
+  }
   const failures = [
     ...score.failures,
     ...(graded && !graded.pass ? [`grader: ${graded.why}`] : []),
@@ -378,6 +447,7 @@ async function regrade(path: string, grader: AiClient | null) {
     let passes = 0
     const failures = new Set<string>()
     for (const run of runs) {
+      if (grader) withinLimit()
       const score = scoreAnswer(
         test,
         run.answer,
@@ -408,6 +478,8 @@ async function regrade(path: string, grader: AiClient | null) {
   console.log(
     `\n${passed} of ${total} runs passed (${grader ? 're-graded by word checks and a model' : 'word checks only, re-scored'})`,
   )
+  if (grader)
+    console.log(`${spent().requests} model calls · ${tokens(spent())}`)
   console.log(
     styleLine(
       saved.results.map((result) => ({
@@ -449,31 +521,34 @@ async function main() {
       `The AI is not set up: ${[...config.missing, ...config.invalid].join(', ')}. Use --workspace with the Steerloom app's .flowlens folder.`,
     )
   const again = option('rejudge')
-  if (again) return regrade(again, new AiClient(config))
   const only = option('only')?.split(',')
   const runsEach = Math.max(1, Math.min(5, Number(option('runs')) || 1))
   const cases = EVAL_CASES.filter((test) => !only || only.includes(test.id))
-  const grader = flag('no-judge') ? null : new AiClient(config)
-  const total = {
-    requests: 0,
-    inputTokens: 0,
-    cachedTokens: 0,
-    outputTokens: 0,
-  }
-  const results = []
+  const graded = !flag('no-judge')
   console.log(
-    `Steerloom AI test questions · ${config.model} · ${cases.length} questions × ${runsEach}${grader ? ' · graded by word checks and a model' : ' · word checks only'}\n`,
+    `Steerloom AI test questions · ${config.model || 'gateway default'} at ${new URL(config.endpoint).host} · ${again ? 'grading a saved run again' : `${cases.length} questions × ${runsEach} · graded by word checks${graded ? ' and a model' : ' only'}`}`,
   )
+  if (!(TOKEN_LIMIT > 0)) {
+    console.log(
+      'Nothing was asked. A run costs money: say how many tokens it may use at most, for example --tokens 2000000.',
+    )
+    return
+  }
+  console.log(`Stops once it has used ${TOKEN_LIMIT} tokens.\n`)
+  if (again) return regrade(again, newClient(config))
+  const results = []
+  /** Why the run ended before its last question. */
+  let ended = ''
   for (const test of cases) {
+    const from = clients.length
     const runs: Run[] = []
-    for (let index = 0; index < runsEach; index++)
-      runs.push(await ask(config, test, grader))
-    for (const run of runs) {
-      total.requests += run.usage.requests
-      total.inputTokens += run.usage.inputTokens
-      total.cachedTokens += run.usage.cachedTokens
-      total.outputTokens += run.usage.outputTokens
+    try {
+      while (runs.length < runsEach)
+        runs.push(await ask(config, test, graded ? newClient(config) : null))
+    } catch (caught) {
+      ended = caught instanceof Error ? caught.message : String(caught)
     }
+    if (!runs.length) break
     const passes = runs.filter((run) => run.pass).length
     const failures = [...new Set(runs.flatMap((run) => run.failures))]
     results.push({
@@ -485,22 +560,26 @@ async function main() {
       runs,
     })
     console.log(
-      `${passes === runs.length ? '✓' : passes ? '~' : '✗'} ${`${passes}/${runs.length}`.padEnd(4)} ${test.id.padEnd(22)} ${String(median(runs.map((run) => run.seconds))).padStart(3)}s  ${runs.map((run) => (run.card ? 'card' : 'text')).join(',')}  ${failures.join('; ')}`,
+      `${passes === runs.length ? '✓' : passes ? '~' : '✗'} ${`${passes}/${runs.length}`.padEnd(4)} ${test.id.padEnd(22)} ${String(median(runs.map((run) => run.seconds))).padStart(3)}s  ${runs.map((run) => (run.card ? 'card' : 'text')).join(',')}  ${tokens(spent(from))}  ${failures.join('; ')}`,
     )
+    if (ended) break
+  }
+  const total = spent()
+  if (ended) {
+    console.log(
+      `\nStopped after ${results.length} of ${cases.length} questions: ${ended}`,
+    )
+    if (!results.length) {
+      console.log(`${total.requests} model calls · ${tokens(total)}`)
+      process.exitCode = 2
+      return
+    }
   }
   const totalRuns = results.reduce((sum, result) => sum + result.runs.length, 0)
   const passedRuns = results.reduce((sum, result) => sum + result.passes, 0)
   const seconds = median(
     results.flatMap((result) => result.runs.map((run) => run.seconds)),
   )
-  // The grader's own calls are part of what a run costs.
-  const graderUsage = grader?.usage()
-  if (graderUsage) {
-    total.requests += graderUsage.requests
-    total.inputTokens += graderUsage.inputTokens
-    total.cachedTokens += graderUsage.cachedTokens
-    total.outputTokens += graderUsage.outputTokens
-  }
   console.log(
     `\n${passedRuns} of ${totalRuns} runs passed · ${results.filter((result) => result.passes === result.runs.length).length} of ${results.length} questions passed every run`,
   )
@@ -550,7 +629,7 @@ async function main() {
   console.log(`Answers: ${markdown}`)
 
   // One line per full run, kept with the code: a release against the last.
-  if (!only && !flag('no-record')) {
+  if (!only && !ended && !flag('no-record')) {
     if (!existsSync(HISTORY)) writeFileSync(HISTORY, `${HISTORY_COLUMNS}\n`)
     appendFileSync(
       HISTORY,
@@ -571,7 +650,7 @@ async function main() {
     )
     console.log(`Recorded in ${HISTORY}`)
   }
-  process.exitCode = passedRuns === totalRuns ? 0 : 1
+  process.exitCode = ended ? 2 : passedRuns === totalRuns ? 0 : 1
 }
 
 main().catch((caught: unknown) => {

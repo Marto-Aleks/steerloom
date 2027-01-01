@@ -1,33 +1,54 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import { parseCommand } from '../../../../server/local/cli'
 import { flowMessage } from '../../../lib/briefing/message'
 import { codeReview, computeReport } from '../../../lib/briefing/report'
 import { DEMO_FILTERS, demoSnapshot } from '../../../lib/workspace/demo'
 import { demoCodeTrail } from '../../../lib/workspace/demo-github'
+import {
+  commandsFor,
+  OWN_FOLDER,
+  WINDOWS,
+} from '../../../lib/workspace/install-commands'
 import { CommandSection } from './CommandSection'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 const LOCAL = '/?hosted=1&page=local'
 
-it('shows the commands and where to set them up', () => {
+it('says what can be added to the command, and where to set it up', () => {
   render(<CommandSection localHref={LOCAL} />)
-  const section = screen.getByRole('region', {
-    name: 'One command. Today’s briefing.',
-  })
+  const section = within(
+    screen.getByRole('region', { name: 'One command. Today’s briefing.' }),
+  )
+  expect(section.getByText('Add to it:')).toBeInTheDocument()
+  const added = section.getAllByRole('term').map((term) => term.textContent!)
+  expect(added).toEqual(['--items 40', '--sprint', '--week'])
+  // The program knows each of them, after a dashboard's name.
+  for (const option of added)
+    expect(
+      parseCommand(['brief', 'Checkout', ...option.split(' ')]),
+    ).toMatchObject({ run: 'brief', name: 'Checkout' })
   expect(
-    within(section)
-      .getAllByRole('term')
-      .map((term) => term.textContent),
-  ).toEqual([
-    'steerloom boards',
-    'steerloom brief "Checkout"',
-    'steerloom brief "Checkout" --sprint',
-    'steerloom brief "Checkout" --week',
-  ])
-  expect(
-    within(section).getByRole('link', { name: /Set it up on your computer/ }),
+    section.getByRole('link', { name: /Set it up on your computer/ }),
   ).toHaveAttribute('href', LOCAL)
+})
+
+it('types the command as it works on the visitor’s own system', () => {
+  for (const [userAgent, form] of [
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)', OWN_FOLDER],
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', WINDOWS],
+  ] as const) {
+    vi.stubGlobal('navigator', { userAgent })
+    const { container } = render(<CommandSection localHref={LOCAL} />)
+    expect(container.querySelector('.command-window code')?.textContent).toBe(
+      `${commandsFor(form).brief} "Checkout"`,
+    )
+    cleanup()
+  }
 })
 
 it('shows only what the command prints, each point cut to its first sentence', () => {

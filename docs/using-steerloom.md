@@ -6,15 +6,18 @@ exactly how each metric is calculated. For connecting boards see
 
 ## Workspace and navigation
 
-The top navigation contains **Workspace** and the active **Dashboard**. In
-Supabase workspaces, **All workspaces** uses the same compact navigation
-styling, spacing, hover and keyboard-focus treatment as the workspace tabs.
+Once a briefing is open, the top navigation switches between **Workspace** and
+**Dashboard**. In Supabase workspaces, **All workspaces** uses the same compact
+navigation styling, spacing, hover and keyboard-focus treatment as the
+workspace tabs.
 
-A brand-new workspace shows one clear path: **Let’s create your first
-briefing**, a three-step guide (connect a board → choose what to measure → read
-your briefing) and the Jira, Trello and demo choices. The AI assistant card
-appears once there is a first briefing. On the hosted site, signing in with a
-single workspace (or creating one) opens it directly.
+A brand-new workspace opens on **Connect your board**: the sources, and under
+them **Add your own AI**, which can be set up before a board is connected, or
+later. Beside them a made-up sample team shows what a board tells you. A
+source's form, the list of its boards and the form for an AI key open where the
+sample is; in a narrow window they have the page to themselves until
+**Cancel**. **Explore the demo** opens made-up teams instead. On the hosted
+site, signing in with a single workspace (or creating one) opens it directly.
 
 Once there are dashboards, the workspace shows one card per dashboard, then
 the connections. **Connect another board** adds one from any provider. Compact
@@ -48,12 +51,12 @@ briefing you read last, which reads that board.
 
 What a card's status means:
 
-| Status        | A team without a running sprint                                                                                                                                                                                                                                                                                                                                                                                                                   | With a running sprint                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| **At risk**   | At least two items past the usual limit, a third or more of the active work, and one and a half times this team's own usual share. It needs ten finished items to know what is usual. A week or more without any move on the board, such as a holiday, is not counted while it lasts and for two weeks after, unless such quiet weeks are usual for the team.                                                                                     | The Sprint tab says the sprint is at risk.                       |
-| **Watch**     | There is something to raise; or the 85% date is further away than in each of the last four weeks, by three days and by a fifth; or, by [a clear change](#a-clear-change-or-not) against the period before, fewer items finish or a typical item takes longer. Longer times do not count while the team clearly finishes more. Neither counts while a break without any move on the board, such as a holiday, fills a fifth or more of the period. | There is something to raise, or the sprint is past its end date. |
-| **Too early** | Fewer than ten items finished in the period measured, and nothing to raise.                                                                                                                                                                                                                                                                                                                                                                       | No forecast yet, and nothing to raise.                           |
-| **On track**  | None of these.                                                                                                                                                                                                                                                                                                                                                                                                                                    | None of these.                                                   |
+| Status        | A team without a running sprint                                                                                                                                                                                                                                                                                                                                                                                                                  | With a running sprint                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| **At risk**   | At least two items past the usual limit, a third or more of the active work, and one and a half times this team's own usual share. It needs ten finished items to know what is usual. A week or more without any move on the board, such as a holiday, is not counted while it lasts and for two weeks after, unless such quiet weeks are usual for the team.                                                                                    | The Sprint tab says the sprint is at risk.                       |
+| **Watch**     | There is something to raise; or the 85% date is further away than in each of the last four weeks, by four days and by a fifth; or, by [a clear change](#a-clear-change-or-not) against the period before, fewer items finish or a typical item takes longer. Longer times do not count while the team clearly finishes more. Neither counts while a break without any move on the board, such as a holiday, fills a fifth or more of the period. | There is something to raise, or the sprint is past its end date. |
+| **Too early** | Fewer than ten items finished in the period measured, and nothing to raise.                                                                                                                                                                                                                                                                                                                                                                      | No forecast yet, and nothing to raise.                           |
+| **On track**  | None of these.                                                                                                                                                                                                                                                                                                                                                                                                                                   | None of these.                                                   |
 
 It is a judgement by fixed rules on what the board shows. A team in trouble that
 does not show it on the board can still read **On track**, and a healthy team can
@@ -69,8 +72,9 @@ first, and neither alters boards.
 In the installed app, an **Update available** button appears in the top bar
 when the latest GitHub release of Steerloom is newer (its `latest.json`, from
 `RELEASE` in `server/http/release.ts`). It opens what is new and the update
-command to paste into Terminal or PowerShell:
-`steerloom stop; npm install -g --ignore-scripts steerloom@latest; steerloom`
+command to paste into Terminal or PowerShell, typed the way this copy was
+installed (`server/local/command-form.ts`). On Windows, for example:
+`steerloom.cmd stop; npm.cmd install -g --ignore-scripts steerloom@latest; steerloom.cmd`
 (nothing runs while it installs). Nothing updates by itself: Steerloom reads
 the release's version and notes, downloads no program files and replaces none,
 and the sheet has no button that installs. Copies set up before the npm
@@ -89,7 +93,7 @@ visit.
 
 ## Dashboards and flow analysis
 
-1. Connect Jira, Trello or Azure DevOps (Azure Boards) and select up to ten
+1. Connect Jira, Trello or Azure DevOps (Preview) and select up to ten
    boards at a time, or explore the demo: three made-up teams on your own
    computer, one on the hosted site.
 2. Configure the measured workflow stages, item types, and analysis period.
@@ -137,8 +141,9 @@ headline while you have one.
 The briefing reads top to bottom with each fact shown once: the headline; the
 items past the usual limit, where "newly late" marks those that passed it
 since the last working day, with **Where work sits now** beside them; **Needs a
-decision today**, one row per signal; **When current work could finish**, which
-says what the 85% date was on that day if it moved, and
+decision today**, one row per signal; **When will it be done?**, the
+[forecast](#forecast) for any number of items or any day, which says what the
+85% date was on that day if it moved, and
 [why it moved](#why-the-date-moved); and **How the team is trending**, three numbers
 (throughput, cycle time, usual limit) with
 [a change against the previous period](#a-clear-change-or-not) where there is a
@@ -167,7 +172,7 @@ below is not shown as a label; it decides which headline is used:
   or a critical signal fired.
 - **Watch**: a warning signal (for example work piling up in one stage or a
   throughput drop), the 85% date further away than in each of the last four
-  weeks (by three days and by a fifth), fewer items finishing or a typical item
+  weeks (by four days and by a fifth), fewer items finishing or a typical item
   taking longer than in the previous period by
   [a clear change](#a-clear-change-or-not), or fewer than ten finished items.
 - **Steady**: none of the above.
@@ -347,24 +352,35 @@ steerloom boards
 steerloom brief "Checkout"
 steerloom brief "Checkout" --sprint
 steerloom brief "Checkout" --week
+steerloom brief "Checkout" --items 40 --by 2027-03-31
 ```
 
-The first lists your saved dashboards. The second prints one briefing; part of
-the name is enough, and with one dashboard you can leave the name out. The
-third prints the message of the running sprint, or one for each when several
-run. The fourth prints the weekly status, without item titles; `--week` and
-`--sprint` do not go together. **Get the Terminal command** (PowerShell on Windows) in a briefing's ⋯
-menu has the command for that dashboard, ready to copy.
+`steerloom` stands for the command as it is typed on your computer: usually
+`~/.local/bin/steerloom` on a Mac or Linux, `steerloom.cmd` on Windows.
+
+The first lists your saved dashboards; where it shows an id beside a name, type
+the id. The second prints one briefing; part of the name is enough, and with one
+dashboard you can leave the name out. The third prints the message of the running
+sprint, or one for each when several run. The fourth prints the weekly status,
+without item titles; `--week` and `--sprint` do not go together. **Get the
+Terminal command** (PowerShell on Windows) in a briefing's ⋯ menu has the command
+for that dashboard, ready to copy.
+
+The last one prints what **Copy forecast** copies from the card
+[When will it be done?](#forecast): when 40 items are likely to be done, and how
+many are done by 31 March. Give a whole number from 1 to 2,000, a day up to a
+year ahead, or both. For the one you leave out it takes what the card opens
+with: as many items as are in progress, or the end of the quarter.
 
 The running Steerloom reads the board as it does for the page, with the
 connection and the view settings you saved, and calculates the briefing on
 your computer. The answer alone goes to standard output, and everything about
 it (what is being read, a hint, an error) to standard error, so it can be piped
 or copied. For use in a script, the command ends with 0 when it printed, 1 when
-the running Steerloom did not accept it, is from before the option you used or
-did not show that it is yours, 2
-when none is running, 3 when no dashboard or sprint fits, and 4 when the board
-could not be read.
+the options do not make sense or the running Steerloom did not accept the
+command, is from before the option you used or did not show that it is yours, 2
+when none is running, 3 when no dashboard, sprint or forecast fits, and 4 when
+the board could not be read.
 
 ## Pull requests (GitHub)
 
@@ -619,10 +635,11 @@ expectation with the report scope; investigations remain read-only.
 
 Steerloom AI is optional and uses the workspace's own AI key (see
 [AI key](providers.md#ai-key)). The demo and all metrics work without it.
-Without a key, the panel shows the key form itself to owners and admins (the
-same form as the workspace page's AI assistant card, in a compact layout), so
-a key can be connected without leaving the briefing; once it is checked and
-saved the panel turns into the chat. Members see who can add one.
+A key can be added on the first page, before there is a board. Without one, the
+panel shows the key form itself to owners and admins (the same form as the
+workspace page's AI assistant card, in a compact layout), so a key can be
+connected without leaving the briefing; once it is checked and saved the panel
+turns into the chat. Members see who can add one.
 
 Open **Ask Steerloom AI** from a generated report. It docks as a side panel on
 the right, without dimming the page, so the dashboard stays readable and
@@ -687,14 +704,14 @@ detail; when a limit stops it, the unread keys are listed once at the end.
 Under each answer, the panel lists the items that were checked.
 
 **What-if questions.** Ask what the sprint looks like without an item or with
-one finished, or when a different number of items would be done, and Steerloom
-makes its own forecast again for that plan, in code. The AI quotes the result
-and explains it; it does not work the numbers out itself. On a running sprint
-the answer sets the items and points then likely done beside today's. On any
-board with a forecast it gives the finish dates for that many items, from the
-same daily throughput as the briefing's forecast. A what-if reads nothing from
-the board. Each remaining item keeps its own chance:
-the forecast does not model people being freed up by a change.
+one finished, when 40 items would be done, or how many are done by the end of
+March, and Steerloom makes its own forecast again for that plan, in code. The AI
+quotes the result and explains it; it does not work the numbers out itself. On a
+running sprint the answer sets the items and points then likely done beside
+today's. Each remaining item keeps its own chance: the forecast does not model
+people being freed up by a change. On any board with a forecast it gives the
+figures of the card **When will it be done?** for that number, that day or both
+(see [Forecast](#forecast)). A what-if reads nothing from the board.
 
 **Did we get better?** Ask it since any day ("Did we get better since 1
 October?"), or for any two periods, and Steerloom compares them in code: items
@@ -704,7 +721,8 @@ the equally long time just before or, when the finished work does not go back
 that far, what there is of it, at least four weeks. With less than that, the
 answer is that it is too early to tell. The AI explains the result
 and does not judge it itself. An empty chat offers the question for the start
-of the quarter when the board has the history for it.
+of the quarter when the board has the history for it, and asks how many items
+will be finished by the end of the quarter when there is a forecast.
 
 **What an answer rests on.** Steerloom checks this itself, whichever model
 wrote the answer. On a card, a reason about an item nobody read is marked "Not
@@ -723,13 +741,15 @@ Item keys in answers work like keys everywhere else in Steerloom: they link
 to the item and show its title on hover, including items the assistant read
 that are not in the briefing.
 
-Company AI gateways that do not accept tool definitions are detected on the
-first question and answered with the earlier planner instead: it proposes one
+An AI service that refuses Steerloom's tools is detected on the first question.
+One in OpenAI's style is then asked at its
+[newer address](providers.md#openais-two-addresses), on the same host. Where
+that does not help either, the earlier planner answers instead: it proposes one
 bounded check (named keys, delayed work, outliers, re-entered items or a
 stage), unless board reading is turned off. The panel then says **Limited
-mode**: on that AI service there is no board search, no pull-request lookup,
-no what-if forecast and no comparing of periods. A model or service that
-accepts tool definitions (function calling) ends it.
+mode**: there is no board search, no pull-request lookup, no what-if forecast
+and no comparing of periods. It also says why, and
+[what helps](providers.md#limited-mode).
 
 Neither the agent nor the planner writes its own JQL or WIQL, sees
 credentials, or writes to the board. A busy or overloaded AI service (408,
@@ -757,38 +777,69 @@ provider.
 
 ### Forecast
 
-When you ask Steerloom AI "when will we finish the current work?" or "how much
-will we finish in the next two weeks?", the answer comes from a forecast that
-Steerloom calculates, not from the AI's own arithmetic. The AI only explains
-it. The same forecast appears on the dashboard as **When current work could
-finish**, under **Where work sits now**: the 85% date as the headline, all four
-confidence levels on a timeline, and how many items are likely to finish in the
-next 14 days (including current work).
+The card **When will it be done?** answers two questions, and both can be
+changed in place:
 
-How it works: Steerloom looks at how many items left the selected columns on
+- **The next 40 items: 85% likely by 14 Apr.** Type any number from 1 to 2,000.
+  The card opens with as many items as are in progress now, and a link goes back
+  to that number. A timeline shows the dates at 50%, 70%, 85% and 95%, or "over a
+  year".
+- **By 31 Mar: at least 34 items (85%), about 52 (50%).** Choose any day up to a
+  year ahead; the first is the day after the board was read, counted in UTC. It
+  opens with the end of the quarter, or of the next one when that is less than
+  four weeks away.
+
+The card opens the briefing when nothing else needs a decision. Otherwise it
+stands below the signals, and the sentence under the headline gives its date
+with a link to it.
+
+**Everything the team finishes counts**, also work that starts later. The
+forecast knows how many items get done, not which ones, so it never says when
+one certain item or one project is done. **A single project usually takes
+longer** than its number of items suggests, because the team finishes other work
+in between. It was measured on four public trackers, with about 320 projects of
+37 teams, each with at least five items open: on the 85% date for that number of
+items, some of them were still open in 90 of 100 cases. Asking for more items, by
+the project's share of the team's work, is no cure: such a date held in 60 of 100
+cases.
+
+**Copy forecast** puts both answers on the clipboard, with the team's name and
+the day the board was read. It needs no AI key. What you type is not saved. On
+your own computer, [a command](#in-terminal-or-powershell) prints the same text.
+
+**Steerloom AI gives the same answers.** Ask it in your own words, such as "Can
+we finish 40 items by 31 March?": Steerloom makes the calculation of the card,
+and for a number and a day together also gives the chance in percent. The AI
+explains the result and does not work it out itself.
+
+**How it works.** Steerloom looks at how many items left the selected columns on
 each calendar day of the last eight weeks (days with nothing finished count
-too). It then plays out 10,000 possible futures by drawing random days from that
-history. The result is a range with confidence levels:
+too). It then plays the time ahead 10,000 times by drawing random days from that
+history. "85% likely" means that 85 of 100 of these runs got there. The same
+days are drawn for every question, so more items are never done earlier, and the
+two answers agree. The same board data always gives the same forecast.
 
-- **Finish the current work**: the dates by which as many items as are now in
-  the selected columns are finished in 50%, 70%, 85%, and 95% of the simulated
-  futures. It counts items, so it does not promise the ones in progress by name.
-  Anything later than a year is reported as "beyond a year".
-- **Next two weeks**: at least X items with 85% confidence, and about Y items
-  as the typical (50%) outcome.
+A team's pace does not stay the same for months. So in every run the team is
+also somewhat quicker or slower than in those eight weeks: in two runs of three,
+between two thirds and one and a half times as quick. One fixed number sets how
+much, 0.4 for every team. It moves the 85% date for a few items by days and for
+many items by weeks: on the made-up team Product delivery by about six days for
+nine items and by about four weeks for 40. The 50% dates hardly move.
 
-The AI states the basis it used: the sampled dates, the number of days, and the
-number of finished items. The same board data always gives the same forecast.
-
-Ask "what if nine more items come in?" or "when would five of these be done?"
-and the same simulation runs again for that number of items: for the number in
-progress today it gives the dashboard's own dates.
+It was measured with the public finish dates of 30 product teams from 2022 to
+2026: about 1,300 forecasts for past dates, each compared with what happened
+next. Without that number the 85% dates held 78 times in 100 for 10 items and
+73 times for 40; with it, 85 times for both. "At least so many items by a day"
+held 84 to 88 times in 100, for days between two weeks and three months ahead.
+A single team can be above or below that, so Steerloom also checks the forecast
+on your own board.
 
 **Has it been right on this board?** Steerloom makes the same forecast again at
 up to twelve earlier dates, a week apart, from the board history as it was
 then, and checks both 85% claims against what happened next: did at least that
-many items finish in the following 14 days, and was all the work in progress
-then finished by the 85% date. An 85% claim should hold about 85% of the time.
+many items finish in the following 14 days, and were as many items as were in
+progress then, whichever they were, finished by the 85% date. An 85% claim
+should hold about 85% of the time.
 Ask Steerloom AI whether the forecast can be trusted and it answers with these
 counts. When either claim held less than 70% of the time, it says the forecast
 has been too hopeful on this board; with fewer than six checks it says there is
@@ -797,14 +848,15 @@ direction, not a precise rate. Nothing on the dashboard changes because of it.
 
 What it means and what it does not:
 
-- It assumes the next weeks look like the sampled weeks. Holidays, team changes,
-  or a shift in the kind of work are not known to it.
+- It assumes that the time ahead looks roughly like the last eight weeks.
+  Holidays, people who join or leave, and a shift in the kind of work are not
+  known to it.
 - It counts items, not size, and does not know which items are blocked or
   waiting on someone else.
 - It is a range, not a promise. Plan against the 85% date when a commitment
   matters; the 50% date is a coin flip.
-- It is not shown when there is too little history: fewer than 14 days of
-  history or fewer than 10 finished items in the sampled window.
+- With too little history, fewer than 14 days or fewer than 10 finished items in
+  the last eight weeks, the card says so and gives no date.
 
 ### Why the date moved
 

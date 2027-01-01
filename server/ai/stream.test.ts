@@ -4,6 +4,7 @@ import { afterEach, expect, it } from 'vitest'
 import { readProgressResponse } from '../../src/lib/progress'
 import {
   AiClient,
+  isDeclined,
   learnedStyles,
   nonStreamingEndpoints,
   readAgentStep,
@@ -73,6 +74,19 @@ it('puts an OpenAI stream back together: text and a tool call', async () => {
       { id: 'call_1', name: 'get_items', args: { keys: ['FICT-1'] } },
     ],
   })
+})
+
+it('hears a model that declines in an OpenAI stream', async () => {
+  const payload = await readStreamedPayload(
+    sse([
+      { choices: [{ delta: { refusal: 'I cannot ' } }] },
+      { choices: [{ delta: { refusal: 'help with that.' } }] },
+      { choices: [{ delta: {}, finish_reason: 'stop' }] },
+    ]),
+    'openai',
+    () => undefined,
+  )
+  expect(isDeclined(payload)).toBe(true)
 })
 
 it('puts an Anthropic stream back together, with the stop reason', async () => {

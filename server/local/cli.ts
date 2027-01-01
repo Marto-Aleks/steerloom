@@ -1,3 +1,5 @@
+import type { Commands } from '../../src/lib/workspace/install-commands'
+
 /*
  * What `steerloom …` was asked to do. With npm the command is typed by a
  * person: plain words. The flags are what the earlier installer's start
@@ -10,6 +12,9 @@ export interface BriefRequest {
   sprint: boolean
   /** The weekly status instead of the flow briefing. */
   week: boolean
+  /** The forecast instead: for this many items, by this day, or both. As typed. */
+  items?: string
+  by?: string
 }
 
 export type Command =
@@ -47,22 +52,22 @@ export function parseCommand(argv: string[]): Command {
   if (first === 'status') return { run: 'status' }
   if (first === 'boards') return { run: 'boards' }
   if (first === 'brief') {
-    const options = ['--sprint', '--week']
-    const unknown = rest.find(
-      (word) => word.startsWith('--') && !options.includes(word),
-    )
-    return unknown
-      ? { run: 'help', unknown: `brief ${unknown}` }
-      : {
-          run: 'brief',
-          // A name of several words works without quotation marks too.
-          name: rest
-            .filter((word) => !options.includes(word))
-            .join(' ')
-            .trim(),
-          sprint: rest.includes('--sprint'),
-          week: rest.includes('--week'),
-        }
+    const asked: BriefRequest = { name: '', sprint: false, week: false }
+    const words = [...rest]
+    for (let word = words.shift(); word !== undefined; word = words.shift()) {
+      const [, option, value] = /^--(items|by)(?:=(.*))?$/.exec(word) ?? []
+      if (option === 'items' || option === 'by')
+        // A forgotten value is not the option that follows.
+        asked[option] =
+          value ?? (words[0]?.startsWith('--') ? '' : (words.shift() ?? ''))
+      else if (word === '--sprint') asked.sprint = true
+      else if (word === '--week') asked.week = true
+      else if (word.startsWith('--'))
+        return { run: 'help', unknown: `brief ${word}` }
+      // A name of several words works without quotation marks too.
+      else asked.name = `${asked.name} ${word}`.trim()
+    }
+    return { run: 'brief', ...asked }
   }
   if (first === 'uninstall')
     return { run: 'uninstall', data: rest.includes('--data') }
@@ -120,7 +125,9 @@ export function oldNodeWarning(
   return undefined
 }
 
-export const HELP = `Steerloom on this computer.
+/** What the command can do, and how it is typed on this computer. */
+export const help = ({ start, update, remove }: Commands) =>
+  `Steerloom on this computer.${start === 'steerloom' ? '' : ` Where it says steerloom, type ${start}`}
 
   steerloom              start Steerloom and open it in your browser
   steerloom stop         stop it
@@ -129,8 +136,10 @@ export const HELP = `Steerloom on this computer.
   steerloom brief NAME   print a dashboard's briefing, ready to paste: the
                          text of Copy briefing, with no item titles and no
                          people's names. Steerloom must be running; add
-                         --sprint for the sprint's message, or --week for
-                         the weekly status
+                         --sprint for the sprint's message, --week for the
+                         weekly status, or --items 40, --by YYYY-MM-DD or
+                         both to ask when so many items will be done and how
+                         many are done by that day
   steerloom uninstall    stop it and remove what earlier installs left;
                          add --data to remove your Steerloom data too
   steerloom version      the installed version
@@ -139,6 +148,6 @@ Options for start, as in: steerloom start --no-open
   --no-open              start without opening the browser
   --foreground           stay in this window (stop with Ctrl+C)
 
-Update:   steerloom stop; npm install -g --ignore-scripts steerloom@latest; steerloom
-Remove:   steerloom uninstall, then npm uninstall -g steerloom
+Update:   ${update}
+Remove:   ${remove}
 `

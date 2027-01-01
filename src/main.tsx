@@ -30,6 +30,9 @@ const UsagePage = lazy(() =>
   })),
 )
 const usagePage = params.get('hosted') === '1' && params.get('page') === 'usage'
+// Installed from one of the website's own pages, the app would be the website.
+const websitePage =
+  openDemo || (params.get('hosted') === '1' && !params.get('workspace'))
 
 const root = createRoot(document.getElementById('root')!)
 
@@ -59,7 +62,7 @@ function renderApp(extra?: React.ReactNode) {
       {feedbackAvailable() && (
         <div className="corner-actions">
           <FeedbackButton />
-          <InstallAppButton />
+          {!websitePage && <InstallAppButton />}
         </div>
       )}
       {extra}

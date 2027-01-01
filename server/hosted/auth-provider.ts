@@ -14,6 +14,8 @@ export interface SupabaseTokens {
 }
 export interface SupabaseAuthProvider {
   database: HostedSupabase
+  /** Whether the service is there: any answer but an error of its own counts. */
+  answers(): Promise<boolean>
   authorize(verifier: string): string
   exchange(code: string, verifier: string): Promise<SupabaseTokens>
   login(email: string, password: string): Promise<SupabaseTokens>
@@ -167,6 +169,22 @@ export function supabaseAuthProvider(
   }
   return {
     database: new HostedSupabase(config, transport),
+    async answers() {
+      try {
+        const { status, body } = await transport(
+          `${config.supabaseUrl}/auth/v1/health`,
+          {
+            redirect: 'error',
+            signal: AbortSignal.timeout(3000),
+            headers: { apikey: config.publishableKey },
+          },
+        )
+        await body?.cancel()
+        return status < 500
+      } catch {
+        return false
+      }
+    },
     authorize(verifier) {
       const url = new URL(`${config.supabaseUrl}/auth/v1/authorize`)
       url.search = new URLSearchParams({

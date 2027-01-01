@@ -4,7 +4,10 @@ import type {
   AiPullRequestEvidence,
 } from '../../../src/lib/ai/pull-request-evidence'
 import { toFinishedWork } from '../../../src/lib/ai/compare-periods'
-import type { AiJiraIssueEvidence } from '../../../src/lib/ai/jira-evidence'
+import {
+  toSubtasks,
+  type AiJiraIssueEvidence,
+} from '../../../src/lib/ai/jira-evidence'
 import type {
   AiForecast,
   AiReportContext,
@@ -54,6 +57,15 @@ const base = (
   components: ['Web shop'],
   updatedAt: at(updatedDaysAgo),
 })
+
+/** What else the next sprint holds: nobody has started on it. */
+const PLANNED: Array<[key: string, summary: string, points: number]> = [
+  ['EVAL-112', 'Order history: filter by year', 8],
+  ['EVAL-113', 'Gift cards at checkout', 8],
+  ['EVAL-114', 'Product page: stock per store', 8],
+  ['EVAL-115', 'Returns: print the label at home', 5],
+  ['EVAL-116', 'Newsletter sign-up in the footer', 5],
+]
 
 /** The items, in full detail. Overview reads see fewer fields. */
 export const EVAL_ITEMS: AiJiraIssueEvidence[] = [
@@ -138,12 +150,13 @@ export const EVAL_ITEMS: AiJiraIssueEvidence[] = [
       'Save basket between sessions',
       'Code Review',
       'Dara Novak',
-      6,
+      5.5,
     ),
     createdAt: at(27),
+    // The card followed the pull request late, after it was flagged.
     history: [
       move(25, 'To Do', 'In Progress'),
-      move(12, 'In Progress', 'Code Review'),
+      move(5.5, 'In Progress', 'Code Review'),
     ],
     comments: [
       comment(
@@ -193,38 +206,18 @@ export const EVAL_ITEMS: AiJiraIssueEvidence[] = [
     description:
       'Customers choose a delivery day at checkout. Acceptance: 1) weekdays for the next 14 days; 2) cut-off at 14:00; 3) price per day; 4) unavailable days greyed out; 5) works on mobile; 6) shown on the receipt; 7) shown on the tracking page; 8) weekend slots; 9) bank holiday rules.',
     history: [move(34, 'To Do', 'In Progress')],
-    subtasks: [
-      {
-        key: 'EVAL-171',
-        summary: 'Day picker UI',
-        status: 'Done',
-        issueType: 'Sub-task',
-      },
-      {
-        key: 'EVAL-172',
-        summary: 'Cut-off logic',
-        status: 'Done',
-        issueType: 'Sub-task',
-      },
-      {
-        key: 'EVAL-173',
-        summary: 'Weekend slots',
-        status: 'In Progress',
-        issueType: 'Sub-task',
-      },
-      {
-        key: 'EVAL-174',
-        summary: 'Bank holiday rules',
-        status: 'To Do',
-        issueType: 'Sub-task',
-      },
-      {
-        key: 'EVAL-175',
-        summary: 'Tracking page',
-        status: 'To Do',
-        issueType: 'Sub-task',
-      },
-    ],
+    subtasks: toSubtasks(
+      [
+        ['EVAL-171', 'Day picker UI', 'Done'],
+        ['EVAL-172', 'Cut-off logic', 'Done'],
+        ['EVAL-173', 'Weekend slots', 'In Progress'],
+        ['EVAL-174', 'Bank holiday rules', 'To Do'],
+        ['EVAL-175', 'Tracking page', 'To Do'],
+      ].map(([key = '', summary = '', status = '']) => ({
+        subtask: { key, summary, status, issueType: 'Sub-task' },
+        done: status === 'Done',
+      })),
+    ),
     comments: [
       comment(
         25,
@@ -302,6 +295,20 @@ export const EVAL_ITEMS: AiJiraIssueEvidence[] = [
     ],
     history: [move(12, 'To Do', 'In Progress')],
   },
+  ...PLANNED.map(
+    ([key, summary]): AiJiraIssueEvidence => ({
+      key,
+      summary,
+      issueType: 'Story',
+      status: 'To Do',
+      statusCategory: 'To Do',
+      priority: 'Medium',
+      assignee: null,
+      components: ['Web shop'],
+      createdAt: at(20),
+      updatedAt: at(20),
+    }),
+  ),
 ]
 
 const pr = (ref: string, fields: Partial<AiPullRequest>): AiPullRequest => ({
@@ -316,8 +323,9 @@ export const EVAL_CODE: AiItemPullRequests[] = [
   {
     key: 'EVAL-101',
     stage: 'Code Review',
-    daysInStage: 40,
-    ageDays: 48,
+    // Since it was reopened; the day it counted as done is left out.
+    daysInStage: 30,
+    ageDays: 47,
     code: 'review',
     codeQuietDays: 16,
     pullRequests: [
@@ -354,7 +362,7 @@ export const EVAL_CODE: AiItemPullRequests[] = [
   {
     key: 'EVAL-104',
     stage: 'Code Review',
-    daysInStage: 12,
+    daysInStage: 5.5,
     ageDays: 25,
     code: 'approved',
     pullRequests: [
@@ -506,12 +514,12 @@ function evalForecast(): AiForecast {
     // Two more items than a week ago; the pace is the same.
     moved: {
       comparedWith: 'last week',
-      from: '2026-12-23',
-      to: '2027-01-09',
+      from: '2027-01-04',
+      to: '2027-01-22',
       itemsThen: 9,
       itemsNow: 11,
       daysPassed: 7,
-      daysFromWorkInProgress: 10,
+      daysFromWorkInProgress: 11,
       daysFromPace: 0,
     },
   }
@@ -556,7 +564,7 @@ export const EVAL_CONTEXT: AiReportContext = {
     {
       severity: 'critical',
       title: '9 items past the usual 21 days',
-      evidence: 'Oldest: EVAL-101, 48 days in progress, 2.3× the usual.',
+      evidence: 'Oldest: EVAL-101, 47 days in progress, 2.2× the usual.',
       suggestedTeamPrompt:
         'Review the delayed items and agree what to unblock first.',
     },
@@ -730,6 +738,7 @@ export const EVAL_SPRINT_CONTEXT: AiReportContext = {
         { key: 'EVAL-105', points: 3 },
         { key: 'EVAL-108', points: 2 },
         { key: 'EVAL-109', points: 5 },
+        ...PLANNED.map(([key, , points]) => ({ key, points })),
       ],
       planned: 44,
       unestimatedItems: 0,
@@ -740,7 +749,7 @@ export const EVAL_SPRINT_CONTEXT: AiReportContext = {
     },
     pointsPredictTime: {
       verdict: 'no',
-      estimatedItems: 30,
+      estimatedItems: 22,
       smallUpToPoints: 3,
       smallMedianDays: 11,
       largeMedianDays: 9,

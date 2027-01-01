@@ -15,13 +15,14 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import type {
-  SavedDashboard,
-  WorkspaceAiSettings,
-  WorkspaceGithubSettings,
-  WorkspaceFigmaSettings,
-  WorkspaceConnection,
-  WorkspaceSession,
+import {
+  UNNAMED_WORKSPACE,
+  type SavedDashboard,
+  type WorkspaceAiSettings,
+  type WorkspaceGithubSettings,
+  type WorkspaceFigmaSettings,
+  type WorkspaceConnection,
+  type WorkspaceSession,
 } from '../../src/lib/workspace/model'
 import { aiKeySummary, type AiKeySecret } from '../ai/workspace-key'
 import { githubSummary, type GithubSecret } from '../github/workspace-github'
@@ -190,7 +191,7 @@ export class WorkspaceStore {
       id,
       username: `google-${id.slice(0, 12)}`,
       google: { subject, email },
-      workspaceName: 'My workspace',
+      workspaceName: UNNAMED_WORKSPACE,
       needsWorkspaceName: true,
       connections: [],
       dashboards: [],

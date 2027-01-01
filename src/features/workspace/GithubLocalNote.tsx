@@ -1,4 +1,5 @@
 import { GlassPanel, StatusBadge } from '../../components/ui'
+import { LOCAL_SETUP } from '../../lib/workspace/site-links'
 
 /*
  * GitHub runs in the local version only: company GitHub is usually inside the
@@ -6,14 +7,13 @@ import { GlassPanel, StatusBadge } from '../../components/ui'
  * own computer. These say so on the hosted site, where the code view would
  * otherwise be invisible, and point to the local setup page.
  */
-export const LOCAL_SETUP_HREF = '/?hosted=1&page=local'
 
 /** Under the code view on a hosted demo board. */
 export function DemoCodeHint() {
   return (
     <>
       This is demo data. To see your own repositories,{' '}
-      <a href={LOCAL_SETUP_HREF}>run Steerloom on your computer</a>: your GitHub
+      <a href={LOCAL_SETUP}>run Steerloom on your computer</a>: your GitHub
       token stays there.
     </>
   )
@@ -44,8 +44,7 @@ export function GithubLocalCard() {
           </div>
           <p className="body-copy">
             GitHub connects in the local version, so your token stays on your
-            computer.{' '}
-            <a href={LOCAL_SETUP_HREF}>Run Steerloom on your computer</a>
+            computer. <a href={LOCAL_SETUP}>Run Steerloom on your computer</a>
           </p>
         </div>
         {/* The same slot and mark as the local version's GitHub card. */}

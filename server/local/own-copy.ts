@@ -10,6 +10,7 @@ import {
   readAccess,
   type Access,
 } from './access-key'
+import type { Layout } from './home'
 
 /*
  * How a typed `steerloom` command finds the Steerloom that is running, and
@@ -164,8 +165,11 @@ export async function findCopy(
 }
 
 /** What to do about a Steerloom that could not prove whose it is. */
-export const notProven = (port: number, home: string) =>
-  `The Steerloom at ${addressOf(port)} did not show that it is yours. If it is an earlier version, type steerloom to replace it. If not, choose another STEERLOOM_PORT in ${join(home, '.env.local')}.`
+export const notProven = (
+  port: number,
+  { home, commands }: Pick<Layout, 'home' | 'commands'>,
+) =>
+  `The Steerloom at ${addressOf(port)} did not show that it is yours. If it is an earlier version, type ${commands.start} to replace it. If not, choose another STEERLOOM_PORT in ${join(home, '.env.local')}.`
 
 /** The same, when `steerloom` could not replace it. */
 export const notReplaced = (port: number, home: string) =>

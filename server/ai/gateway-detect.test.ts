@@ -22,6 +22,8 @@ interface Gateway {
   path: RegExp
   needsVersion?: boolean
   anthropic?: boolean
+  /** Answers in the shape of OpenAI's newer address. */
+  newer?: boolean
 }
 
 function standIn(gateway: Gateway) {
@@ -66,10 +68,23 @@ function standIn(gateway: Gateway) {
         statusCode: 200,
         data: gateway.anthropic
           ? { model: 'claude-sonnet', content: [{ type: 'text', text: 'OK' }] }
-          : {
-              model: 'gpt-company',
-              choices: [{ message: { role: 'assistant', content: 'OK' } }],
-            },
+          : gateway.newer
+            ? {
+                object: 'response',
+                model: 'gpt-company',
+                status: 'completed',
+                output: [
+                  {
+                    type: 'message',
+                    role: 'assistant',
+                    content: [{ type: 'output_text', text: 'OK' }],
+                  },
+                ],
+              }
+            : {
+                model: 'gpt-company',
+                choices: [{ message: { role: 'assistant', content: 'OK' } }],
+              },
       }
     })
     .persist()
@@ -77,11 +92,13 @@ function standIn(gateway: Gateway) {
 }
 
 const key = 'fictional-company-key'
-const save = (endpoint: string, agent: MockAgent) =>
+const save = (endpoint: string, agent: MockAgent, model = '') =>
   connectAiKey(
-    readAiKeyInput({ provider: 'custom', apiKey: key, endpoint }, undefined, {
-      requireModel: false,
-    }),
+    readAiKeyInput(
+      { provider: 'custom', apiKey: key, endpoint, model },
+      undefined,
+      { requireModel: false },
+    ),
     { dispatcher: agent },
   )
 
@@ -135,6 +152,44 @@ describe('finding how a company AI gateway wants to be called', () => {
       format: 'anthropic',
       keyHeader: 'x-api-key',
       endpoint: 'https://gateway.example.com/anthropic/v1/messages',
+    })
+  })
+
+  it('finds OpenAI’s newer address where a gateway has only that', async () => {
+    const { agent, calls } = standIn({
+      key,
+      header: 'authorization',
+      path: /^\/v1\/responses$/,
+      newer: true,
+    })
+    const saved = await save('https://gateway.example.com/v1', agent)
+    expect(saved).toMatchObject({
+      format: 'openai',
+      keyHeader: 'authorization',
+      endpoint: 'https://gateway.example.com/v1/responses',
+      model: 'gpt-company',
+    })
+    // Asked last, after every address that was there before it.
+    const asked = calls.filter((call) => call.startsWith('POST'))
+    expect(asked.at(-1)).toBe('POST /v1/responses')
+    expect(asked.length).toBeLessThanOrEqual(12)
+  })
+
+  it.each([
+    ['https://gateway.example.com/azure/openai/deployments/team-model', ''],
+    ['https://gateway.example.com/azure/openai', 'team-model'],
+  ])('names the deployment there as the model: %s', async (endpoint, model) => {
+    const { agent } = standIn({
+      key,
+      header: 'api-key',
+      path: /^\/azure\/openai\/v1\/responses$/,
+      newer: true,
+    })
+    expect(await save(endpoint, agent, model)).toMatchObject({
+      format: 'openai',
+      keyHeader: 'api-key',
+      endpoint: 'https://gateway.example.com/azure/openai/v1/responses',
+      model: 'team-model',
     })
   })
 

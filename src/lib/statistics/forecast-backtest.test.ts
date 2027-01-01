@@ -107,6 +107,31 @@ describe('backtestForecast', () => {
     )
   })
 
+  it('counts whichever items the team finished, not the ones in progress then', () => {
+    // One item a day for months, and one of the first day that never moves.
+    const { snapshot, now } = board(
+      140,
+      (day) => (day === 0 ? 2 : 1),
+      (day) => day > 0,
+    )
+    expect(
+      backtestForecast(snapshot, ['progress-column'], now)?.finishCurrentWork,
+    ).toEqual({ checked: 12, held: 12 })
+  })
+
+  it('checks a date once it has passed, whether or not it is kept already', () => {
+    // With thirty items waiting, the 85% date lies seven weeks ahead: the
+    // half of the dates that has not come yet says nothing.
+    const { snapshot, now } = board(
+      140,
+      (day) => (day === 0 ? 30 : 1),
+      (day) => day > 0,
+    )
+    const result = backtestForecast(snapshot, ['progress-column'], now)
+    expect(result?.nextTwoWeeks.checked).toBe(12)
+    expect(result?.finishCurrentWork).toEqual({ checked: 6, held: 6 })
+  })
+
   it('gives no verdict on a board with too little history', () => {
     const { snapshot, now } = board(50, () => 1)
     const result = backtestForecast(snapshot, ['progress-column'], now)

@@ -183,6 +183,9 @@ export interface WorkspaceFigmaSettings {
   connected: true
 }
 
+/** What a workspace is called until somebody names it: nothing to show. */
+export const UNNAMED_WORKSPACE = 'My workspace'
+
 export interface WorkspaceSession {
   workspaceId?: string
   workspaceRole?: 'owner' | 'admin' | 'member'
@@ -201,10 +204,11 @@ export interface WorkspaceSession {
   github?: WorkspaceGithubSettings
   figma?: WorkspaceFigmaSettings
   /**
-   * `steerloom brief` prints this workspace's briefings: this copy came with
-   * npm, so the command is there, and this is its owner's session.
+   * `steerloom brief`, as it is typed on this computer, where it prints this
+   * workspace's briefings: this copy came with npm, so the command is there,
+   * and this is its owner's session.
    */
-  briefCommand?: true
+  briefCommand?: string
 }
 
 export function readDashboard(value: unknown): SavedDashboard {

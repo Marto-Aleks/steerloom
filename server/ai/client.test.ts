@@ -236,6 +236,11 @@ describe('on-prem AI response parsing', () => {
     expect(prompt).toContain('without reading the board')
     expect(prompt).toContain('Add a "rules-out" reason')
     expect(prompt).toContain('options: two or three different ways forward')
+    // A card that holds together: no opposite advice, nothing surer than read
+    expect(prompt).toContain(
+      'Recommend two options only when both can be done together',
+    )
+    expect(prompt).toContain('A small chance means unlikely, never "cannot"')
     expect(prompt).toContain('never "Ana pushes the changes"')
     expect(prompt).toContain('The chat panel shows plain text')
     expect(prompt).toContain('**bold** for the key phrase')
@@ -250,6 +255,27 @@ describe('on-prem AI response parsing', () => {
     expect(prompt).not.toContain('decisive delivery chief of staff')
     expect(prompt).not.toContain('CHIEF_OF_STAFF_RESPONSE_CONTRACT')
     expect(prompt).not.toContain('Bottom line: is mandatory')
+  })
+
+  it('lets the forecast speak for the next items, never for the ones in progress', () => {
+    const prompt = buildAiSystemPrompt(
+      emptyReportContext,
+      getAiSkill('flow-diagnosis'),
+    )
+    expect(prompt).toContain(
+      'It counts the next items the team finishes, whichever they are, also work that starts later',
+    )
+    expect(prompt).not.toMatch(
+      /all of it (?:is finished|finishes)|all the work in progress|current work is likely to finish/,
+    )
+    // Another number and a day: calculated. One project: no date.
+    expect(prompt).toContain(
+      '("40 items by 31 March?") run the tool finish_dates_what_if and quote its figures',
+    )
+    expect(prompt).toContain(
+      'There is no reliable date for one project, epic or release',
+    )
+    expect(prompt).not.toMatch(/twice its items|date for more items/)
   })
 
   it('reads an OpenAI-compatible chat completion', () => {

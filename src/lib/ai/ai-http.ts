@@ -24,6 +24,7 @@ import {
   type AiConversationMessage,
 } from './conversation'
 import { keptMessages } from './kept-chat'
+import type { AiLimit } from './limited-mode'
 
 export type { AiConversationMessage }
 
@@ -33,11 +34,8 @@ export interface AiConfigurationInfo {
   source: 'anthropic' | 'openai' | 'custom' | 'environment' | null
   missing: string[]
   invalid: string[]
-  /**
-   * This AI service refused Steerloom's tools: no board search, no
-   * pull-request lookups, no what-if forecasts, no comparing of periods.
-   */
-  limited?: boolean
+  /** Why this AI service answers without Steerloom's tools, where it does. */
+  limited?: AiLimit
   /** Steerloom on a person's own computer keeps the chat while it runs. */
   keepsChat?: boolean
 }
@@ -49,7 +47,7 @@ interface AiChatResponse {
   unchecked?: string[]
   confirmation?: AiAgentConfirmation
   skill?: AiAgentSkillTrace
-  limited?: boolean
+  limited?: AiLimit
   jira?: {
     requestedKeys: string[]
     checkedKeys: string[]
@@ -74,8 +72,8 @@ export interface AiChatResult {
   jiraLookupSource?: AiJiraLookupSource
   omittedJiraKeys: number
   itemTitles?: Record<string, string>
-  /** The AI service refused Steerloom's tools for this answer. */
-  limited?: boolean
+  /** Why this answer came without Steerloom's tools, where it did. */
+  limited?: AiLimit
 }
 
 export async function getAiConfiguration(
@@ -145,7 +143,7 @@ export async function sendAiChat(
     jiraLookupSource: response.jira?.source,
     omittedJiraKeys: response.jira?.omittedCount ?? 0,
     itemTitles: response.jira?.titles ?? {},
-    ...(response.limited === true ? { limited: true } : {}),
+    ...(response.limited ? { limited: response.limited } : {}),
   }
 }
 

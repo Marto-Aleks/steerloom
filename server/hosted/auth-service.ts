@@ -1,3 +1,4 @@
+import { accountService } from './account-service'
 import type { SessionPersistence } from './session-store'
 import type { createHostedWorkspaceServices } from './workspace-service'
 import { createHash, randomBytes } from 'node:crypto'
@@ -137,6 +138,9 @@ export function createHostedAuthServices(
   } = {},
 ) {
   const { usage, admins = [] } = extras
+  const accounts = provider
+    ? accountService(() => provider.answers())
+    : undefined
   const eventAttempts = attemptLimiter({
     windowMs: 60 * 60_000,
     capacity: LIMITER_KEYS,
@@ -344,6 +348,8 @@ export function createHostedAuthServices(
     if (url.pathname === '/api/hosted/config' && request.method === 'GET') {
       json(response, 200, {
         configured: !!config && !!provider,
+        // Said before anyone types an email that would lead nowhere.
+        ...((await accounts?.state()) === 'paused' ? { paused: true } : {}),
         callbackUrl: `${origin}/api/hosted/auth/callback`,
       })
       return
@@ -827,5 +833,5 @@ export function createHostedAuthServices(
       })
     },
   }
-  return { handle, plugin }
+  return { handle, plugin, accounts }
 }

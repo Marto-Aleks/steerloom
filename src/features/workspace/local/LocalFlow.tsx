@@ -7,8 +7,8 @@ const nodes = [
   {
     kind: 'board',
     tone: 'jira',
-    title: 'Company board',
-    body: 'Stays on your network. Read with your own project-scoped, read-only token.',
+    title: 'Your board',
+    body: 'Jira, Trello or Azure DevOps (Preview).',
   },
   {
     kind: 'runs-anywhere',
@@ -20,19 +20,19 @@ const nodes = [
     kind: 'briefing',
     tone: 'report',
     title: 'Your reports',
-    body: 'Briefings, signals and review drafts open in your browser.',
+    body: 'Briefings and a weekly status, in your browser.',
   },
 ] as const
 
-const wires = ['read-only token', 'calculated in memory']
+const wires = ['reads, never writes', 'calculated in memory']
 
 const guarantees = [
-  'Board token encrypted on this computer',
-  'Your hosted sign-in does not unlock the local app or sync its data',
-  'No telemetry. No write access to your board.',
+  'Tokens and keys are encrypted',
+  'No account, no syncing',
+  'No telemetry',
 ]
 
-/** Company board → Your computer → Your reports data path. */
+/** Your board → Your computer → Your reports data path. */
 export function LocalFlow() {
   return (
     <section
@@ -44,7 +44,7 @@ export function LocalFlow() {
         <h2 id="local-how-title">How local works</h2>
       </div>
       <div className="lp-boundary">
-        <span className="lp-boundary__tag">Inside your organisation</span>
+        <span className="lp-boundary__tag">No Steerloom server</span>
         <div className="lp-flow" role="list">
           {nodes.map((node, index) => (
             <Fragment key={node.title}>
@@ -81,10 +81,10 @@ export function LocalFlow() {
         </span>
         <div>
           <p>
-            <strong>Nothing crosses this line.</strong> Board data is used in
-            memory for your reports and never saved, logged or sent to
-            Steerloom. Optional AI only uses an endpoint your organisation
-            approves.
+            <strong>Board data is never sent to Steerloom.</strong> Items,
+            titles and comments stay in memory: never saved, never logged. If
+            you connect an AI, your questions go to that service with the board
+            data behind them.
           </p>
           <ul className="lp-guarantee__facts">
             {guarantees.map((fact) => (

@@ -1,8 +1,8 @@
 import type { CSSProperties } from 'react'
 import { CopyPicture } from '../../../components/ui'
-import { messageDay } from '../../../lib/briefing/format'
 import { movedDate } from '../../../lib/briefing/since-text'
 import { TeamFace, type TeamFigures } from '../TeamFace'
+import { FORECAST, inDays } from './from-today'
 import { useRevealOnce } from './reveal'
 
 /*
@@ -10,16 +10,9 @@ import { useRevealOnce } from './reveal'
  * copy. The teams are made up; the cards and the button are the app's own, and
  * what they say are the program's own words, held by TeamsSection.test.tsx.
  */
-const inDays = (now: Date, days: number) => {
-  const day = new Date(now)
-  day.setDate(day.getDate() + days)
-  return messageDay(day)
-}
 
 /** The sample teams, their dates counted from today. */
-const teams = (
-  now = new Date(),
-): ReadonlyArray<TeamFigures & { name: string }> => [
+const teams = (): ReadonlyArray<TeamFigures & { name: string }> => [
   {
     name: 'Checkout',
     standing: 'risk',
@@ -33,7 +26,11 @@ const teams = (
         {
           id: 'date',
           label: '85% likely by',
-          ...movedDate(inDays(now, 7), inDays(now, 19)),
+          // Twelve days later, as the picture's description says.
+          ...movedDate(
+            inDays(FORECAST.nineItems - 12),
+            inDays(FORECAST.nineItems),
+          ),
           worse: true,
         },
       ],

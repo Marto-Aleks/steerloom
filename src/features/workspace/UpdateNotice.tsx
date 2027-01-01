@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowDownToLine, Check, Copy } from 'lucide-react'
+import { CommandWords } from '../../components/CommandWords'
 import { UiIcon } from '../../components/UiIcon'
 import { GlassButton, GlassModal } from '../../components/ui'
 
@@ -213,7 +214,9 @@ function UpdateByCommand({ updateUrl }: { updateUrl: string }) {
             Paste this into {windows ? 'PowerShell' : 'Terminal'}
           </p>
           <div className="update-sheet__command">
-            <code aria-live="polite">{text || 'Fetching the command…'}</code>
+            <code aria-live="polite">
+              <CommandWords command={text || 'Fetching the command…'} />
+            </code>
             <GlassButton
               variant="secondary"
               size="compact"

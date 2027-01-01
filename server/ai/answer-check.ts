@@ -2,6 +2,7 @@ import {
   withoutToolData,
   type AiReportContext,
 } from '../../src/lib/ai/report-context'
+import { countedSection } from './counted'
 
 /*
  * What an answer may rest on, whatever model wrote it: the briefing's facts,
@@ -149,4 +150,7 @@ export function untracedFigures(answer: string, seen: SeenEvidence): string[] {
 
 /** Everything in the briefing itself, as the model is given it. */
 export const seenInBriefing = (context: AiReportContext): SeenEvidence =>
-  see(newSeen(), JSON.stringify(withoutToolData(context)))
+  see(
+    see(newSeen(), JSON.stringify(withoutToolData(context))),
+    countedSection(context),
+  )

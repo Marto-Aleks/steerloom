@@ -1,5 +1,15 @@
-import { forecastFrom } from '../statistics/forecast'
+import {
+  chanceByDay,
+  finishDates,
+  forecastDays,
+  itemsByDay,
+  FORECAST_MAX_ITEMS,
+  type FinishDates,
+  type ForecastBasis,
+  type ItemsByDay,
+} from '../statistics/forecast'
 import { confidentAtLeast } from '../statistics/sprint'
+import { isDay } from './compare-periods'
 import type { AiForecast, AiSprintContext } from './report-context'
 
 /*
@@ -140,56 +150,75 @@ export function sprintWhatIf(
   }
 }
 
-export interface FinishDatesWhatIf {
-  items: number
-  /** Finish dates (yyyy-mm-dd); null means beyond a year. */
-  p50: string | null
-  p70: string | null
-  p85: string | null
-  p95: string | null
-  /** Share of runs in which all of them finish within two weeks. */
-  withinTwoWeeksPercent: number
-  /** The briefing's own forecast, for the work in progress today. */
-  now: { items: number; p50: string | null; p85: string | null } | null
-  basis: { from: string; to: string; days: number; finished: number }
+/** What was asked: a number of items, a day (yyyy-mm-dd), or both. */
+export interface FinishQuestion {
+  items?: unknown
+  day?: unknown
 }
 
-/** Most items a what-if forecast is asked for. */
-export const WHAT_IF_MAX_ITEMS = 2_000
+export interface FinishWhatIf {
+  /** When so many items are finished. */
+  finish?: FinishDates
+  /** How many items are finished by the end of the day. */
+  byDay?: ItemsByDay & { day: string }
+  /** Asked for both: the chance (0–100) that so many are finished by then. */
+  chancePercent?: number
+  /** The briefing's own forecast, for as many items as are in progress now. */
+  now: Pick<FinishDates, 'items' | 'p50' | 'p85'> | null
+  basis: ForecastBasis
+}
 
 /**
- * When this many items would be finished, from the same daily throughput
- * the briefing's forecast was drawn from, simulated the same way: for the
- * number of items in progress today it gives the briefing's own dates.
- * Undefined when the briefing has no forecast, or came without its sample.
+ * The two questions of the forecast card, asked in the chat: when a number of
+ * items is finished, and how many are by a day. The same functions on the
+ * same sampled days, so the chat and the card give the same figures. What
+ * cannot be answered comes back as a sentence the model can act on or pass on.
  */
-export function finishDatesWhatIf(
+export function finishWhatIf(
   forecast: AiForecast | undefined,
-  items: number,
-): FinishDatesWhatIf | undefined {
+  asked: FinishQuestion,
+): FinishWhatIf | { problem: string } {
+  const problem = (text: string) => ({ problem: text })
   if (!forecast || 'unavailable' in forecast || !forecast.sampledDaily?.length)
-    return undefined
-  const { basis, sampledDaily } = forecast
-  const finish = forecastFrom(
-    sampledDaily,
-    basis.sampleStart,
-    Math.min(WHAT_IF_MAX_ITEMS, Math.max(1, Math.floor(items))),
-  ).finishCurrentWork
-  if (!finish) return undefined
-  const today = forecast.finishCurrentWork
+    return problem(
+      'This briefing has no finish forecast to make again. Say that the what-if cannot be calculated.',
+    )
+  const { basis, sampledDaily, finishCurrentWork } = forecast
+  // A model may write null for what it leaves out.
+  const given = (value: unknown) =>
+    value !== undefined && value !== null && value !== ''
+  const items = given(asked.items) ? Number(asked.items) : undefined
+  if (
+    items !== undefined &&
+    !(Number.isInteger(items) && items >= 1 && items <= FORECAST_MAX_ITEMS)
+  )
+    return problem(
+      `Give "items" as a whole number from 1 to ${FORECAST_MAX_ITEMS}.`,
+    )
+  const day = given(asked.day) ? asked.day : undefined
+  if (day !== undefined && !isDay(day))
+    return problem('Give "by_day" as yyyy-mm-dd.')
+  if (items === undefined && day === undefined)
+    return problem('Give "items", "by_day", or both.')
+  const { first, last } = forecastDays(basis)
+  if (day !== undefined && (day < first || day > last))
+    return problem(
+      `${day < first ? `${day} does not lie ahead` : `${day} is more than a year away`}: this board was read on ${basis.sampleEndExclusive}, and the forecast answers for days from ${first} to ${last}. ${items === undefined ? 'Say so' : 'Say so, and leave "by_day" out to learn when that many items are finished'}.`,
+    )
+  const sample = [sampledDaily, basis.sampleStart] as const
   return {
-    items: finish.items,
-    p50: finish.p50,
-    p70: finish.p70,
-    p85: finish.p85,
-    p95: finish.p95,
-    withinTwoWeeksPercent: finish.withinTwoWeeksPercent,
-    now: today ? { items: today.items, p50: today.p50, p85: today.p85 } : null,
-    basis: {
-      from: basis.sampleStart,
-      to: basis.sampleEndExclusive,
-      days: basis.sampledDays,
-      finished: basis.completedItems,
+    ...(items === undefined ? {} : { finish: finishDates(...sample, items) }),
+    ...(day === undefined
+      ? {}
+      : { byDay: { day, ...itemsByDay(...sample, day) } }),
+    ...(items === undefined || day === undefined
+      ? {}
+      : { chancePercent: chanceByDay(...sample, items, day) }),
+    now: finishCurrentWork && {
+      items: finishCurrentWork.items,
+      p50: finishCurrentWork.p50,
+      p85: finishCurrentWork.p85,
     },
+    basis,
   }
 }

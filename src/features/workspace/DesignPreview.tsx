@@ -5,6 +5,7 @@ import { Loomy, LOOMY_FACES } from '../../components/Loomy'
 import { GlassButton } from '../../components/ui'
 import { Wordmark } from '../../components/Wordmark'
 import { useTheme } from '../../hooks/useTheme'
+import { LOCAL_SETUP } from '../../lib/workspace/site-links'
 import { GithubLocalCard } from './GithubLocalNote'
 import { SendToComputer } from './SendToComputer'
 import { UpdateSheet } from './UpdateNotice'
@@ -179,7 +180,7 @@ function InstallPreview() {
     notes: [
       'A shorter briefing header, and “Ask AI” on every link that opens Steerloom AI',
     ],
-    updateUrl: '/?hosted=1&page=local',
+    updateUrl: LOCAL_SETUP,
   }
   return (
     <section className="loomy-preview">

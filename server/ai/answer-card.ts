@@ -6,6 +6,7 @@ import {
   type AnswerReason,
   type AnswerSource,
 } from '../../src/lib/ai/answer-card'
+import { withoutAnnouncement } from '../../src/lib/ai/follow-ups'
 import type { AiReportContext } from '../../src/lib/ai/report-context'
 import { seenInBriefing, unseenKeys, type SeenEvidence } from './answer-check'
 
@@ -98,6 +99,23 @@ function sprintNames(context: AiReportContext): string[] {
 
 const text = (value: unknown): string =>
   typeof value === 'string' ? boardWords(value.trim()).slice(0, LIMIT.text) : ''
+
+/**
+ * An option without the letter a model wrote in front of it ("A: Split
+ * DEMO-34"): the card draws the letter beside it.
+ */
+const withoutLetter = (words: string, letter: string): string => {
+  const own = new RegExp(`^(?:option\\s+)?${letter}\\s*[:.)]\\s+(?=\\S)`, 'i')
+  return own.test(words)
+    ? words.replace(own, '').replace(/^\p{Ll}/u, (first) => first.toUpperCase())
+    : words
+}
+
+/** Words that another sentence follows on the same line end like one. */
+const asSentence = (words: string): string =>
+  /[\p{L}\p{N}%)\]"'”’]$/u.test(words) && !/[.!?…]["'”’)\]]+$/.test(words)
+    ? `${words}.`
+    : words
 
 const keyList = (value: unknown): string[] =>
   Array.isArray(value)
@@ -219,7 +237,8 @@ export function checkAnswerCard(
   rawOptions.forEach((item, index) => {
     if (!item || typeof item !== 'object') return
     const entry = item as Record<string, unknown>
-    const what = text(entry.what)
+    const what = withoutLetter(text(entry.what), 'ABC'.charAt(index) || '-')
+    const tradeOff = text(entry.tradeOff)
     const checkpoint = text(entry.checkpoint)
     if (!what) return
     const keys = keyList(entry.keys).filter(isKnown)
@@ -242,8 +261,8 @@ export function checkAnswerCard(
     }
     if (options.length >= LIMIT.options) return
     options.push({
-      what,
-      ...(text(entry.tradeOff) ? { tradeOff: text(entry.tradeOff) } : {}),
+      what: asSentence(what),
+      ...(tradeOff ? { tradeOff: asSentence(tradeOff) } : {}),
       checkpoint,
       keys,
       ...(recommended.has('ABC'.charAt(index)) ? { recommended: true } : {}),
@@ -344,7 +363,7 @@ export function finishAnswer(
       )
     : []
   return {
-    message: plainWords(split.answer),
+    message: plainWords(withoutAnnouncement(split.answer)),
     ...next,
     ...(unchecked.length ? { unchecked } : {}),
   }

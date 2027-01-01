@@ -41,6 +41,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { resolve } from 'node:path'
 import type { Plugin } from 'vite'
 import {
+  commandsFor,
+  SHORT,
+  type Commands,
+} from '../../src/lib/workspace/install-commands'
+import {
   readDashboard,
   type WorkspaceSession,
 } from '../../src/lib/workspace/model'
@@ -118,6 +123,8 @@ export function createWorkspaceServices(
      * with npm), or an icon (a copy set up before the npm package).
      */
     opensWith?: 'command' | 'icon'
+    /** How this copy's commands are typed, for the page to show them. */
+    commands?: Pick<Commands, 'start' | 'brief'>
   },
 ): WorkspaceServices {
   let storeInstance: WorkspaceStore | undefined
@@ -229,6 +236,7 @@ export function createWorkspaceServices(
    */
   const accountsNeedSession = Boolean(start)
   const opensWith = start && (start.opensWith ?? 'command')
+  const commands = start?.commands ?? commandsFor(SHORT)
   const google = googleAuthFlow(
     googleProvider,
     getStore,
@@ -312,7 +320,7 @@ export function createWorkspaceServices(
   const sessionOf = (id: string): WorkspaceSession => ({
     ...getStore().session(id),
     ...(opensWith === 'command' && getStore().owner() === id
-      ? { briefCommand: true }
+      ? { briefCommand: commands.brief }
       : {}),
   })
   const json = (response: ServerResponse, status: number, value: unknown) => {
@@ -402,7 +410,7 @@ export function createWorkspaceServices(
           // has a password or Google sign-in: the app shows no sign-in form,
           // it says how to open Steerloom again.
           ...(opensWith && getStore().nothingToSignInWith()
-            ? { opensWith }
+            ? { opensWith, startCommand: commands.start }
             : {}),
           newAccounts: !accountsNeedSession || Boolean(userId),
         })
@@ -532,12 +540,13 @@ export function createWorkspaceServices(
         return
       }
       if (path === '/api/workspace/ai-settings' && request.method === 'PUT') {
-        const secret = await connectAiKey(
-          readAiKeyInput(await readBody(request), getStore().aiKey(userId), {
-            requireModel: false,
-          }),
-          aiNetwork(),
-          abortOnClose(response),
+        const input = readAiKeyInput(
+          await readBody(request),
+          getStore().aiKey(userId),
+          { requireModel: false },
+        )
+        const secret = await whileWaiting(response, (signal) =>
+          connectAiKey(input, aiNetwork(), signal),
         )
         getStore().saveAiKey(userId, secret)
         json(response, 200, { session: sessionOf(userId) })
@@ -567,13 +576,12 @@ export function createWorkspaceServices(
         path === '/api/workspace/github-settings' &&
         request.method === 'PUT'
       ) {
-        const secret = await connectGithub(
-          readGithubInput(
-            await readBody(request),
-            getStore().githubKey(userId),
-          ),
-          { proxyUrl },
-          abortOnClose(response),
+        const input = readGithubInput(
+          await readBody(request),
+          getStore().githubKey(userId),
+        )
+        const secret = await whileWaiting(response, (signal) =>
+          connectGithub(input, { proxyUrl }, signal),
         )
         getStore().saveGithubKey(userId, secret)
         json(response, 200, { session: sessionOf(userId) })
@@ -610,10 +618,12 @@ export function createWorkspaceServices(
         path === '/api/workspace/figma-settings' &&
         request.method === 'PUT'
       ) {
-        const secret = await connectFigma(
-          readFigmaInput(await readBody(request), getStore().figmaKey(userId)),
-          { proxyUrl },
-          abortOnClose(response),
+        const input = readFigmaInput(
+          await readBody(request),
+          getStore().figmaKey(userId),
+        )
+        const secret = await whileWaiting(response, (signal) =>
+          connectFigma(input, { proxyUrl }, signal),
         )
         getStore().saveFigmaKey(userId, secret)
         json(response, 200, { session: sessionOf(userId) })
@@ -644,10 +654,9 @@ export function createWorkspaceServices(
         return
       }
       if (path === '/api/workspace/connections' && request.method === 'POST') {
-        const secret = await verifyNewConnection(
-          await readBody(request),
-          runtime(userId),
-          abortOnClose(response),
+        const body = await readBody(request)
+        const secret = await whileWaiting(response, (signal) =>
+          verifyNewConnection(body, runtime(userId), signal),
         )
         getStore().addConnection(userId, secret)
         json(response, 200, { session: sessionOf(userId) })
@@ -779,6 +788,19 @@ function abortOnClose(response: ServerResponse): AbortSignal {
     if (!response.writableEnded) controller.abort()
   })
   return controller.signal
+}
+/**
+ * What a check of a key found, for a person who still waits for it. The
+ * answer may come just as they leave: then it is not kept either.
+ */
+async function whileWaiting<T>(
+  response: ServerResponse,
+  check: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const signal = abortOnClose(response)
+  const found = await check(signal)
+  signal.throwIfAborted()
+  return found
 }
 function string(value: unknown, maximum: number, trim = true): string {
   if (typeof value !== 'string' || value.length > maximum || !value.trim())

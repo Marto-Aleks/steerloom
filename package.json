@@ -61,7 +61,7 @@
     "zod": "4.6.7",
     "es-toolkit": "1.53.1",
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.25"
     }
   }
 }

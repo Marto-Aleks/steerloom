@@ -1,6 +1,8 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
+import type { Commands } from '../../src/lib/workspace/install-commands'
+import { ownCommands, type CommandSurroundings } from './command-form'
 
 /*
  * Where Steerloom keeps a person's settings (.env.local), data (.flowlens)
@@ -19,6 +21,8 @@ export interface Layout {
   /** Installed as an npm package: npm installs and updates the program. */
   packaged: boolean
   logFile: string
+  /** The commands of this copy, as they are typed here (command-form.ts). */
+  commands: Commands
 }
 
 export function appLayout(
@@ -27,7 +31,8 @@ export function appLayout(
     env = process.env,
     userHome = homedir(),
     cwd = process.cwd(),
-  }: { env?: NodeJS.ProcessEnv; userHome?: string; cwd?: string } = {},
+    ...surroundings
+  }: CommandSurroundings & { cwd?: string } = {},
 ): Layout {
   const packaged = appDir.split(sep).includes('node_modules')
   const chosen = env.STEERLOOM_HOME?.trim()
@@ -48,6 +53,7 @@ export function appLayout(
       chosen || packaged
         ? join(home, 'steerloom.log')
         : resolve(dirname(appDir), 'steerloom.log'),
+    commands: ownCommands(appDir, { env, userHome, ...surroundings }),
   }
 }
 

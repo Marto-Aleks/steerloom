@@ -8,6 +8,7 @@ import {
 import { SpotIcon } from '../../../components/SpotIcon'
 import type { SpotName } from '../../../components/spot-icons'
 import { usePrefersReducedMotion } from '../../analysis/motion'
+import { FORECAST, inDays } from './from-today'
 
 /*
  * Every timing in the showcase, in milliseconds. They reach the CSS as
@@ -186,6 +187,9 @@ function DecisionsVisual() {
 /* Panel 3: the dot travels, the number counts, the date lands last. */
 const TARGET = 85
 const TARGET_AT = 0.76 // position of the 85% mark along the track
+// Twelve items now; nine on Friday, when the date was still an earlier one.
+const likelyBy = () => inDays(FORECAST.twelveItems)
+const wasLikelyBy = () => inDays(FORECAST.nineItems - 1)
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3
 // When the eased dot passes a mark, so marks light up as it goes by.
 const passAt = (position: number) =>
@@ -223,10 +227,10 @@ function ForecastVisual({ playing }: { playing: boolean }) {
     >
       <p className="sc-forecast__title">
         <span className="sc-forecast__count">{shown}%</span> likely by{' '}
-        <span className="sc-forecast__date">Nov 14</span>
+        <span className="sc-forecast__date">{likelyBy()}</span>
       </p>
       <p className="sc-forecast__moved">
-        Was Nov 5 on Friday: 3 more items are in progress.
+        Was {wasLikelyBy()} on Friday: 3 more items are in progress.
       </p>
       <svg
         className="sc-forecast__curve"
@@ -266,13 +270,15 @@ function ForecastVisual({ playing }: { playing: boolean }) {
   )
 }
 
-const slides: ReadonlyArray<{
+interface Slide {
   id: string
   title: string
   body: string
   description: string
   render: (playing: boolean) => ReactNode
-}> = [
+}
+
+const showcase = (): Slide[] => [
   {
     id: 'stages',
     title: 'See where work piles up',
@@ -291,10 +297,9 @@ const slides: ReadonlyArray<{
   },
   {
     id: 'forecast',
-    title: 'Know when current work will finish',
+    title: 'Know when work will likely be done',
     body: 'A date with odds, and the reason when it moves.',
-    description:
-      'A forecast: 85% likely by November 14, based on 8 weeks of the team’s throughput. On Friday it was November 5; it moved because 3 more items are in progress.',
+    description: `A forecast: 85% likely by ${likelyBy()}, based on 8 weeks of the team’s throughput. On Friday it was ${wasLikelyBy()}; it moved because 3 more items are in progress.`,
     render: (playing) => <ForecastVisual playing={playing} />,
   },
 ]
@@ -307,6 +312,8 @@ const slides: ReadonlyArray<{
  */
 export function CapabilityShowcase() {
   const [active, setActive] = useState(0)
+  // Dated on the day the page was opened.
+  const [slides] = useState(showcase)
   const tabsRef = useRef<HTMLDivElement>(null)
   // On narrow screens the tabs scroll sideways: keep the selected one in view
   // (inside the row only, never scrolling the page).

@@ -3,6 +3,7 @@ import type { Plugin } from 'vite'
 import { connectMiddleware } from '../http/middleware'
 import { ownRequest } from '../http/own-request'
 import type { AiAgentPlan } from '../../src/lib/ai/agent'
+import type { AiLimit } from '../../src/lib/ai/limited-mode'
 import type { AiReportContext } from '../../src/lib/ai/report-context'
 import {
   AI_CHAT_REQUEST_BYTE_LIMIT,
@@ -23,13 +24,7 @@ import { answerStats, statsLine, type AnswerOutcome } from './answer-stats'
 import type { AgentStats } from './agent'
 import type { AnswerCard } from '../../src/lib/ai/answer-card'
 import { jiraReader } from './board-readers'
-import {
-  endpointKey,
-  refusesRequest,
-  rejectsTools,
-  runAgent,
-  toollessEndpoints,
-} from './agent'
+import { runAgent } from './agent'
 import {
   chooseAiSkill,
   fallbackAiAgentPlan,
@@ -42,9 +37,10 @@ import {
   jiraLookupFingerprint,
   mergeAiJiraEvidence,
 } from './agent-loop'
-import { AiClient, AiUpstreamError, type AiUsage } from './client'
+import { AiClient, AiUpstreamError, ToolsRefused, type AiUsage } from './client'
 import { loadAiServerConfig, type AiServerConfig } from './config'
 import type { KeptChats } from './kept-chat'
+import { limitOf, newerWorks } from './limited'
 import { parseAiChatRequest } from './request'
 import { keptMessages } from '../../src/lib/ai/kept-chat'
 import { publicMessage } from '../http/public-error'
@@ -163,16 +159,15 @@ export function createAiHandler(
         methodNotAllowed(response, 'GET')
         return
       }
+      const limited = config && configured && limitOf(config)
       sendJson(response, 200, {
         configured,
         source: config?.source ?? null,
         missing: config?.source === 'environment' ? config.missing : [],
         invalid: config?.source === 'environment' ? config.invalid : [],
         // This AI service refused Steerloom's tools earlier: the panel says
-        // what that leaves out.
-        ...(config && configured && toollessEndpoints.has(endpointKey(config))
-          ? { limited: true }
-          : {}),
+        // what that leaves out, and what to do.
+        ...(limited ? { limited } : {}),
         ...(keep?.session(request) ? { keepsChat: true } : {}),
       })
       return
@@ -262,11 +257,11 @@ export function createAiHandler(
     const stream = wantsProgress(request)
       ? progressStream(response, request)
       : null
-    const report: ProgressReporter = stream?.report ?? (() => undefined)
     // The answer as it is written, sent in small batches rather than per token.
     let pending = ''
     let flushTimer: ReturnType<typeof setTimeout> | undefined
     const flushText = () => {
+      clearTimeout(flushTimer)
       flushTimer = undefined
       if (pending) stream?.text(pending)
       pending = ''
@@ -277,6 +272,12 @@ export function createAiHandler(
           flushTimer ??= setTimeout(flushText, 120)
         }
       : undefined
+    // Words go out before the step that follows them: the page drops them when
+    // they were not the answer after all.
+    const report: ProgressReporter = (event) => {
+      flushText()
+      stream?.report(event)
+    }
     const startedAt = Date.now()
     let spent: (() => AiUsage) | undefined
     /**
@@ -296,20 +297,21 @@ export function createAiHandler(
         card: payload.card as AnswerCard | undefined,
         unchecked: payload.unchecked as string[] | undefined,
       })
-      console.info(statsLine(config, stats, status))
+      // The log names the interface that answered, not the saved one.
+      const format = newerWorks(config) ? 'responses' : config.format
+      console.info(statsLine({ ...config, format }, stats, status))
       return stats
     }
+    /** Why this question was answered without Steerloom's tools. */
+    let limit: AiLimit | null = null
     const reply = (answered: number, answer: Record<string, unknown>) => {
       // To the page, 401 means that its own session ended. A key the AI
       // service or the board refused is something else.
       const status = answered === 401 ? 502 : answered
-      if (flushTimer) clearTimeout(flushTimer)
       flushText()
       // An AI service that refused Steerloom's tools: said with every answer.
-      const payload =
-        status < 400 && toollessEndpoints.has(endpointKey(config))
-          ? { ...answer, limited: true }
-          : answer
+      const limited = limit ?? limitOf(config)
+      const payload = status < 400 && limited ? { ...answer, limited } : answer
       if (!stream) sendJson(response, status, payload)
       else if (status >= 400)
         stream.fail(
@@ -366,7 +368,7 @@ export function createAiHandler(
       if (
         (reader || !scope) &&
         !chatRequest.agentApproval &&
-        !toollessEndpoints.has(endpointKey(config))
+        !limitOf(config)
       ) {
         try {
           const outcome = await runAgent({
@@ -387,19 +389,9 @@ export function createAiHandler(
           )
           return
         } catch (caught) {
-          const named = rejectsTools(caught)
-          // Not every service says that it takes no tools. One that refuses
-          // the first request is asked once more without them; only one that
-          // named them gets none from now on, as there are other reasons.
-          if (
-            controller.signal.aborted ||
-            !(named || (refusesRequest(caught) && !client.usage().requests))
-          )
-            throw caught
-          if (named) {
-            if (toollessEndpoints.size >= 200) toollessEndpoints.clear()
-            toollessEndpoints.add(endpointKey(config))
-          }
+          // The service took no tools: the question is asked without them.
+          if (!(caught instanceof ToolsRefused)) throw caught
+          limit = caught.limit
           report({ step: 'plan', label: startLabel })
         }
       }

@@ -1,3 +1,11 @@
+/* A word of a command (src/components/CommandWords.tsx): it moves to the next
+   line whole, and breaks only where a line holds nothing else. */
+.command-word {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 /*
  * A command window (src/components/CommandWindow.tsx): dark in both themes,
  * as such windows usually are, so its ink is the one for filled surfaces.

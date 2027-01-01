@@ -7,7 +7,12 @@ import type {
 } from '../../src/lib/workspace/model'
 import { publicAddress } from '../hosted/public-network'
 import { outboundRefusal } from '../http/outbound'
-import { normaliseEndpoint, type AiFormat, type AiServerConfig } from './config'
+import {
+  isResponses,
+  normaliseEndpoint,
+  type AiFormat,
+  type AiServerConfig,
+} from './config'
 import {
   AiClient,
   AiUpstreamError,
@@ -15,6 +20,7 @@ import {
   type AiModelOption,
 } from './client'
 import { detectGateway } from './gateway-detect'
+import { forgetLimit } from './limited'
 
 /** Stored encrypted; only the server ever reads apiKey. */
 export interface AiKeySecret {
@@ -129,7 +135,7 @@ export function readAiKeyInput(
     throw new Error('Enter the endpoint address, starting with https://.')
   if (requirePublic) assertPublicEndpoint(endpoint)
   if (format === 'gemini' && !model && requireModel)
-    throw new Error('Enter the Gemini model name, such as gemini-2.5-pro.')
+    throw new Error('Enter the Gemini model name, such as gemini-3.8-flash.')
   return {
     provider,
     apiKey,
@@ -199,13 +205,15 @@ export function aiConfigFromKey(
         : format === 'gemini'
           ? 'x-goog-api-key'
           : 'Authorization'
+  const endpoint =
+    secret.provider === 'custom'
+      ? (azure ?? secret.endpoint ?? '')
+      : providerEndpoints[secret.provider]
   return {
     source: secret.provider,
-    format,
-    endpoint:
-      secret.provider === 'custom'
-        ? (azure ?? secret.endpoint ?? '')
-        : providerEndpoints[secret.provider],
+    // Saved as OpenAI style; its address says which of the two interfaces.
+    format: format === 'openai' && isResponses(endpoint) ? 'responses' : format,
+    endpoint,
     model: secret.model === GATEWAY_DEFAULT_MODEL ? '' : secret.model,
     apiKey: secret.apiKey,
     apiKeyHeader: header,
@@ -245,7 +253,7 @@ export class AiModelRequiredError extends Error {
     said = '',
   ) {
     super(
-      `This endpoint needs a model or deployment name. You’ll find it where you got the key: in the Azure portal under Deployments, or from the team that runs your company’s AI gateway. It often looks like gpt-4o or claude-sonnet.${said && ` The service said: ${said}`}`,
+      `This endpoint needs a model or deployment name. You’ll find it where you got the key: in the Azure portal under Deployments, or from the team that runs your company’s AI gateway. It often has gpt, claude or gemini in it.${said && ` The service said: ${said}`}`,
     )
   }
 }
@@ -262,7 +270,18 @@ export function preferredModel(models: AiModelOption[]): string {
   const ranked = [
     /claude-sonnet/i,
     /sonnet/i,
-    /^gpt-5(?:\.\d+)?$/i,
+    // OpenAI's own choice between ability and price, then its GPT-5 models:
+    // https://developers.openai.com/api/docs/models
+    /\bgpt-6(?:\.\d+)?-sol$/i,
+    /^gpt-5\.\d+$/i,
+    // The other new ones, also under a gateway's own names: openai/gpt-5.5.
+    /claude-opus/i,
+    /gpt-(?:6|5\.\d)(?!.*(?:mini|nano|luna))/i,
+    /gemini-(?:[3-9]|\d\d)[\d.]*-pro$/i,
+    /gemini-(?:[3-9]|\d\d)[\d.]*-flash$/i,
+    // Older, and still offered by company gateways. OpenAI's own list leaves
+    // out what ends soon.
+    /^gpt-5$/i,
     /^gpt-4\.1$/i,
     /^gpt-4o$/i,
     /^gemini-[\d.]+-pro$/i,
@@ -290,17 +309,19 @@ export async function connectAiKey(
   network: Parameters<typeof aiConfigFromKey>[1] = {},
   signal?: AbortSignal,
 ): Promise<AiKeySecret> {
+  const custom = secret.provider === 'custom'
+  // The organisation's rule holds for every combination tried below.
+  const refused = custom && outboundRefusal('ai', secret.endpoint ?? '')
+  if (refused) throw new AiUpstreamError(403, refused)
   // Company endpoints differ in address, key header and API style: find the
   // combination this one accepts (see gateway-detect.ts).
-  if (secret.provider === 'custom') {
-    // The organisation's rule holds for every combination.
-    const refused = outboundRefusal('ai', secret.endpoint ?? '')
-    if (refused) throw new AiUpstreamError(403, refused)
-    return detectGateway(secret, (candidate) =>
-      resolveModel(candidate, network, signal),
-    )
-  }
-  return resolveModel(secret, network, signal)
+  const saved = custom
+    ? await detectGateway(secret, (candidate) =>
+        resolveModel(candidate, network, signal),
+      )
+    : await resolveModel(secret, network, signal)
+  forgetLimit(aiConfigFromKey(saved, network))
+  return saved
 }
 
 async function resolveModel(
@@ -308,8 +329,12 @@ async function resolveModel(
   network: Parameters<typeof aiConfigFromKey>[1],
   signal?: AbortSignal,
 ): Promise<AiKeySecret> {
-  const check = async (model: string) =>
-    new AiClient(aiConfigFromKey({ ...secret, model }, network)).verify(signal)
+  const check = async (model: string) => {
+    const config = aiConfigFromKey({ ...secret, model }, network)
+    // Asked whatever earlier questions met there. That is forgotten once the
+    // key is saved, not by a try that fails.
+    return new AiClient(config, undefined, true).verify(signal)
+  }
   if (secret.model) {
     await check(secret.model)
     return secret

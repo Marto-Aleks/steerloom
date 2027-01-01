@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 
 /**
  * primary: the one main action per view (accent fill).
@@ -14,7 +14,7 @@ export type GlassButtonVariant =
   | 'danger'
   | 'icon'
 
-interface GlassButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface GlassButtonProps extends ComponentProps<'button'> {
   children: ReactNode
   variant?: GlassButtonVariant
   size?: 'regular' | 'compact'

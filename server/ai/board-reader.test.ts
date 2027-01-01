@@ -227,9 +227,16 @@ describe('Azure DevOps as the assistant reads it', () => {
             rel: 'System.LinkTypes.Hierarchy-Reverse',
             url: 'https://dev.azure.com/o/_apis/wit/workItems/9',
           },
+          // Two children, and one that can not be read.
+          ...[10, 11, 12].map((id) => ({
+            rel: 'System.LinkTypes.Hierarchy-Forward',
+            url: `https://dev.azure.com/o/_apis/wit/workItems/${id}`,
+          })),
         ],
       ),
     ],
+    [10, workItem(10, { 'System.Title': 'Form', 'System.State': 'Closed' })],
+    [11, workItem(11, { 'System.Title': 'Receipt', 'System.State': 'Active' })],
     [
       8,
       workItem(8, {
@@ -288,6 +295,11 @@ describe('Azure DevOps as the assistant reads it', () => {
       statusCategory: 'In Progress',
       description: 'Pay with cards too',
       parent: { key: '#9', summary: 'Payments epic' },
+      subtasks: {
+        count: '1 of 2 done, 1 more not read',
+        open: [{ key: '#11', summary: 'Receipt', status: 'Active' }],
+        done: [{ key: '#10', summary: 'Form', status: 'Closed' }],
+      },
       links: [{ relationship: 'depends on', key: '#8', status: 'New' }],
       comments: [{ author: 'Ben', body: 'Waiting on #8' }],
       history: [

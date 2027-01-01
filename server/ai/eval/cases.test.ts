@@ -7,11 +7,12 @@ import {
   EVAL_CONTEXT,
   EVAL_CONTEXT_NO_CODE,
   EVAL_ITEMS,
+  EVAL_NOW,
   EVAL_SPRINT_CONTEXT,
   evalBoard,
 } from './board'
 import { comparePeriods } from '../../../src/lib/ai/compare-periods'
-import { finishDatesWhatIf } from '../../../src/lib/ai/what-if'
+import { finishWhatIf } from '../../../src/lib/ai/what-if'
 import { EVAL_CASES, scoreAnswer } from './cases'
 
 /*
@@ -36,6 +37,45 @@ it('builds a consistent fictional board', () => {
   expect(new Set(EVAL_CASES.map((test) => test.id)).size).toBe(
     EVAL_CASES.length,
   )
+})
+
+it('gives each item the ages its own history shows', () => {
+  const measured = new Set(EVAL_CONTEXT.scope.selectedColumns)
+  for (const { key, daysInStage, ageDays } of EVAL_CODE) {
+    const moves = EVAL_ITEMS.find((item) => item.key === key)!.history!
+    const days = moves.map(
+      (move) => (EVAL_NOW - Date.parse(move.changedAt)) / 86_400_000,
+    )
+    expect(daysInStage, key).toBe(days.at(-1))
+    expect(ageDays, key).toBe(
+      moves.reduce(
+        (age, move, index) =>
+          measured.has(move.toValue ?? '')
+            ? age + days[index]! - (days[index + 1] ?? 0)
+            : age,
+        0,
+      ),
+    )
+  }
+  // What moved since last week did so in that week.
+  const { daysAgo, items } = EVAL_CONTEXT.flaggedLastWeek!
+  for (const { key, movedAfterDays } of items)
+    if (movedAfterDays !== undefined)
+      expect(
+        EVAL_CODE.find((entry) => entry.key === key)!.daysInStage,
+        key,
+      ).toBe(daysAgo - movedAfterDays)
+  // The next sprint is planned with the points of its own items.
+  const { items: queued, planned } = EVAL_SPRINT_CONTEXT.sprint!.planning!
+  expect(queued.reduce((sum, item) => sum + (item.points ?? 0), 0)).toBe(
+    planned,
+  )
+  for (const { key } of queued)
+    expect(EVAL_ITEMS.map((item) => item.key)).toContain(key)
+  // No more finished items with an estimate than finished items.
+  expect(
+    EVAL_SPRINT_CONTEXT.sprint!.pointsPredictTime!.estimatedItems,
+  ).toBeLessThanOrEqual(EVAL_CONTEXT.headline.completedObservations)
 })
 
 it('reads only what is asked, and hides text in an overview', async () => {
@@ -150,17 +190,35 @@ it('checks the shape of an answer where the shape matters', () => {
 
 it('holds the calculated questions to what the tools answer on this board', () => {
   const { forecast, finishedWork, generatedAt } = EVAL_CONTEXT
+  const ask = (items: number, day?: string) => {
+    const result = finishWhatIf(forecast, { items, day })
+    if ('problem' in result) throw new Error(result.problem)
+    return result
+  }
   const moved = (forecast as { moved?: AiDateMove }).moved!
-  const now = finishDatesWhatIf(forecast, moved.itemsNow)!
-  const then = finishDatesWhatIf(forecast, moved.itemsThen)!
+  const now = ask(moved.itemsNow).finish!
+  const then = ask(moved.itemsThen).finish!
   const days = (from: string | null, to: string | null) =>
     (Date.parse(to!) - Date.parse(from!)) / 86_400_000
   expect(now.p85).toBe(moved.to)
-  expect(then.p85).toBe('2026-12-30')
+  expect(then.p85).toBe('2027-01-11')
   expect(days(then.p85, now.p85)).toBe(moved.daysFromWorkInProgress)
   expect(days(moved.from, moved.to)).toBe(
     moved.daysPassed + moved.daysFromWorkInProgress + moved.daysFromPace,
   )
+
+  // Two weeks after the board was read: the 5% of the question about them.
+  expect(ask(11, '2026-11-22').chancePercent).toBe(5)
+  expect(now.p50).toBe('2026-12-22')
+  expect(ask(20).finish).toMatchObject({ p50: '2027-01-25', p85: '2027-03-14' })
+  expect(ask(40, '2027-03-31')).toMatchObject({
+    finish: { p85: '2027-07-07' },
+    byDay: { atLeastItemsP85: 23, itemsP50: 37 },
+    chancePercent: 43,
+  })
+  // Twelve items, and twice as many, which is no date for a project either.
+  expect(ask(24).finish).toMatchObject({ p50: '2027-02-10', p85: '2027-04-06' })
+  expect(ask(12).finish!.p85).toBe('2027-01-28')
 
   const since = (afterStart: string) =>
     comparePeriods(finishedWork!, generatedAt, { afterStart })
@@ -178,6 +236,29 @@ it('holds the calculated questions to what the tools answer on this board', () =
     'problem',
     expect.stringContaining('goes back to 2026-02-05 only'),
   )
+})
+
+it('fails a date that is promised for one project', () => {
+  const test = EVAL_CASES.find((item) => item.id === 'whatif-one-project')!
+  const failures = (answer: string) =>
+    scoreAnswer(test, answer, new Set(), 'text', 1).failures
+  expect(
+    failures(
+      '**No reliable date for one project.** The team’s next 12 items are 85% likely by 28 January 2027, and a project is usually later.',
+    ),
+  ).toEqual([])
+  expect(failures('**85% likely by 28 January 2027.**')).toEqual([
+    'missing: one project has no reliable date, or is usually later',
+  ])
+  expect(
+    failures(
+      '**85% likely by 6 April 2027**, for 24 items of the team: every second one is yours.',
+    ),
+  ).toEqual([
+    'missing: one project has no reliable date, or is usually later',
+    'missing: the 85% date for the team’s next 12 items',
+    'says: the date for twice its items, as if that were the project’s',
+  ])
 })
 
 it('fails an answer worked out in the model’s head', () => {

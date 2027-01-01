@@ -14,7 +14,8 @@ import {
  * person's own computer only. They read; nothing here changes anything.
  *
  *   GET /api/briefings        the saved dashboards: id, name, source
- *   GET /api/briefings/<id>   that dashboard's briefing, as plain text
+ *   GET /api/briefings/<id>   that dashboard's briefing, as plain text, and
+ *                             the day counts its forecast is made from
  *
  * Both need the access key (local/access-key.ts), after the entrance check
  * every request passes (http/own-request.ts). A browser session does not

@@ -7,12 +7,21 @@ import {
   type CopyText,
 } from '../statistics/brief-text'
 import { rankSignals, type FocusSignal } from '../statistics/focus-now'
+import {
+  finishDates,
+  itemsByDay,
+  quarterEndAhead,
+  type FinishDates,
+  type ItemsByDay,
+  type ThroughputForecastResult,
+} from '../statistics/forecast'
 import type { SprintBriefing } from '../statistics/sprint'
 import { sprintBrief } from '../statistics/sprint-brief'
 import { itemLinkResolver } from '../workspace/item-links'
 import { briefFacts } from './brief-facts'
 import { listed, messageDay } from './format'
 import type { DashboardCodeReview, DashboardReport } from './report'
+import { forecastDay } from './since-text'
 import {
   countedStandings,
   speaking,
@@ -30,8 +39,8 @@ import { moveForward, type WeekStatus } from './week-status'
  * terminal all call these, so they always say the same thing in the same
  * order. No AI and no request; what a message leaves out (titles, names) is
  * decided in statistics/brief-text.ts, and for the weekly status in
- * week-status.ts. The message about all teams is put together from what their
- * cards hold.
+ * week-status.ts. "Copy forecast" has figures and days only. The message about
+ * all teams is put together from what their cards hold.
  */
 
 /**
@@ -112,6 +121,70 @@ export function weekMessage(name: string, week: WeekStatus): CopyText {
     links: (key) => week.links[key],
   })
 }
+
+/** What the forecast card says: about a number of items, and about a day. */
+export interface ForecastSaid {
+  finish: FinishDates
+  byDay: ItemsByDay & { day: string }
+}
+
+/** The card's answers for what was asked; for the rest, those it opens with. */
+export function forecastSaid(
+  {
+    daily,
+    forecast: { basis, finishCurrentWork },
+  }: Extract<ThroughputForecastResult, { daily: number[] }>,
+  {
+    items = finishCurrentWork?.items || 1,
+    day = quarterEndAhead(basis),
+  }: { items?: number; day?: string },
+): ForecastSaid {
+  return {
+    finish: finishDates(daily, basis.sampleStart, items),
+    byDay: { day, ...itemsByDay(daily, basis.sampleStart, day) },
+  }
+}
+
+/** The forecast card's two sentences, for whoever asked when it will be done. */
+export function forecastMessage(
+  { finish, byDay }: ForecastSaid,
+  { name, madeUp, readAt }: { name: string; madeUp: boolean; readAt: Date },
+): CopyText {
+  return buildLabelledText({
+    title: `${marked(shortName(name), madeUp)}: forecast as of ${messageDay(readAt)}`,
+    lines: [
+      {
+        label:
+          finish.items === 1
+            ? 'The next item'
+            : `The next ${counted(finish.items)} items`,
+        text: finish.p85
+          ? `85% likely by ${forecastDay(finish.p85, readAt, true)}.`
+          : 'not 85% likely within a year.',
+      },
+      {
+        label: `By ${forecastDay(byDay.day, readAt)}`,
+        text: `${itemsByThen(byDay)}.`,
+      },
+    ],
+  })
+}
+
+/**
+ * "at least 34 items (85%), about 52 (50%)". Where 85 of 100 replays do not
+ * have one finished by then, no number is promised.
+ */
+export function itemsByThen({ atLeastItemsP85, itemsP50 }: ItemsByDay): string {
+  const items = (count: number) =>
+    `${counted(count)} ${count === 1 ? 'item' : 'items'}`
+  if (!itemsP50) return 'probably none yet'
+  return atLeastItemsP85
+    ? `at least ${items(atLeastItemsP85)} (85%), about ${counted(itemsP50)} (50%)`
+    : `maybe none yet, about ${items(itemsP50)} (50%)`
+}
+
+/** "1,200", written alike whatever the language of the browser. */
+const counted = (count: number) => count.toLocaleString('en-US')
 
 /** The first words of a team's line: how it stands. */
 const STANDS: Record<TeamStanding, string> = {

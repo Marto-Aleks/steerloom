@@ -19,7 +19,7 @@ import './review.css'
 const DAY = 86_400_000
 
 // &ai=on shows the chat panel on sample answers, as a Scrum board gets it;
-// &ai=limited the same on an AI service that takes no tools.
+// &ai=tools, address, access, storage or busy the same in Limited mode.
 const withAi = new URLSearchParams(location.search).has('ai')
 if (withAi) installReviewApi('briefings')
 

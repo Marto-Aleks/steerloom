@@ -1,8 +1,8 @@
-import type { CommandPlatform } from '../../../lib/workspace/command-window'
 import {
-  INSTALL_COMMAND,
-  START_COMMAND,
-} from '../../../lib/workspace/install-commands'
+  COMMAND_WINDOW,
+  type CommandPlatform,
+} from '../../../lib/workspace/command-window'
+import type { Commands } from '../../../lib/workspace/install-commands'
 
 /*
  * The install walkthrough: what the command window shows at each step.
@@ -47,20 +47,25 @@ export interface TerminalBlock {
 }
 
 /** The three commands, in order, with what each one answers. */
-export const TERMINAL: TerminalBlock[] = [
+export const terminalBlocks = ({
+  install,
+  start,
+  brief,
+  stop,
+}: Commands): TerminalBlock[] => [
   { command: NODE_CHECK_COMMAND, output: ['v22.19.0'], wait: 4 },
   {
-    command: INSTALL_COMMAND,
+    command: install,
     output: ['', 'added 1 package in 2s'],
     wait: 14,
     spinner: true,
   },
   {
-    command: START_COMMAND,
+    command: start,
     output: [
       `Steerloom is starting at ${LOCAL_ADDRESS}`,
-      'Print a briefing with: steerloom brief',
-      'Stop it with: steerloom stop',
+      `Print a briefing with: ${brief}`,
+      `Stop it with: ${stop}`,
     ],
     wait: 6,
   },
@@ -86,9 +91,8 @@ const SPINNER = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
 
 /** The step whose Copy button lights up, `phase` ticks into `scene`. */
 export function copyingStep(scene: number, phase: number): number | null {
-  return TERMINAL[scene - 1] && phase >= COPY_FROM && phase < PASTE_AT + 2
-    ? scene
-    : null
+  const command = scene >= 1 && scene <= 3
+  return command && phase >= COPY_FROM && phase < PASTE_AT + 2 ? scene : null
 }
 
 /** The Enter key shows as pressed around the moment it is. */
@@ -102,16 +106,17 @@ export const enterPressed = (phase: number) =>
  * for people who asked for less motion.
  */
 export function terminalFrame(
+  blocks: TerminalBlock[],
   current: number,
   phase: number,
   still = false,
 ): TerminalLine[] {
   const lines: TerminalLine[] = []
-  for (const block of TERMINAL.slice(0, current)) {
+  for (const block of blocks.slice(0, current)) {
     lines.push({ typed: true, text: block.command })
     for (const text of block.output) lines.push({ typed: false, text })
   }
-  const block = TERMINAL[current]
+  const block = blocks[current]
   if (!block) return lines
   const pasted = still || phase >= PASTE_AT
   const answered = still || phase >= ENTER_AT + block.wait
@@ -158,10 +163,14 @@ export function headlineCount(
 }
 
 /** What a scene shows, in words: the image's name for screen readers. */
-export function sceneLabel(scene: number, platform: GuidePlatform): string {
-  const shell = platform === 'windows' ? 'PowerShell' : 'Terminal'
+export function sceneLabel(
+  blocks: TerminalBlock[],
+  scene: number,
+  platform: GuidePlatform,
+): string {
+  const { name: shell } = COMMAND_WINDOW[platform]
   if (scene === 0) return `Demonstration: searching the computer for ${shell}.`
-  const block = TERMINAL[scene - 1]
+  const block = blocks[scene - 1]
   if (block)
     return `Demonstration: in ${shell}, the command ${block.command} answers ${block.output
       .filter(Boolean)

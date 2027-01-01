@@ -16,7 +16,10 @@ import type {
   AiJiraLookupSource,
   AiJiraRelatedIssue,
 } from '../../src/lib/ai/jira-evidence'
-import { extractProjectTicketKeys } from '../../src/lib/ai/jira-evidence'
+import {
+  extractProjectTicketKeys,
+  toSubtasks,
+} from '../../src/lib/ai/jira-evidence'
 import type {
   JiraBoardRecord,
   JiraIssueRecord,
@@ -1569,6 +1572,13 @@ export function normaliseJiraInvestigation(
       )
       .slice(-25)
     const parent = normaliseRelatedIssue(fields.parent)
+    const subtasks = toSubtasks(
+      (fields.subtasks ?? []).flatMap((raw) => {
+        const subtask = normaliseRelatedIssue(raw)
+        const done = raw.fields?.status?.statusCategory?.key === 'done'
+        return subtask ? [{ subtask, done }] : []
+      }),
+    )
 
     issueLookup.set(key, {
       key,
@@ -1601,12 +1611,7 @@ export function normaliseJiraInvestigation(
         ? { dueDate: boundedText(fields.duedate, 40) }
         : {}),
       ...(parent ? { parent } : {}),
-      subtasks: (fields.subtasks ?? [])
-        .flatMap((subtask) => {
-          const normalized = normaliseRelatedIssue(subtask)
-          return normalized ? [normalized] : []
-        })
-        .slice(0, 15),
+      ...(subtasks ? { subtasks } : {}),
       links: (fields.issuelinks ?? [])
         .flatMap((link) => {
           const inward = normaliseIssueLink(

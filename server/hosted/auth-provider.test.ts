@@ -167,3 +167,23 @@ it('asks Supabase for a PKCE reset link and sets a new password with the session
     provider.updatePassword('fictional-access', 'password1234'),
   ).rejects.toThrow('stronger password')
 })
+
+it('hears whether the account service is there from its own health answer', async () => {
+  const { pool, provider } = setup()
+  const health = () =>
+    pool.intercept({
+      path: '/auth/v1/health',
+      method: 'GET',
+      headers: { apikey: config.publishableKey },
+    })
+  health().reply(200, { name: 'fictional', version: '1' })
+  expect(await provider.answers()).toBe(true)
+  // It refuses the key, but it is there.
+  health().reply(401, { message: 'fictional' })
+  expect(await provider.answers()).toBe(true)
+  // A project that is switched off is answered for by its host.
+  health().reply(540, 'fictional')
+  expect(await provider.answers()).toBe(false)
+  health().replyWithError(new Error('getaddrinfo ENOTFOUND'))
+  expect(await provider.answers()).toBe(false)
+})

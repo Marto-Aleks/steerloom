@@ -10,9 +10,10 @@ import {
   useState,
   type CSSProperties,
   type FormEvent,
+  type ReactNode,
+  type Ref,
 } from 'react'
-import { ArrowRight, Check, ChevronDown, Lock, Plus } from 'lucide-react'
-import { SpotIcon } from '../../components/SpotIcon'
+import { ArrowRight, ChevronDown, Lock, Plus } from 'lucide-react'
 import { UiIcon } from '../../components/UiIcon'
 import { ReachNote } from './ReachNote'
 import { useHostedReach } from './use-hosted-reach'
@@ -24,7 +25,15 @@ import {
   StatusMessage,
 } from '../../components/ui'
 import { getBoards, workspaceRequest } from '../../lib/workspace/api'
+import {
+  aiChoiceOf,
+  aiServiceName,
+  type AiChoice,
+} from '../../lib/workspace/ai-choices'
+import { AiKeyForm } from './AiKeyForm'
 import { AiKeySettings } from './AiKeySettings'
+import { AiMark } from './AiProviderMarks'
+import { FirstPage, type Source } from './FirstPage'
 import { PolicyNote } from './PolicyNote'
 import { useLocalPolicy } from '../../lib/workspace/local-policy'
 import { GithubLocalCard } from './GithubLocalNote'
@@ -40,11 +49,11 @@ import {
   type WorkspaceSession,
 } from '../../lib/workspace/model'
 import { ProviderIcon } from './ProviderIcon'
-import { AiProviderMarks } from './AiProviderMarks'
 import { BoardLoadProgress } from './BoardLoadProgress'
 import type { BoardLoad } from '../../lib/workspace/board-progress'
 import type { TeamCard } from '../../lib/briefing/team-order'
 import { focusHeading } from '../../lib/focus-heading'
+import { LOCAL_SETUP } from '../../lib/workspace/site-links'
 import { madeUpDashboards } from '../../lib/workspace/made-up-teams'
 import { TeamsHeader, TeamsTrouble } from './TeamsHeader'
 import type { TeamCards as Cards } from './use-team-cards'
@@ -52,6 +61,12 @@ import type { TeamCards as Cards } from './use-team-cards'
 // The cards bring the calculation with them: loaded when there is one to show.
 const TeamCards = lazy(() =>
   import('./TeamCards').then((module) => ({ default: module.TeamCards })),
+)
+/** More boards than the list shows at once: then there is a search. */
+const BOARDS_IN_VIEW = 6
+
+const SampleTeam = lazy(() =>
+  import('./SampleTeam').then((module) => ({ default: module.SampleTeam })),
 )
 const AllTeams = lazy(() =>
   import('./AllTeams').then((module) => ({ default: module.AllTeams })),
@@ -78,9 +93,6 @@ interface Props {
   cards?: Cards
 }
 
-/** The page with the one-command install for running Steerloom locally. */
-const LOCAL_SETUP = '/?hosted=1&page=local'
-
 const providerLabel = (provider: SavedDashboard['provider']) =>
   ({
     demo: 'Demo',
@@ -88,6 +100,10 @@ const providerLabel = (provider: SavedDashboard['provider']) =>
     trello: 'Trello',
     'azure-devops': 'Azure DevOps',
   })[provider]
+
+/** The keyboard goes to a form's first field. */
+const focusFirst = (form: HTMLElement | null) =>
+  form?.querySelector('input')?.focus()
 
 export function WorkspaceHome({
   session,
@@ -98,9 +114,9 @@ export function WorkspaceHome({
   boardLoad = null,
   cards,
 }: Props) {
-  const [provider, setProvider] = useState<
-    'jira' | 'trello' | 'azure-devops' | null
-  >(null)
+  const [provider, setProvider] = useState<Source | null>(null)
+  // On the first page: the AI service whose key form is open.
+  const [service, setService] = useState<AiChoice | null>(null)
   const [name, setName] = useState('')
   const [baseUrl, setBaseUrl] = useState('')
   const [projectKey, setProjectKey] = useState('')
@@ -113,6 +129,13 @@ export function WorkspaceHome({
   const [needsLocal, setNeedsLocal] = useState(false)
   const gatewayInput = useRef<HTMLInputElement>(null)
   const tokenInput = useRef<HTMLInputElement>(null)
+  // The button is disabled while it connects, which takes the keyboard away
+  // from it: after a refusal that names no field it goes back there.
+  const [refused, setRefused] = useState(0)
+  const connectButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (refused) connectButton.current?.focus()
+  }, [refused])
   const openGateway = () => {
     setGatewayOpen(true)
     window.requestAnimationFrame(() => gatewayInput.current?.focus())
@@ -146,6 +169,21 @@ export function WorkspaceHome({
   const formRef = useRef<HTMLDivElement>(null)
   const boardRef = useRef<HTMLDivElement>(null)
   const addRef = useRef<HTMLDetailsElement>(null)
+  /** What opened the form or the boards: the keyboard goes back there. */
+  const opener = useRef<HTMLElement>(null)
+  const opened = provider ?? service ?? (connectionId || null)
+  useEffect(() => {
+    if (opened || !opener.current) return
+    if (opener.current.isConnected) opener.current.focus()
+    else focusHeading()
+    opener.current = null
+  }, [opened])
+  const form = provider ?? service
+  // At once, not after a moment: by then a token may be on its way into the
+  // next field, and would land in this one, where it can be read.
+  useEffect(() => {
+    if (form) focusFirst(formRef.current)
+  }, [form])
   useEffect(() => {
     const controller = new AbortController()
     workspaceRequest<{
@@ -195,6 +233,21 @@ export function WorkspaceHome({
       return undefined
     }
   })()
+  /** What is wrong with the typed link; nothing while there is none. */
+  const linkProblem = () => {
+    if (!baseUrl.trim()) return ''
+    if (provider === 'trello')
+      return trelloBoardId
+        ? ''
+        : 'Paste a Trello board link, such as https://trello.com/b/AbCd1234/team.'
+    try {
+      if (provider === 'jira') parseJiraConnectionUrl(baseUrl)
+      else parseAzureDevOpsUrl(baseUrl)
+      return ''
+    } catch (caught) {
+      return message(caught)
+    }
+  }
   const jiraCloudToken =
     provider === 'jira' &&
     jiraAddress?.edition === 'cloud' &&
@@ -219,29 +272,45 @@ export function WorkspaceHome({
     provider === 'azure-devops' ? 'azure-devops' : 'jira',
     Boolean(session.workspaceId),
   )
-  const openProvider = (next: 'jira' | 'trello' | 'azure-devops') => {
-    setProvider(next)
-    setError('')
-    setNotice('')
+  /** One thing is open at a time; what was typed in it goes when it closes. */
+  const closeOpened = () => {
+    request.current?.abort()
+    setProvider(null)
+    setService(null)
+    setConnectionId('')
     setToken('')
     setEmail('')
     setApiKey('')
+    setError('')
+    setNotice('')
+  }
+  const opensInstead = () => {
+    opener.current = document.activeElement as HTMLElement | null
+    closeOpened()
+  }
+  const openService = (next: AiChoice) => {
+    if (next === service) return focusFirst(formRef.current)
+    opensInstead()
+    setService(next)
+  }
+  /** "My Jira", then "My Jira 2": two connections never read the same. */
+  const freeName = (base: string) => {
+    const taken = session.connections.map((connection) => connection.name)
+    let free = base
+    for (let count = 2; taken.includes(free); count += 1)
+      free = `${base} ${count}`
+    return free
+  }
+  const openProvider = (next: Source) => {
+    if (next === provider) return focusFirst(formRef.current)
+    opensInstead()
+    setProvider(next)
     setGatewayOpen(false)
     setNeedsLocal(false)
     setBaseUrl('')
-    setName(
-      next === 'jira'
-        ? 'My Jira'
-        : next === 'azure-devops'
-          ? 'My Azure DevOps'
-          : 'My Trello',
-    )
+    setName(freeName(`My ${providerLabel(next)}`))
     setProjectKey('')
     setAzureProject('')
-    setTimeout(
-      () => formRef.current?.querySelector<HTMLInputElement>('input')?.focus(),
-      0,
-    )
   }
   const revealConnect = () => {
     setAddOpen(true)
@@ -266,42 +335,45 @@ export function WorkspaceHome({
     setQuery('')
     try {
       const result = await getBoards(connection.id, controller.signal)
-      if (!controller.signal.aborted) {
-        const match = targetBoard
-          ? result.boards.find(
-              (board) =>
-                board.id === targetBoard ||
-                board.shortLink === targetBoard ||
-                (connection.provider === 'azure-devops' &&
-                  board.name.toLowerCase() === targetBoard.toLowerCase()),
-            )
-          : result.boards.length === 1
-            ? result.boards[0]
-            : undefined
-        if (match) {
-          await onSelectBoards(connection, [match], metrics)
-          return
-        }
-        setBoards(result.boards)
-        if (targetBoard && result.boards.length)
-          setNotice(
-            'Choose a board below. The linked board was not found among your accessible boards.',
+      if (controller.signal.aborted) return
+      const match = targetBoard
+        ? result.boards.find(
+            (board) =>
+              board.id === targetBoard ||
+              board.shortLink === targetBoard ||
+              (connection.provider === 'azure-devops' &&
+                board.name.toLowerCase() === targetBoard.toLowerCase()),
           )
-        if (!result.boards.length)
-          setNotice(
-            'No accessible boards were found. Check the selected project and your provider permissions.',
-          )
+        : result.boards.length === 1
+          ? result.boards[0]
+          : undefined
+      if (match) {
+        await onSelectBoards(connection, [match], metrics)
+        return
       }
+      setBoards(result.boards)
+      if (targetBoard && result.boards.length)
+        setNotice(
+          'Choose a board below. The linked board was not found among your accessible boards.',
+        )
+      if (!result.boards.length)
+        setNotice(
+          'No accessible boards were found. Check the selected project and your provider permissions.',
+        )
+      focusHeading('boards-title')
       setTimeout(
         () =>
           boardRef.current?.scrollIntoView?.({
             behavior: 'smooth',
-            block: 'start',
+            // On the first page it opens in view and stays where it is.
+            block: hasDashboards ? 'start' : 'nearest',
           }),
         0,
       )
     } catch (caught) {
-      if (!controller.signal.aborted) setError(message(caught))
+      if (controller.signal.aborted) return
+      setError(message(caught))
+      focusHeading('boards-title')
     } finally {
       if (!controller.signal.aborted) setBusy(false)
     }
@@ -360,20 +432,21 @@ export function WorkspaceHome({
     if (working) return
     // Once the page is leaving for the provider, the button stays disabled.
     let leaving = false
+    const controller = new AbortController()
+    request.current = controller
     setBusy(true)
     setError('')
     setNeedsLocal(false)
     setNotice('')
     try {
-      if (provider === 'trello' && baseUrl.trim() && !trelloBoardId)
-        throw new Error(
-          'Paste a Trello board link, such as https://trello.com/b/AbCd1234/team.',
-        )
+      const problem = linkProblem()
+      if (problem) throw new Error(problem)
       if (provider === 'trello' && session.workspaceId) {
         const result = await workspaceRequest<{ url: string }>(
           '/api/workspace/trello/start',
           'POST',
           { link: baseUrl },
+          controller.signal,
         )
         leaving = true
         window.location.assign(result.url)
@@ -387,6 +460,7 @@ export function WorkspaceHome({
             link: baseUrl,
             projectKey: jiraAddress?.projectKey ?? projectKey,
           },
+          controller.signal,
         )
         leaving = true
         window.location.assign(result.url)
@@ -414,11 +488,13 @@ export function WorkspaceHome({
               ...(jiraCloudToken ? { email } : { apiKey }),
               token,
             },
+        controller.signal,
       )
       setToken('')
       setEmail('')
       setApiKey('')
       setProvider(null)
+      if (!hasDashboards) setAddOpen(false)
       onSession(result.session)
       await discover(
         result.session.connections.at(-1)!,
@@ -429,27 +505,28 @@ export function WorkspaceHome({
             : trelloBoardId,
       )
     } catch (caught) {
+      if (controller.signal.aborted) return
       setError(message(caught))
       const reason = (caught as { reason?: unknown } | null)?.reason
-      if (
-        reason === 'gateway-key-required' ||
-        reason === 'gateway-key-rejected'
-      )
-        openGateway()
       if (
         reason === 'jira-not-reachable-hosted' ||
         reason === 'azure-not-reachable-hosted'
       )
         setNeedsLocal(true)
       if (
+        reason === 'gateway-key-required' ||
+        reason === 'gateway-key-rejected'
+      )
+        openGateway()
+      else if (
         reason === 'jira-token-rejected' ||
         reason === 'azure-token-rejected'
       ) {
         setToken('')
         window.requestAnimationFrame(() => tokenInput.current?.focus())
-      }
+      } else setRefused((times) => times + 1)
     } finally {
-      if (!leaving) setBusy(false)
+      if (!leaving && !controller.signal.aborted) setBusy(false)
     }
   }
   const removeConnection = async (connection: WorkspaceConnection) => {
@@ -469,12 +546,13 @@ export function WorkspaceHome({
       )
       onSession(result.session)
       if (connectionId === connection.id) {
+        opener.current = null
         setConnectionId('')
         setBoards([])
         setSelected([])
       }
       // It went away, and with it the button that was pressed.
-      focusHeading('connections-title')
+      focusHeading(hasDashboards ? 'connections-title' : undefined)
     } catch (caught) {
       setError(message(caught))
     } finally {
@@ -499,6 +577,26 @@ export function WorkspaceHome({
       onSession(result.session)
       // Its card went away, and with it the button that was pressed.
       focusHeading()
+    } catch (caught) {
+      setError(message(caught))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const removeAiKey = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const result = await workspaceRequest<{ session: WorkspaceSession }>(
+        '/api/workspace/ai-settings',
+        'DELETE',
+        {},
+      )
+      opener.current = null
+      setService(null)
+      onSession(result.session)
+      // It went away, and with it the button that was pressed.
+      focusHeading('first-ai')
     } catch (caught) {
       setError(message(caught))
     } finally {
@@ -560,18 +658,21 @@ export function WorkspaceHome({
   // First run: no board connected yet. Show one clear path instead of the
   // full workspace toolbox.
   const firstRun = !hasDashboards && session.connections.length === 0
-  const currentStep = firstRun ? 1 : 2
-  const onlyConnection =
-    session.connections.length === 1 ? session.connections[0] : undefined
+  /** Also leaves a read or a check that is under way: nothing is saved then. */
+  const cancel = () => {
+    closeOpened()
+    setBusy(false)
+  }
   const enter = (index: number) =>
     ({ '--su-i': Math.min(index, 8) }) as CSSProperties
   return (
     <section
-      className="workspace-home home screen-stack"
+      className={`workspace-home home screen-stack${hasDashboards ? '' : ' home--first'}`}
+      data-open={(!hasDashboards && opened !== null) || undefined}
       aria-labelledby="workspace-title"
     >
       {!session.workspaceId && <GoogleSignIn session={session} />}
-      {!editing && (
+      {!editing && hasDashboards && (
         <StatusMessage variant="info" className="home-permission">
           You have view access. Ask an owner or admin to connect boards or edit
           dashboards.
@@ -605,124 +706,70 @@ export function WorkspaceHome({
         </header>
       ) : (
         <>
-          <header className="home-welcome su-enter" style={enter(0)}>
-            <p className="home-eyebrow">
-              {editing
-                ? `Step ${currentStep} of 3 · about five minutes`
-                : 'Nothing to read yet'}
-            </p>
-            <h1 id="workspace-title" className="home-welcome__title">
-              {firstRun
-                ? 'Your first briefing is five minutes away'
-                : 'Pick a board for your first briefing'}
-            </h1>
-            <p className="home-welcome__lead">
-              {firstRun
-                ? 'Connect a board and Steerloom reads its history: what’s stuck, what needs a decision, and when work will land.'
-                : 'Your connection is ready. Choose a board, then the stages to measure. Steerloom only reads it.'}
-            </p>
-            {firstRun && editing && (
-              <div
-                className="home-choice"
-                role="group"
-                aria-labelledby="home-choice-label"
-              >
-                <p id="home-choice-label" className="home-choice__label">
-                  Where does your team’s work live?
-                </p>
-                <div className="home-choice__options">
-                  <button
-                    type="button"
-                    className="home-choice__option"
-                    disabled={working}
-                    onClick={() => openProvider('jira')}
-                    aria-label="Connect Jira"
-                  >
-                    <ProviderIcon provider="jira" small />
-                    <span className="home-choice__copy">
-                      <strong>Jira</strong>
-                      <small>{jiraEditions}</small>
-                    </span>
-                    <UiIcon icon={ArrowRight} className="home-choice__arrow" />
-                  </button>
-                  <button
-                    type="button"
-                    className="home-choice__option"
-                    disabled={working}
-                    onClick={() => openProvider('trello')}
-                    aria-label="Connect Trello"
-                  >
-                    <ProviderIcon provider="trello" small />
-                    <span className="home-choice__copy">
-                      <strong>Trello</strong>
-                      <small>Boards and lists</small>
-                    </span>
-                    <UiIcon icon={ArrowRight} className="home-choice__arrow" />
-                  </button>
-                  <button
-                    type="button"
-                    className="home-choice__option"
-                    disabled={working}
-                    onClick={() => openProvider('azure-devops')}
-                    aria-label="Connect Azure DevOps"
-                  >
-                    <ProviderIcon provider="azure-devops" small />
-                    <span className="home-choice__copy">
-                      <strong>Azure DevOps</strong>
-                      <small>Azure Boards · Preview</small>
-                    </span>
-                    <UiIcon icon={ArrowRight} className="home-choice__arrow" />
-                  </button>
-                </div>
-                <p className="home-choice__more">
-                  <button
-                    type="button"
-                    className="home-link"
-                    disabled={working}
-                    onClick={() => void exploreDemo()}
-                  >
-                    Explore the demo <span aria-hidden="true">→</span>
-                  </button>
-                  <span className="metadata-copy">
-                    Fictional sample data, no account needed.
-                  </span>
-                </p>
-                {session.workspaceId && (
-                  <p className="metadata-copy home-choice__local">
-                    Company board that only opens on your VPN?{' '}
-                    <a href={LOCAL_SETUP}>Use Steerloom on your computer</a>
-                  </p>
-                )}
-              </div>
-            )}
-            {!firstRun && editing && onlyConnection && (
-              <GlassButton
-                variant="primary"
-                className="home-welcome__action"
+          <FirstPage
+            session={session}
+            open={opened}
+            moreSources={firstRun || addOpen}
+            aiOff={policy?.aiOff}
+            disabled={working}
+            onSource={openProvider}
+            onMoreSources={() => setAddOpen(true)}
+            onBoards={(connection) => {
+              opensInstead()
+              void discover(connection)
+            }}
+            onDisconnect={(connection) => void removeConnection(connection)}
+            onService={openService}
+            onRemoveKey={() => void removeAiKey()}
+          />
+          {!opened && (
+            <Suspense
+              fallback={
+                <div className="first-card first-sample" aria-hidden="true" />
+              }
+            >
+              <SampleTeam
+                hosted={Boolean(session.workspaceId)}
                 disabled={working}
-                onClick={() => void discover(onlyConnection)}
-              >
-                Choose a board
-              </GlassButton>
-            )}
-            <p className="home-trust">
-              <UiIcon icon={Lock} size={16} className="home-lock" /> Read-only.
-              Steerloom never changes your board.
-            </p>
-          </header>
-          {editing && !provider && !connectionId && (
-            <JourneyShowcase
-              current={currentStep}
-              style={enter(1)}
-              className="su-enter"
-            />
+                onDemo={editing ? () => void exploreDemo() : undefined}
+              />
+            </Suspense>
+          )}
+          {service && (
+            <ConnectPanel
+              key={service}
+              ref={formRef}
+              mark={<AiMark service={service} />}
+              title={
+                session.ai && aiChoiceOf(session.ai) === service
+                  ? 'Change key or model'
+                  : `Connect ${service === 'custom' ? 'a company endpoint' : aiServiceName(service)}`
+              }
+              disabled={parentBusy}
+              onCancel={cancel}
+            >
+              <AiKeyForm
+                session={session}
+                service={service}
+                short
+                busy={working}
+                checking={request}
+                onBusy={setBusy}
+                onSaved={(next) => {
+                  setService(null)
+                  onSession(next)
+                }}
+              />
+            </ConnectPanel>
           )}
         </>
       )}
       {error && !provider && !connectionId && hasDashboards && (
         <StatusMessage variant="error">{error}</StatusMessage>
       )}
-      {notice && <StatusMessage variant="info">{notice}</StatusMessage>}
+      {notice && hasDashboards && (
+        <StatusMessage variant="info">{notice}</StatusMessage>
+      )}
       {hasDashboards && cards && (
         <Suspense fallback={null}>
           <TeamCards
@@ -787,7 +834,8 @@ export function WorkspaceHome({
           </div>
         </section>
       )}
-      {session.connections.length > 0 && (
+      {/* Before a first board, the first step says what is connected. */}
+      {hasDashboards && session.connections.length > 0 && (
         <section
           className="home-quiet home-connections"
           aria-labelledby="connections-title"
@@ -839,7 +887,7 @@ export function WorkspaceHome({
           </ul>
         </section>
       )}
-      {editing && !firstRun && (!hasDashboards || addOpen) && (
+      {editing && hasDashboards && addOpen && (
         <details
           className="workspace-disclosure home-add"
           ref={addRef}
@@ -853,8 +901,8 @@ export function WorkspaceHome({
               </span>
               <span className="metadata-copy">
                 {!cards || missingMadeUp.length > 0
-                  ? 'Read-only. Jira, Trello, Azure DevOps or the demo.'
-                  : 'Read-only. Jira, Trello or Azure DevOps.'}
+                  ? 'Jira, Trello, Azure DevOps (Preview) or the demo.'
+                  : 'Jira, Trello or Azure DevOps (Preview).'}
               </span>
             </span>
             <UiIcon icon={ChevronDown} className="home-add__chevron" />
@@ -947,40 +995,21 @@ export function WorkspaceHome({
         </details>
       )}
       {provider && (
-        <GlassPanel
-          className="home-panel home-connect su-enter"
+        <ConnectPanel
+          key={provider}
           ref={formRef}
-          aria-labelledby="connect-title"
+          mark={<ProviderIcon provider={provider} small />}
+          title={`Connect ${providerLabel(provider)}`}
+          disabled={parentBusy}
+          onCancel={cancel}
         >
-          <div className="home-panel__heading">
-            <div className="home-connect__identity">
-              <ProviderIcon provider={provider} small />
-              <h2
-                id="connect-title"
-                className="section-title home-panel__title"
-              >
-                Connect {providerLabel(provider)}
-              </h2>
-            </div>
-            <GlassButton
-              variant="quiet"
-              disabled={working}
-              onClick={() => {
-                setProvider(null)
-                setToken('')
-                setEmail('')
-                setApiKey('')
-              }}
-            >
-              Cancel
-            </GlassButton>
-          </div>
           <form
             className="workspace-form workspace-form--connection home-form"
             onSubmit={connect}
             onInvalid={() =>
               setError(
-                'Complete all required connection fields before connecting.',
+                linkProblem() ||
+                  'Complete all required connection fields before connecting.',
               )
             }
             aria-busy={working}
@@ -1002,14 +1031,10 @@ export function WorkspaceHome({
                       setError('')
                     }}
                     onBlur={() => {
-                      if (!baseUrl.trim()) return
-                      try {
-                        const address = parseJiraConnectionUrl(baseUrl)
-                        if (!projectKey && address.projectKey)
-                          setProjectKey(address.projectKey)
-                      } catch (caught) {
-                        setError(message(caught))
-                      }
+                      const problem = linkProblem()
+                      if (problem) setError(problem)
+                      else if (!projectKey && jiraAddress?.projectKey)
+                        setProjectKey(jiraAddress.projectKey)
                     }}
                     aria-describedby="jira-link-help"
                     required
@@ -1017,8 +1042,7 @@ export function WorkspaceHome({
                   />
                 </label>
                 <p className="metadata-copy" id="jira-link-help">
-                  Paste a link to your Jira site, project, board, or ticket. We
-                  find the connection address for you.
+                  Any Jira link works: site, project, board or item.
                 </p>
                 <ReachNote
                   {...reach}
@@ -1086,8 +1110,7 @@ export function WorkspaceHome({
                         </li>
                       </ol>
                       <p className="metadata-copy">
-                        Steerloom only reads your board and never changes
-                        tickets.
+                        Steerloom only reads your board and never changes items.
                       </p>
                     </div>
                   </>
@@ -1200,7 +1223,7 @@ export function WorkspaceHome({
                 )}
                 {jiraAddress && !jiraAddress.projectKey && !reach.blocked && (
                   <p className="metadata-copy">
-                    Use the prefix from a ticket, such as DEMO in DEMO-123, or
+                    Use the prefix from an item, such as DEMO in DEMO-123, or
                     paste a project link above.
                   </p>
                 )}
@@ -1219,12 +1242,8 @@ export function WorkspaceHome({
                       setError('')
                     }}
                     onBlur={() => {
-                      if (!baseUrl.trim()) return
-                      try {
-                        parseAzureDevOpsUrl(baseUrl)
-                      } catch (caught) {
-                        setError(message(caught))
-                      }
+                      const problem = linkProblem()
+                      if (problem) setError(problem)
                     }}
                     aria-describedby="azure-link-help"
                     required
@@ -1411,9 +1430,11 @@ export function WorkspaceHome({
             )}
             {!reach.blocked && (
               <p className="metadata-copy home-form__privacy">
-                Read-only access. Credentials are encrypted on the server.
-                {session.workspaceId &&
-                  ' Connecting shares board access with members of this workspace.'}
+                {session.workspaceId
+                  ? 'Credentials are encrypted on the server. Connecting shares board access with members of this workspace.'
+                  : provider === 'jira' && !jiraAddress
+                    ? 'Next: an access token. It is kept encrypted on this computer.'
+                    : 'Credentials are encrypted on this computer.'}
               </p>
             )}
             {error && <StatusMessage variant="error">{error}</StatusMessage>}
@@ -1435,6 +1456,7 @@ export function WorkspaceHome({
             )}
             {!reach.blocked && (
               <GlassButton
+                ref={connectButton}
                 type="submit"
                 variant="primary"
                 className="home-form__submit"
@@ -1458,7 +1480,7 @@ export function WorkspaceHome({
               </GlassButton>
             )}
           </form>
-        </GlassPanel>
+        </ConnectPanel>
       )}
       {connectionId && (
         <GlassPanel
@@ -1466,9 +1488,6 @@ export function WorkspaceHome({
           ref={boardRef}
           aria-labelledby="boards-title"
         >
-          {error && !provider && (
-            <StatusMessage variant="error">{error}</StatusMessage>
-          )}
           <div className="home-panel__heading">
             <div>
               <h2 id="boards-title" className="section-title home-panel__title">
@@ -1476,8 +1495,24 @@ export function WorkspaceHome({
               </h2>
               <p className="metadata-copy">Each board gets its own briefing.</p>
             </div>
-            <StatusBadge tone="info">{selected.length} selected</StatusBadge>
+            {hasDashboards ? (
+              <StatusBadge tone="info">{selected.length} selected</StatusBadge>
+            ) : (
+              <GlassButton
+                variant="quiet"
+                disabled={parentBusy}
+                onClick={cancel}
+              >
+                Cancel
+              </GlassButton>
+            )}
           </div>
+          {error && !provider && (
+            <StatusMessage variant="error">{error}</StatusMessage>
+          )}
+          {notice && !hasDashboards && (
+            <StatusMessage variant="info">{notice}</StatusMessage>
+          )}
           {boardLoad ? (
             <BoardLoadProgress load={boardLoad} />
           ) : busy ? (
@@ -1486,54 +1521,58 @@ export function WorkspaceHome({
             </StatusMessage>
           ) : (
             <>
-              <label className="workspace-search home-search">
-                Find a board
-                <GlassInput
-                  type="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search board names…"
-                />
-              </label>
-              <div className="workspace-board-options home-board-options">
-                {boards
-                  .filter((board) =>
-                    board.name.toLowerCase().includes(query.toLowerCase()),
-                  )
-                  .map((board) => (
-                    <label
-                      className="workspace-board-option home-board-option"
-                      key={board.id}
-                      data-selected={selected.includes(board.id)}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selected.includes(board.id)}
-                        onChange={(event) =>
-                          setSelected(
-                            event.target.checked
-                              ? [...selected, board.id]
-                              : selected.filter((id) => id !== board.id),
-                          )
-                        }
-                      />
-                      <span>
-                        <strong>{board.name}</strong>
-                        <small>Board {board.id}</small>
-                      </span>
-                    </label>
-                  ))}
-              </div>
+              {boards.length > BOARDS_IN_VIEW && (
+                <label className="workspace-search home-search">
+                  Find a board
+                  <GlassInput
+                    type="search"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+                </label>
+              )}
+              {boards.length > 0 && (
+                <div className="workspace-board-options home-board-options">
+                  {boards
+                    .filter((board) =>
+                      board.name.toLowerCase().includes(query.toLowerCase()),
+                    )
+                    .map((board) => (
+                      <label
+                        className="workspace-board-option home-board-option"
+                        key={board.id}
+                        data-selected={selected.includes(board.id)}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selected.includes(board.id)}
+                          onChange={(event) =>
+                            setSelected(
+                              event.target.checked
+                                ? [...selected, board.id]
+                                : selected.filter((id) => id !== board.id),
+                            )
+                          }
+                        />
+                        <span>
+                          <strong>{board.name}</strong>
+                          <small>Board {board.id}</small>
+                        </span>
+                      </label>
+                    ))}
+                </div>
+              )}
               {boards.length > 0 &&
                 !boards.some((board) =>
                   board.name.toLowerCase().includes(query.toLowerCase()),
                 ) && <p className="body-copy">No boards match this search.</p>}
               {boards.length > 0 && (
                 <div className="home-boards__footer">
-                  <p className="metadata-copy">
-                    Next: pick the stages to measure and how often you’ll read
-                    it.
-                  </p>
+                  {hasDashboards && (
+                    <p className="metadata-copy">
+                      Next: pick the stages to measure.
+                    </p>
+                  )}
                   <GlassButton
                     variant="primary"
                     disabled={working || !selected.length || !metrics.length}
@@ -1597,174 +1636,41 @@ export function WorkspaceHome({
     </section>
   )
 }
-const JOURNEY = [
-  {
-    title: 'Connect a board',
-    body: 'Read-only access to Jira, Trello or Azure DevOps. Credentials are encrypted on the server.',
-  },
-  {
-    title: 'Choose what to measure',
-    body: 'Pick the stages where work happens and how often you’ll read the briefing.',
-  },
-  {
-    title: 'Read your briefing',
-    body: 'See what’s stuck, what needs a decision, and when work will land.',
-  },
-  {
-    title: 'Ask your AI assistant',
-    body: 'Optional: add your team’s own key for Claude, OpenAI, Gemini or Grok, and ask about the briefing in your own words.',
-  },
-] as const
-
-// Sample board for the illustration: chips per stage, of which past the limit.
-const SAMPLE_LANES: ReadonlyArray<{
-  name: string
-  chips: number
-  late: number
-  measured: boolean
-}> = [
-  { name: 'To do', chips: 3, late: 0, measured: false },
-  { name: 'In progress', chips: 6, late: 3, measured: true },
-  { name: 'Review', chips: 2, late: 0, measured: true },
-]
-
-/**
- * The three-step guide in the landing page's story-tabs style: a rail on the
- * left, the open step as a white card, and a sample board on the right that
- * shows what that step does. User-driven; nothing advances on its own.
- */
-function JourneyShowcase({
-  current,
-  className,
-  style,
+/** A form in a card of its own: what it connects, the way back, its fields. */
+function ConnectPanel({
+  ref,
+  mark,
+  title,
+  disabled,
+  onCancel,
+  children,
 }: {
-  current: number
-  className?: string
-  style?: CSSProperties
+  ref: Ref<HTMLDivElement>
+  mark: ReactNode
+  title: string
+  disabled: boolean
+  onCancel: () => void
+  children: ReactNode
 }) {
-  const [open, setOpen] = useState(current - 1)
-  let chip = 0
   return (
-    <section
-      className={`home-journey ${className ?? ''}`.trim()}
-      style={style}
-      aria-label="How it works"
+    <GlassPanel
+      className="home-panel home-connect su-enter"
+      ref={ref}
+      aria-labelledby="connect-title"
     >
-      <ol className="home-steps" aria-label="Getting started">
-        {JOURNEY.map((step, index) => {
-          const state =
-            index + 1 < current
-              ? 'done'
-              : index + 1 === current
-                ? 'current'
-                : 'next'
-          return (
-            <li
-              key={step.title}
-              data-state={state}
-              data-open={open === index}
-              aria-current={state === 'current' ? 'step' : undefined}
-            >
-              <button
-                type="button"
-                className="home-steps__toggle"
-                aria-expanded={open === index}
-                aria-controls={`home-step-${index}`}
-                onClick={() => setOpen(index)}
-              >
-                <span className="home-steps__number" aria-hidden="true">
-                  {state === 'done' ? (
-                    <UiIcon icon={Check} size={16} />
-                  ) : (
-                    index + 1
-                  )}
-                </span>
-                <span className="home-steps__title">{step.title}</span>
-                {state === 'done' && (
-                  <span className="visually-hidden">, done</span>
-                )}
-              </button>
-              <p
-                id={`home-step-${index}`}
-                className="home-steps__body"
-                hidden={open !== index}
-              >
-                {step.body}
-              </p>
-            </li>
-          )
-        })}
-      </ol>
-      <div className="home-visual" data-step={open + 1} aria-hidden="true">
-        <span className="home-visual__blob home-visual__blob--one" />
-        <span className="home-visual__blob home-visual__blob--two" />
-        <p className="home-visual__caption">
-          {open === 0
-            ? 'Your board, read-only'
-            : open === 1
-              ? 'Measured: In progress → Review'
-              : open === 2
-                ? 'Your briefing'
-                : 'Your AI, your key'}
-        </p>
-        {/* The board keeps its place on every step, so the panel never
-            changes size; on the AI step the services show over it. */}
-        <div className="home-visual__stage">
-          <div className="home-visual__board">
-            {SAMPLE_LANES.map((lane) => (
-              <div
-                className="home-visual__lane"
-                data-measured={lane.measured}
-                key={lane.name}
-              >
-                <div className="home-visual__stack">
-                  {Array.from({ length: lane.chips }, (_, index) => (
-                    <span
-                      className="home-chip"
-                      data-late={index < lane.late || undefined}
-                      key={index}
-                      style={{ '--su-i': Math.min(chip++, 8) } as CSSProperties}
-                    />
-                  ))}
-                </div>
-                <span className="home-visual__name">{lane.name}</span>
-              </div>
-            ))}
-          </div>
-          {open === 3 && (
-            <div className="home-visual__ai">
-              <AiProviderMarks size="large" />
-            </div>
-          )}
+      <div className="home-panel__heading">
+        <div className="home-connect__identity">
+          {mark}
+          <h2 id="connect-title" className="section-title home-panel__title">
+            {title}
+          </h2>
         </div>
-        <div className="home-visual__signal">
-          <SpotIcon
-            name={open === 3 ? 'assistant' : 'bottleneck'}
-            size={44}
-            className="home-visual__icon"
-          />
-          <span className="home-visual__signal-copy">
-            {open === 3 ? (
-              <>
-                <strong>Why is In progress piling up?</strong>
-                <span>
-                  Three of its six items are past the usual limit, all waiting
-                  for review.
-                </span>
-              </>
-            ) : (
-              <>
-                <strong>Bottleneck</strong>
-                <span>
-                  In progress holds 6 items; 3 are past the usual limit.
-                </span>
-              </>
-            )}
-          </span>
-          <span className="home-visual__sample">Sample</span>
-        </div>
+        <GlassButton variant="quiet" disabled={disabled} onClick={onCancel}>
+          Cancel
+        </GlassButton>
       </div>
-    </section>
+      {children}
+    </GlassPanel>
   )
 }
 

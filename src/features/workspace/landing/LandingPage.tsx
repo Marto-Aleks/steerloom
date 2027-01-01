@@ -1,5 +1,13 @@
 import { Fragment, useEffect, useState, type CSSProperties } from 'react'
 import { track } from '../../../lib/usage/track'
+import {
+  DEMO,
+  GET_STARTED,
+  HOME,
+  LOCAL_SETUP,
+  SIGN_IN,
+  SOURCE,
+} from '../../../lib/workspace/site-links'
 import { Wordmark } from '../../../components/Wordmark'
 import { AssistantSection } from './AssistantSection'
 import { CapabilityShowcase } from './CapabilityShowcase'
@@ -14,12 +22,6 @@ import { HeroFilm, HeroRibbon } from './HeroFilm'
 
 // The headline reveals word by word (see .landing__word).
 const TITLE_WORDS = 'See where delivery really stands.'.split(' ')
-
-const SIGN_IN = '/?hosted=1&page=signin'
-const SIGN_UP = '/?hosted=1&page=signup'
-const DEMO = '/?hosted=1&demo=1'
-const LOCAL = '/?hosted=1&page=local'
-const SOURCE = 'https://github.com/Marto-Aleks/steerloom'
 
 /** GitHub's own mark, in the text color so it follows the theme. */
 function GithubMark() {
@@ -48,16 +50,12 @@ export function LandingPage({
     <main className="workspace-entry landing" id="main-content">
       <div className="workspace-entry__shell">
         <header className="landing__nav">
-          <a
-            href="/?hosted=1"
-            className="landing__brand"
-            aria-label="Steerloom"
-          >
+          <a href={HOME} className="landing__brand" aria-label="Steerloom">
             <Wordmark />
           </a>
           <nav className="landing__actions" aria-label="Account">
             <a
-              className="landing__source-link"
+              className="landing__quiet-link landing__quiet-link--source"
               href={SOURCE}
               target="_blank"
               rel="noreferrer"
@@ -66,13 +64,14 @@ export function LandingPage({
               <GithubMark />
               GitHub
             </a>
-            <a className="landing__local-link" href={LOCAL}>
-              Run locally
-            </a>
-            <a className="glass-button" data-variant="secondary" href={SIGN_IN}>
+            <a className="landing__quiet-link" href={SIGN_IN}>
               Sign in
             </a>
-            <a className="glass-button" data-variant="primary" href={SIGN_UP}>
+            <a
+              className="glass-button"
+              data-variant="primary"
+              href={GET_STARTED}
+            >
               Get started
             </a>
           </nav>
@@ -119,34 +118,41 @@ export function LandingPage({
               </span>
             </p>
             <div className="landing__cta">
-              <a className="glass-button" data-variant="primary" href={SIGN_UP}>
+              <a
+                className="glass-button"
+                data-variant="primary"
+                href={GET_STARTED}
+              >
                 Get started
               </a>
               <a className="glass-button" data-variant="secondary" href={DEMO}>
                 See the live demo
               </a>
             </div>
+            <p className="landing__terms">
+              Free and open source. Runs on your own computer. No account.
+            </p>
           </div>
           <HeroFilm onOpen={openFilm} onHover={setFilmHover} />
         </section>
 
         <FilmPlayer opener={filmOpener} onClose={closeFilm} />
 
-        <TeamsSection localHref={LOCAL} demoHref={`${DEMO}&team=all`} />
+        <TeamsSection localHref={LOCAL_SETUP} demoHref={`${DEMO}&team=all`} />
 
         <CapabilityShowcase />
 
-        <MetricsBento />
+        <MetricsBento demoHref={DEMO} />
 
-        <CodeSection localHref={LOCAL} demoHref={DEMO} />
+        <CodeSection localHref={LOCAL_SETUP} demoHref={DEMO} />
 
-        <AssistantSection signUpHref={SIGN_UP} />
+        <AssistantSection startHref={GET_STARTED} demoHref={DEMO} />
 
-        <CommandSection localHref={LOCAL} />
+        <CommandSection localHref={LOCAL_SETUP} />
 
         <TrustSection />
 
-        <ClosingCta signUpHref={SIGN_UP} localHref={LOCAL} />
+        <ClosingCta startHref={GET_STARTED} demoHref={DEMO} />
 
         <footer className="landing__footer">
           <span>Steerloom reads your boards and never changes them.</span>

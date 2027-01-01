@@ -359,6 +359,22 @@ try {
     both.code === 1 && !both.printed,
     `Unexpected: ${both.code} ${both.text}`,
   )
+  // The forecast for a number of items and a day, as the card copies it.
+  const day = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10)
+  const asked = await steerloom('brief', 'SAMPLE', '--items', '40', '--by', day)
+  check(
+    asked.code === 0 &&
+      asked.printed.startsWith(`${SAMPLE} · Demo: forecast as of `) &&
+      asked.printed.includes('\nThe next 40 items: ') &&
+      asked.printed.includes(': at least ') &&
+      asked.printed.endsWith('\nFrom Steerloom'),
+    `Unexpected: ${asked.code} ${asked.text}`,
+  )
+  const wrong = await steerloom('brief', 'SAMPLE', '--items', 'forty')
+  check(
+    wrong.code === 1 && !wrong.printed,
+    `Unexpected: ${wrong.code} ${wrong.text}`,
+  )
   const unknownBoard = await steerloom('brief', 'Nothing by this name')
   check(
     unknownBoard.code === 3 && !unknownBoard.printed,

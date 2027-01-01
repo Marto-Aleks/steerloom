@@ -115,6 +115,13 @@
   --brand-cyan: #0fa3b8;
   --brand-violet: #6d4ee6;
   --gradient-brand: linear-gradient(135deg, #0a6ad8 0%, #0fa3b8 100%);
+  /* The second half of a title, in tones dark enough for text. */
+  --gradient-title: linear-gradient(
+    90deg,
+    var(--brand-strong),
+    var(--accent-hover) 45%,
+    color-mix(in srgb, var(--brand-violet) 88%, var(--brand-navy))
+  );
   --gradient-data: linear-gradient(180deg, #19c3d6 0%, #0a6ad8 100%);
   --gradient-risk: linear-gradient(90deg, #b86e00 0%, #c4423c 100%);
   /* Something just worked: the spot icons' "on track" tile. */
@@ -254,6 +261,12 @@
   --brand-mark-start: #3fe0ea;
   --brand-mark-middle: #6b9dff;
   --brand-mark-end: #a993ff;
+  --gradient-title: linear-gradient(
+    90deg,
+    var(--brand-mark-start),
+    var(--brand-mark-middle) 55%,
+    var(--brand-mark-end)
+  );
   --focus-ring: rgb(120 186 255 / 48%);
 
   --status-neutral-text: #c3ccd8;
@@ -343,6 +356,12 @@
     --brand-mark-start: #3fe0ea;
     --brand-mark-middle: #6b9dff;
     --brand-mark-end: #a993ff;
+    --gradient-title: linear-gradient(
+      90deg,
+      var(--brand-mark-start),
+      var(--brand-mark-middle) 55%,
+      var(--brand-mark-end)
+    );
     --focus-ring: rgb(120 186 255 / 48%);
 
     --status-neutral-text: #c3ccd8;

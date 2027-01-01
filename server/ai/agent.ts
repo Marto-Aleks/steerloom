@@ -28,7 +28,6 @@ import {
   type AiChatMessage,
   type AiClient,
 } from './client'
-import type { AiServerConfig } from './config'
 import { getAiSkill } from './skills/registry'
 import {
   lookingAt,
@@ -43,12 +42,6 @@ import {
  * they turned it off. A request that says neither is never read for: its first
  * board read comes back as a question.
  */
-
-/** Gateways that refused tools, by address and model: they get the planner. */
-export const toollessEndpoints = new Set<string>()
-
-export const endpointKey = (config: AiServerConfig) =>
-  `${config.endpoint}|${config.model}`
 
 /** Calls the model may make in one turn; more are answered as skipped. */
 const CALLS_PER_TURN = 6
@@ -165,19 +158,6 @@ function unreadClaim(
   const named = askedKeys(reader, `${question} ${draft}`)
   if (named.length) return { push: checkThese(named.slice(0, KEYS_IN_PUSH)) }
   return aboutNumbers ? null : { push: CHECK_FIRST }
-}
-
-/** The request was refused as it is, as opposed to a busy or failing service. */
-export const refusesRequest = (caught: unknown): caught is AiUpstreamError =>
-  caught instanceof AiUpstreamError &&
-  [400, 404, 415, 422, 501].includes(caught.status)
-
-/** A gateway that does not take tool definitions, as opposed to any other failure. */
-export function rejectsTools(caught: unknown): boolean {
-  if (!refusesRequest(caught)) return false
-  return /\b(?:tools?|tool_choice|functions?|function_?call(?:ing)?|functionDeclarations)\b/i.test(
-    caught.reason || caught.message,
-  )
 }
 
 export interface AgentRun {
@@ -337,7 +317,11 @@ export async function runAgent(
       if (unread) {
         nudged = true
         if (step.text)
-          transcript.push({ role: 'assistant', content: step.text })
+          transcript.push({
+            role: 'assistant',
+            content: step.text,
+            raw: step.raw,
+          })
         transcript.push({
           role: 'user',
           content: `${unread.push} ${THEN_ANSWER}`,
@@ -351,7 +335,7 @@ export async function runAgent(
       ) {
         rewritten = true
         transcript.push(
-          { role: 'assistant', content: step.text },
+          { role: 'assistant', content: step.text, raw: step.raw },
           { role: 'user', content: WRITE_AGAIN },
         )
         continue

@@ -1,5 +1,4 @@
 import { oneLine } from '../briefing/visible-text'
-import { BRIEF_COMMAND } from './install-commands'
 
 /*
  * `steerloom brief` for one dashboard, ready to copy from the page.
@@ -30,7 +29,13 @@ interface Named {
 export const comparableName = (name: string) =>
   oneLine(oneLine(name).normalize('NFKC')).toLowerCase()
 
+/** Whether a command window takes the name for nothing but a name. */
+export const isPlainName = (name: string) =>
+  PLAIN_NAME.test(name) && oneLine(name) === name
+
 export function briefCommand(
+  /** `steerloom brief`, as it is typed on that computer. */
+  brief: string,
   { id, name }: Named,
   /** All saved dashboards: a name two of them share does not find one. */
   saved: readonly Named[],
@@ -42,10 +47,10 @@ export function briefCommand(
       other.id !== id && comparableName(other.name) === comparableName(name),
   )
   const asked =
-    PLAIN_NAME.test(name) && oneLine(name) === name && !shared
+    isPlainName(name) && !shared
       ? `"${name}"`
       : PLAIN_ID.test(id)
         ? id
         : undefined
-  return asked && `${BRIEF_COMMAND} ${asked}${instead ? ` --${instead}` : ''}`
+  return asked && `${brief} ${asked}${instead ? ` --${instead}` : ''}`
 }

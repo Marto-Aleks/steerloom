@@ -7,6 +7,7 @@ import { createReadStream } from 'node:fs'
 import { pipeline } from 'node:stream'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { resolve, extname, sep } from 'node:path'
+import type { AccountService } from './account-service'
 import { hostedRequestUrl } from './request-policy'
 
 type Handler = (
@@ -35,6 +36,7 @@ export function hostedHttpServer(
   origin: string,
   dist: string,
   handle: Handler,
+  accounts?: Pick<AccountService, 'last'>,
 ) {
   const root = resolve(dist)
   return createServer(
@@ -54,8 +56,11 @@ export function hostedHttpServer(
       }
       const run = async () => {
         if (request.url === '/healthz' && request.method === 'GET') {
+          // 200 whatever the account service does: the host restarts the
+          // site otherwise, which brings nobody's account back. The body
+          // repeats what the last sign-in page was told, for a monitor.
           response.setHeader('Content-Type', 'application/json')
-          response.end('{"ok":true}')
+          response.end(JSON.stringify({ ok: true, accounts: accounts?.last() }))
           return
         }
         // Auth middleware performs callback-specific cross-site validation.

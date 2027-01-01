@@ -9,7 +9,6 @@ import {
 import {
   CalendarClock,
   ChartColumn,
-  ChevronDown,
   Funnel,
   Hourglass,
   Layers,
@@ -19,6 +18,7 @@ import {
 import { SteerloomMark } from '../../../components/SteerloomMark'
 import { UiIcon } from '../../../components/UiIcon'
 import { usePrefersReducedMotion } from '../../analysis/motion'
+import { FORECAST, inDays, monthBeforeLast } from './from-today'
 import { useRevealOnce } from './reveal'
 
 /* Timings for the product-window demo, in milliseconds. */
@@ -39,17 +39,18 @@ type Evidence = {
   target?: 'review' | 'api-212' | 'started'
 }
 
-const EXCHANGES: ReadonlyArray<{
-  model: string
+interface Exchange {
   question: string
   lead: string
   rest: string
   /** A date on its way, or a figure outside of what is usual for the team. */
   picture?: 'date' | 'change'
   evidence: Evidence[]
-}> = [
+}
+
+/** The made-up questions and answers, their dates counted from today. */
+const exchanges = (): Exchange[] => [
   {
-    model: 'Claude',
     question: 'What’s blocking the mobile team?',
     lead: 'Review is the bottleneck.',
     rest: 'It holds 6 of 12 active items. Start with API‑212.',
@@ -63,19 +64,20 @@ const EXCHANGES: ReadonlyArray<{
     ],
   },
   {
-    model: 'OpenAI',
     question: 'Why did our date slip?',
     lead: '3 more items are in progress.',
-    rest: 'With 9 again, it is Nov 14.',
+    rest: `With 9 again, it is ${inDays(FORECAST.nineItems)}.`,
     picture: 'date',
     evidence: [
-      { icon: CalendarClock, label: 'Was Nov 12, now Nov 21' },
+      {
+        icon: CalendarClock,
+        label: `Was ${inDays(FORECAST.nineItems - 1)}, now ${inDays(FORECAST.twelveItems)}`,
+      },
       { icon: Layers, label: '12 items, 9 on Friday', target: 'started' },
     ],
   },
   {
-    model: 'Gemini',
-    question: 'Did we get better since October?',
+    question: `Did we get better since ${monthBeforeLast()}?`,
     lead: 'Yes: 6.1 items a week, up from 3.8.',
     rest: 'More than the usual ups and downs.',
     picture: 'change',
@@ -114,7 +116,13 @@ type Phase = 'idle' | 'typing' | 'thinking' | 'streaming' | 'evidence' | 'done'
  * the questions that come next, as in the app. Starts once on screen; reduced
  * motion shows the first exchange finished.
  */
-export function AssistantSection({ signUpHref }: { signUpHref: string }) {
+export function AssistantSection({
+  startHref,
+  demoHref,
+}: {
+  startHref: string
+  demoHref: string
+}) {
   const [ref, revealed] = useRevealOnce<HTMLElement>(0.3)
   const reducedMotion = usePrefersReducedMotion()
   const animate = revealed && !reducedMotion
@@ -126,11 +134,10 @@ export function AssistantSection({ signUpHref }: { signUpHref: string }) {
   const [linkOn, setLinkOn] = useState(false)
   const [enterprise, setEnterprise] = useState(false)
 
-  const exchange = EXCHANGES[round % EXCHANGES.length]!
-  const answerWords = [exchange.lead, exchange.rest]
-    .filter(Boolean)
-    .join(' ')
-    .split(' ')
+  // The same ones for the whole visit, also past midnight.
+  const [all] = useState(exchanges)
+  const exchange = all[round % all.length]!
+  const answerWords = wordsOf(exchange)
   const leadWords = exchange.lead.split(' ').length
 
   useEffect(() => {
@@ -178,12 +185,12 @@ export function AssistantSection({ signUpHref }: { signUpHref: string }) {
 
   // Without animation: the first exchange, finished, board highlighted.
   const still = !animate
-  const view = still ? EXCHANGES[0]! : exchange
-  const next = EXCHANGES.slice(1).map(
-    (_, ahead) =>
-      EXCHANGES[(EXCHANGES.indexOf(view) + ahead + 1) % EXCHANGES.length]!
-        .question,
-  )
+  const view = still ? all[0]! : exchange
+  const next = all
+    .slice(1)
+    .map(
+      (_, ahead) => all[(all.indexOf(view) + ahead + 1) % all.length]!.question,
+    )
   const viewPhase: Phase = still ? 'done' : phase
   const viewWords = still ? Number.POSITIVE_INFINITY : words
   const viewShown = still ? view.evidence.length : shown
@@ -191,10 +198,7 @@ export function AssistantSection({ signUpHref }: { signUpHref: string }) {
     view.evidence.slice(0, viewShown).flatMap((item) => item.target ?? []),
   )
   const question = still ? view.question : view.question.slice(0, typed)
-  const streamed = (still ? answerWordsOf(view) : answerWords).slice(
-    0,
-    viewWords,
-  )
+  const streamed = (still ? wordsOf(view) : answerWords).slice(0, viewWords)
   const viewLead = still ? view.lead.split(' ').length : leadWords
   const answerVisible =
     viewPhase === 'streaming' ||
@@ -221,8 +225,11 @@ export function AssistantSection({ signUpHref }: { signUpHref: string }) {
           model
         </p>
         <div className="assistant__actions">
-          <a className="glass-button" data-variant="primary" href={signUpHref}>
-            Try the assistant
+          <a className="glass-button" data-variant="primary" href={startHref}>
+            Run it on your computer
+          </a>
+          <a className="assistant__link" href={demoHref}>
+            See it in the demo →
           </a>
           <button
             type="button"
@@ -239,17 +246,16 @@ export function AssistantSection({ signUpHref }: { signUpHref: string }) {
           className="assistant__enterprise"
           hidden={!enterprise}
         >
-          A workspace owner adds your company’s OpenAI-compatible endpoint and
-          key in workspace settings. Questions and the board data behind them
-          then go to that endpoint only, and the key stays encrypted on the
-          server.
+          Choose Company endpoint when you first open Steerloom, and enter its
+          address and key. Questions and the board data behind them then go to
+          that endpoint only, and the key is stored encrypted.
         </p>
       </div>
 
       <div
         className="aw"
         role="img"
-        aria-label="Steerloom product window: someone asks what is blocking the mobile team; the assistant answers that Review is the bottleneck, holding 6 of 12 active items, and points at the Review column and item API-212 on the board. The next questions are why the date slipped, and whether the team got better since October."
+        aria-label="Steerloom product window: someone asks what is blocking the mobile team; the assistant answers that Review is the bottleneck, holding 6 of 12 active items, and points at the Review column and item API-212 on the board. The next questions are why the date slipped, and whether the team got better."
       >
         <div className="aw__bar" aria-hidden="true">
           <span className="aw__dots">
@@ -264,10 +270,6 @@ export function AssistantSection({ signUpHref }: { signUpHref: string }) {
             <header className="aw-panel__head">
               <SteerloomMark size={17} />
               <strong>Ask Steerloom</strong>
-              <span className="aw-model" key={view.model}>
-                {view.model}
-                <UiIcon icon={ChevronDown} size={14} />
-              </span>
             </header>
             <div className="aw-thread">
               {question && (
@@ -338,9 +340,7 @@ export function AssistantSection({ signUpHref }: { signUpHref: string }) {
   )
 }
 
-function answerWordsOf(exchange: (typeof EXCHANGES)[number]) {
-  return [exchange.lead, exchange.rest].filter(Boolean).join(' ').split(' ')
-}
+const wordsOf = ({ lead, rest }: Exchange) => `${lead} ${rest}`.split(' ')
 
 /**
  * The window body: a muted mini board on the left, the assistant panel on the

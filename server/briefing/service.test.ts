@@ -96,6 +96,8 @@ it.each(madeUpDashboards().map((dashboard) => [dashboard.name, dashboard]))(
       ),
       week: weekMessage(dashboard.name, weekStatus(snapshot, report, sprints))
         .plain,
+      forecast: report.forecast,
+      readAt: expect.any(String) as string,
       notes: [],
     })
   },
@@ -221,6 +223,7 @@ it('goes by the time the board was read, not by the time it is printed', async (
   )
   expect(printed.week).toContain(`week to ${messageDay(readAt, true)}`)
   expect(printed.flow).toContain(messageDay(readAt))
+  expect(printed.readAt).toBe(given.readAt)
 })
 
 it('still gives the briefing when GitHub does not answer, and says so', async () => {

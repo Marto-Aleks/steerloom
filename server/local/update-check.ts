@@ -2,10 +2,11 @@ import { outbound } from '../http/outbound'
 import { environmentProxyAgent } from '../http/proxy-agent'
 import { compareVersions, readRelease, type ReleaseInfo } from '../http/release'
 import {
+  commandsFor,
   installCommands,
   latestAsset,
   RELEASES_URL,
-  updateCommands,
+  SHORT,
 } from '../../src/lib/workspace/install-commands'
 
 /*
@@ -68,6 +69,7 @@ export function testReleases(value: string | undefined): string | undefined {
 
 export function updateChecker({
   current,
+  updateCommand = commandsFor(SHORT).update,
   enabled = true,
   releases = RELEASES_URL,
   request = (url: string) =>
@@ -79,6 +81,8 @@ export function updateChecker({
   now = Date.now,
 }: {
   current: string
+  /** Updates this copy, in the form its commands are typed (command-form.ts). */
+  updateCommand?: string
   /** False: never asks (STEERLOOM_UPDATE_CHECK=off). */
   enabled?: boolean
   /** The releases address; a test site on this computer in tests. */
@@ -108,7 +112,9 @@ export function updateChecker({
     check,
     /** Checks again when asked (the window came back online), at most once a minute. */
     async state(refresh = false): Promise<UpdateState> {
-      if (refresh && now() - checkedAt >= MIN_GAP) await check()
+      // The page asks sooner than the first answer can be here: then it waits
+      // for that answer, or it would learn of a new version an hour later.
+      if (refresh && (running || now() - checkedAt >= MIN_GAP)) await check()
       const available = !!latest && compareVersions(latest.version, current) > 0
       return {
         current,
@@ -125,7 +131,9 @@ export function updateChecker({
      * to the npm package. Steerloom never runs it.
      */
     async command(packaged = false): Promise<UpdateCommand> {
-      return packaged ? updateCommands() : installCommands()
+      return packaged
+        ? { command: updateCommand, windowsCommand: updateCommand }
+        : installCommands()
     },
     /** Checks now and every hour while the app runs. */
     start() {

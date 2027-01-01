@@ -34,9 +34,24 @@ describe('on-prem AI server configuration', () => {
       endpoint: 'https://models.example.invalid/v1/chat/completions',
       model: 'fictional-model',
       apiKey: 'fictional-key',
+      format: 'openai',
       apiKeyHeader: 'Authorization',
       apiKeyPrefix: 'Bearer',
       missing: [],
+      invalid: [],
+    })
+  })
+
+  it('knows OpenAI’s newer interface by its address', () => {
+    const config = loadAiServerConfig('/path/that/does/not/exist', {
+      FLOWLENS_AI_ENDPOINT: 'https://models.example.invalid/v1/responses/',
+      FLOWLENS_AI_MODEL: 'fictional-model',
+      FLOWLENS_AI_API_KEY: 'fictional-key',
+    })
+
+    expect(config).toMatchObject({
+      endpoint: 'https://models.example.invalid/v1/responses',
+      format: 'responses',
       invalid: [],
     })
   })

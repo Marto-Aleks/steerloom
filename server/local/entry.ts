@@ -16,7 +16,7 @@ import tls from 'node:tls'
 import { fileURLToPath } from 'node:url'
 import { RELEASE } from '../http/release'
 import {
-  HELP,
+  help,
   oldNodeWarning,
   parseCommand,
   readsSystemCertificates,
@@ -36,6 +36,7 @@ import { makeWay, stopRunning } from './stop'
 const script = fileURLToPath(import.meta.url)
 const appDir = dirname(script)
 const layout = appLayout(appDir)
+const { commands } = layout
 // Settings and data are read from the folder Steerloom runs in.
 if (resolve(layout.home) !== process.cwd()) {
   mkdirSync(layout.home, { recursive: true, mode: 0o700 })
@@ -57,7 +58,7 @@ async function moveFromEarlierInstall(): Promise<boolean> {
   const stopped = await stopRunning(earlier.app)
   if (stopped === 'refused') {
     say(
-      `An earlier Steerloom is still running. Stop it first (${join(earlier.dir, 'stop-steerloom')}), then run "steerloom" again.`,
+      `An earlier Steerloom is still running. Stop it first (${join(earlier.dir, 'stop-steerloom')}), then run "${commands.start}" again.`,
     )
     return false
   }
@@ -116,8 +117,8 @@ async function main() {
             ? `Steerloom is already running at ${addressOf(own.port)}`
             : `Steerloom ${own.version} did not stop when asked. It is still running at ${addressOf(own.port)}`,
       )
-      say('Print a briefing with: steerloom brief')
-      say('Stop it with: steerloom stop')
+      say(`Print a briefing with: ${commands.brief}`)
+      say(`Stop it with: ${commands.stop}`)
       return
     }
     case 'detach':
@@ -157,20 +158,20 @@ async function main() {
         own
           ? `Steerloom ${own.version} is running at ${addressOf(own.port)}`
           : other
-            ? notProven(other, layout.home)
-            : 'Steerloom is not running. Start it with: steerloom',
+            ? notProven(other, layout)
+            : `Steerloom is not running. Start it with: ${commands.start}`,
       )
       say(
-        `Installed version: ${RELEASE.version}${own && own.version !== RELEASE.version ? ' (type steerloom to start it)' : ''}`,
+        `Installed version: ${RELEASE.version}${own && own.version !== RELEASE.version ? ` (type ${commands.start} to start it)` : ''}`,
       )
       say(`Your data and settings: ${layout.home}`)
       return
     }
     case 'boards':
-      process.exitCode = await boardsCommand(layout.home, printer)
+      process.exitCode = await boardsCommand(layout, printer)
       return
     case 'brief':
-      process.exitCode = await briefCommand(layout.home, command, printer)
+      process.exitCode = await briefCommand(layout, command, printer)
       return
     case 'uninstall': {
       await stopRunning(layout.home)
@@ -195,11 +196,11 @@ async function main() {
         say(`Removed your Steerloom data in ${layout.home}`)
       } else {
         say(
-          `Your data is kept in ${layout.home}. To remove it too: steerloom uninstall --data`,
+          `Your data is kept in ${layout.home}. To remove it too: ${commands.start} uninstall --data`,
         )
       }
-      if (layout.packaged)
-        say('To remove the program itself: npm uninstall -g steerloom')
+      if (layout.packaged && commands.uninstall)
+        say(`To remove the program itself: ${commands.uninstall}`)
       return
     }
     case 'version':
@@ -207,7 +208,7 @@ async function main() {
       return
     case 'help':
       if (command.unknown) say(`Unknown command: ${command.unknown}\n`)
-      say(HELP)
+      say(help(commands))
       process.exitCode = command.unknown ? 1 : 0
       return
   }

@@ -1,6 +1,11 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { flowMessage, sprintMessage } from '../../lib/briefing/message'
+import {
+  flowMessage,
+  forecastMessage,
+  forecastSaid,
+  sprintMessage,
+} from '../../lib/briefing/message'
 import { codeReview, computeReport } from '../../lib/briefing/report'
 import { buildSprintBriefing } from '../../lib/statistics/sprint'
 import { DEMO_FILTERS, demoSnapshot } from '../../lib/workspace/demo'
@@ -13,9 +18,10 @@ import type { FlowBoardSnapshot } from '../../types'
 import { FlowAnalysis } from './FlowAnalysis'
 
 /*
- * What "Copy briefing" copies is, word for word, the shared message that
- * `steerloom brief` prints. The command's half of the promise is held by
- * server/briefing/service.test.ts. Both boards are fictional.
+ * What "Copy briefing" and "Copy forecast" copy is, word for word, the shared
+ * message that `steerloom brief` prints. The command's half of the promise is
+ * held by server/briefing/service.test.ts and server/local/brief.test.ts. Both
+ * boards are fictional.
  */
 vi.mock('../../lib/workspace/local-policy', () => ({
   useLocalPolicy: () => null,
@@ -28,10 +34,10 @@ HTMLDialogElement.prototype.close = function () {
 }
 afterEach(cleanup)
 
-const copied = async () => {
+const copied = async (name = 'Copy briefing') => {
   const writeText = vi.fn().mockResolvedValue(undefined)
   Object.assign(navigator, { clipboard: { writeText } })
-  fireEvent.click(await screen.findByRole('button', { name: 'Copy briefing' }))
+  fireEvent.click(await screen.findByRole('button', { name }))
   await screen.findByRole('button', { name: 'Copied' })
   return (writeText.mock.calls as [[string]])[0][0]
 }
@@ -59,6 +65,43 @@ it('copies the shared message on the flow briefing, code signals included', asyn
   const page = await copied()
   expect(page).toBe(flowMessage(snapshot, report, review).plain)
   expect(page).toMatch(/to raise today/)
+  noTitlesOrNames(page, snapshot)
+})
+
+it('copies the shared message of the forecast, for what the card opens with and what is typed', async () => {
+  const snapshot = demoSnapshot('demo-product')
+  render(
+    <FlowAnalysis
+      snapshot={snapshot}
+      filters={DEMO_FILTERS}
+      name="Webshop"
+      aiChat={false}
+    />,
+  )
+  const { forecast, loadedAt } = computeReport(snapshot, DEMO_FILTERS)
+  if ('unavailable' in forecast) throw new Error(forecast.unavailable)
+  const shared = (asked: Parameters<typeof forecastSaid>[1]) =>
+    forecastMessage(forecastSaid(forecast, asked), {
+      name: 'Webshop',
+      madeUp: true,
+      readAt: loadedAt,
+    }).plain
+  expect(await copied('Copy forecast')).toBe(shared({}))
+  cleanup()
+  render(
+    <FlowAnalysis
+      snapshot={snapshot}
+      filters={DEMO_FILTERS}
+      name="Webshop"
+      aiChat={false}
+    />,
+  )
+  fireEvent.change(await screen.findByLabelText('How many items'), {
+    target: { value: '40' },
+  })
+  const page = await copied('Copy forecast')
+  expect(page).toBe(shared({ items: 40 }))
+  expect(page).not.toBe(shared({}))
   noTitlesOrNames(page, snapshot)
 })
 

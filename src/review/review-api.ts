@@ -1,4 +1,5 @@
 import { answerCardText, type AnswerCard } from '../lib/ai/answer-card'
+import { LIMITED_MODE } from '../lib/ai/limited-mode'
 /*
  * Review mode (development builds only): the real app runs against sample
  * answers served in the browser, so every signed-in screen can be reviewed
@@ -7,6 +8,7 @@ import { answerCardText, type AnswerCard } from '../lib/ai/answer-card'
  */
 import { demoCodeTrail } from '../lib/workspace/demo-github'
 import { demoSnapshot } from '../lib/workspace/demo'
+import { commandsFor, SHORT } from '../lib/workspace/install-commands'
 import { madeUpDashboards } from '../lib/workspace/made-up-teams'
 import { answerBoard, TEAM_CONNECTIONS, teamDashboards } from './review-teams'
 import type { SavedDashboard, WorkspaceSession } from '../lib/workspace/model'
@@ -86,7 +88,7 @@ function startingSession(scenario: ReviewScenario): WorkspaceSession {
           github: REVIEW_GITHUB,
           figma: { connected: true as const },
           // As on a person's own computer, so its command can be looked at.
-          briefCommand: true as const,
+          briefCommand: commandsFor(SHORT).brief,
         }
       : {}),
   }
@@ -302,18 +304,19 @@ export function installReviewApi(scenario: ReviewScenario) {
             }
       return answer(200, { session })
     }
-    if (path === '/api/ai/config')
+    if (path === '/api/ai/config') {
+      // &ai=busy, or another of the reasons: the chat in Limited mode.
+      const limited = new URLSearchParams(window.location.search).get('ai')
       return answer(200, {
         configured: Boolean(session.ai),
         source: session.ai ? 'anthropic' : null,
         missing: session.ai ? [] : ['API key'],
         invalid: [],
-        // &ai=limited: an AI service that takes no tools.
-        ...(session.ai &&
-        new URLSearchParams(window.location.search).get('ai') === 'limited'
-          ? { limited: true }
+        ...(session.ai && limited && limited in LIMITED_MODE
+          ? { limited }
           : {}),
       })
+    }
     if (path === '/api/ai/chat') {
       const messages = Array.isArray(body.messages)
         ? (body.messages as Array<{ content?: string }>)

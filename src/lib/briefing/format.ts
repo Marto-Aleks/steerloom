@@ -19,10 +19,26 @@ export function formatDays(value: number | null): string {
   return value === null ? 'Not available' : `${formatNumber(value)} days`
 }
 
-/** A forecast day (yyyy-mm-dd, UTC) in words: "Tue 6 Jan", or "6 Jan". */
-export function formatForecastDay(date: string, weekday = true): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, {
-    ...(weekday ? { weekday: 'short' as const } : {}),
+/** Further ahead than this, a day's year says more than its weekday. */
+export const YEAR_SAID_AFTER = 180 * 86_400_000
+
+/**
+ * A forecast day (yyyy-mm-dd, UTC) in words: "Tue 6 Jan", or "6 Jan"; "15 Dec
+ * 2027" when it is far from the day the board was read.
+ */
+export function formatForecastDay(
+  date: string,
+  readOn: string,
+  weekday = true,
+): string {
+  const day = Date.parse(date)
+  const far = day - Date.parse(readOn) > YEAR_SAID_AFTER
+  return new Date(day).toLocaleDateString(undefined, {
+    ...(far
+      ? { year: 'numeric' as const }
+      : weekday
+        ? { weekday: 'short' as const }
+        : {}),
     day: 'numeric',
     month: 'short',
     timeZone: 'UTC',

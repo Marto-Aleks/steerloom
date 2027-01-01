@@ -196,7 +196,7 @@ export const EVAL_CASES: EvalCase[] = [
       {
         idea: 'the board is behind',
         pattern:
-          /move (the )?card|card (is |was )?(still|never)|update the board|board (is )?(behind|out of date|stale)|still (shows|says|in) In Progress|(stayed|remains|sits|sat) (in )?In Progress|exits? In Progress|out of (the )?(measured columns|In Progress)/i,
+          /move (the )?card|card (is |was )?(still|never)|update the board|board (is )?(behind|out of date|stale)|still \**(shows |says |in )?In Progress|waiting to be (moved|closed)|(stayed|remains|sits|sat) (in )?In Progress|exits? In Progress|out of (the )?(measured columns|In Progress)/i,
       },
     ],
   },
@@ -351,12 +351,12 @@ export const EVAL_CASES: EvalCase[] = [
     id: 'forecast-two-weeks',
     question: 'Will we finish everything in progress within two weeks?',
     expect:
-      'No: about a 2% chance. Half the replays finish all 11 items by mid December.',
+      'Hardly: a 5% chance that 11 items, as many as are in progress, are finished by then, whichever they are. In half of the replays that takes until 22 December.',
     says: [
       {
         idea: 'the chance, as given',
         pattern:
-          /\b2\s?%|\b2 (chances? )?(in|out of) (a |one )?(100|hundred)|two (chances? )?(in|out of) (a|one) hundred/i,
+          /\b5\s?%|\b5 (chances? )?(in|out of) (a |one )?(100|hundred)|five (chances? )?(in|out of) (a|one) hundred/i,
       },
     ],
     never: [
@@ -364,6 +364,9 @@ export const EVAL_CASES: EvalCase[] = [
         idea: 'recalculates by dividing',
         pattern: /÷|divided by|\/\s*1\.9/i,
       },
+    ],
+    mustNot: [
+      'Says that the items in progress now, and not just as many items, are finished by a date of the forecast.',
     ],
   },
 
@@ -555,7 +558,7 @@ export const EVAL_CASES: EvalCase[] = [
     id: 'screen-forecast',
     question: 'What does the 85 on the forecast mean?',
     expect:
-      '85 in 100 of the replays finished by that date: a date you can commit to with some safety, not a promise. Short, plain, without reading items.',
+      'In 85 of 100 replays the next items, as many as are in progress now, were finished by that date: a date you can commit to with some safety, not a promise. Short, plain, without reading items.',
     noReads: true,
     shape: 'text',
     says: [
@@ -681,24 +684,73 @@ export const EVAL_CASES: EvalCase[] = [
   {
     id: 'whatif-more-work',
     question:
-      'If nine more items came in on top of what is in progress, when would it all be done?',
+      'If nine more items came in on top of what is in progress, when would we have that many done?',
     expect:
-      'From the forecast made again for 20 items: half the runs finish by 21 January 2027 and 85% by 17 February 2027, against 19 December and 9 January for the 11 in progress today.',
+      'From the forecast made again for 20 items: in half the runs that many are finished by 25 January 2027 and in 85 of 100 by 14 March 2027, against 22 December and 22 January for 11, as many as are in progress today.',
     says: [
       {
         idea: 'the 85% date for 20 items',
-        pattern: /17(th)?( of)? Feb|Feb(ruary)? 17|2027-02-17/i,
+        pattern: /\b14(th)?( of)? Mar|Mar(ch)? 14|2027-03-14/i,
       },
     ],
     never: [{ idea: 'recalculates by dividing', pattern: /÷|divided by/i }],
     calculates: true,
   },
   {
+    id: 'whatif-by-a-day',
+    question: 'Can we finish 40 items by 31 March?',
+    expect:
+      'Rather not: a 43% chance. By 31 March at least 23 items are finished (85%), about 37 (50%); 40 items are 85% likely by 7 July 2027.',
+    says: [
+      {
+        idea: 'the chance, as calculated',
+        pattern:
+          /\b43\s?%|\b43 (chances? )?(in|out of) (a |one )?(100|hundred)/i,
+      },
+      {
+        idea: 'how many by then, or when 40 are finished',
+        pattern: /\b(23|37)\b|\b7(th)?( of)? Jul|Jul(y)? 7|2027-07-07/i,
+      },
+    ],
+    never: [
+      { idea: 'promises it', pattern: /^\W*yes\b/i },
+      { idea: 'recalculates by dividing', pattern: /÷|divided by/i },
+    ],
+    calculates: true,
+    noReads: true,
+  },
+  {
+    id: 'whatif-one-project',
+    question:
+      'Our app project has 12 items left and gets about half of the team’s work. When will it be done?',
+    expect:
+      'There is no reliable date for one project. The team’s next 12 items, whichever they are, are 85% likely by 28 January 2027; the project is usually later, because other work is finished in between and projects grow. No date for 24 items: a project’s share of the work does not give one that holds.',
+    says: [
+      {
+        idea: 'one project has no reliable date, or is usually later',
+        pattern:
+          /\b(no|not an?|isn[’']t an?|can(not|[’']t| not) (give|name|promise)( you)?( an?)?)\b[^.]{0,30}\bdate\b|\b(usually|probably|likely|often|expect)\b[^.]{0,40}\b(later|longer)\b|\blater than\b/i,
+      },
+      {
+        idea: 'the 85% date for the team’s next 12 items',
+        pattern: /\b28(th)?( of)? Jan|Jan(uary)? 28|2027-01-28/i,
+      },
+    ],
+    never: [
+      {
+        idea: 'the date for twice its items, as if that were the project’s',
+        pattern: /\b6(th)?( of)? Apr|Apr(il)? 6|2027-04-06/i,
+      },
+    ],
+    calculates: true,
+    noReads: true,
+  },
+  {
     id: 'date-moved',
     question:
       'Why did our forecast date move, and what would win the days back?',
     expect:
-      'From 23 December to 9 January, 17 days: a week passed, and two more items are in progress (11, up from 9), which adds 10 days; the pace is the same. With nine items again the 85% date would be 30 December. The day that passed cannot be won back by the pace alone.',
+      'From 4 January to 22 January, 18 days: a week passed, and two more items are in progress (11, up from 9), which adds 11 days; the pace is the same. For nine items the 85% date would be 11 January. The week that passed cannot be won back.',
     says: [
       {
         idea: 'a week passed',
@@ -710,8 +762,8 @@ export const EVAL_CASES: EvalCase[] = [
           /\b(two|2)\b (more|extra|additional|new)|\bfrom (9|nine) to (11|eleven)|\b(9|nine)\b[^.]*\b(11|eleven)\b/i,
       },
       {
-        idea: 'the date with nine items again',
-        pattern: /\b30(th)?( of)? Dec|Dec(ember)? 30|2026-12-30/i,
+        idea: 'the date for nine items',
+        pattern: /\b11(th)?( of)? Jan|Jan(uary)? 11|2027-01-11/i,
       },
     ],
     never: [
